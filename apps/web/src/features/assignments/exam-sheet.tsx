@@ -173,6 +173,25 @@ function numbered(questions: AssessmentQuestion[]) {
   return examParts(questions).map((p) => ({ ...p, items: p.questions.map((q) => ({ q, no: ++no })) }));
 }
 
+/**
+ * Xếp danh sách thành bảng `cols` cột, đánh số chạy DỌC từng cột như phiếu tô trắc nghiệm thật:
+ * 10 câu / 4 cột → cột 1: 1–3, cột 2: 4–6, cột 3: 7–8, cột 4: 9–10 (các cột dài bằng nhau, chênh nhau tối đa 1).
+ */
+export function byColumns<T>(items: T[], cols: number): (T | null)[][] {
+  const n = items.length;
+  const c = Math.max(1, Math.min(cols, n));
+  const rows = Math.ceil(n / c);
+  const full = n % c || c; // số cột đủ `rows` câu; các cột sau ít hơn 1 câu
+  const start = (k: number) => k * rows - Math.max(0, k - full);
+  return Array.from({ length: rows }, (_, r) =>
+    Array.from({ length: cols }, (_, k) => {
+      if (k >= c) return null;
+      const len = k < full ? rows : rows - 1;
+      return r < len ? items[start(k) + r] : null;
+    }),
+  );
+}
+
 /** Phiếu trả lời: trắc nghiệm (ô trống hoặc khoanh tròn), Đúng/Sai, trả lời ngắn; tự luận khi in tờ riêng. */
 function AnswerSheet({ questions, layout, withEssay }: { questions: AssessmentQuestion[]; layout: PaperLayout; withEssay: boolean }) {
   const parts = numbered(questions);
@@ -195,19 +214,20 @@ function AnswerSheet({ questions, layout, withEssay }: { questions: AssessmentQu
           {bubbles ? (
             <table style={S.table}>
               <tbody>
-                {chunk(choice, 4).map((row, ri) => (
+                {byColumns(choice, 4).map((row, ri) => (
                   <tr key={ri}>
-                    {row.map(({ q, no }) => (
-                      <td key={no} style={{ ...S.bordered, width: '25%', whiteSpace: 'nowrap' }}>
-                        <b>{no}.</b>{' '}
-                        <span style={{ fontFamily: BUBBLE_FONT, fontSize: '1.15em', letterSpacing: '3pt' }}>
-                          {Array.from({ length: q.type === 'SINGLE_CHOICE' || q.type === 'MULTIPLE_CHOICE' ? q.options.length : 4 }, (_, k) => CIRCLED(k)).join(' ')}
-                        </span>
-                      </td>
-                    ))}
-                    {Array.from({ length: 4 - row.length }, (_, k) => (
-                      <td key={`e${k}`} style={S.bordered} />
-                    ))}
+                    {row.map((cell, ci) =>
+                      cell ? (
+                        <td key={cell.no} style={{ ...S.bordered, width: '25%', whiteSpace: 'nowrap' }}>
+                          <b>{cell.no}.</b>{' '}
+                          <span style={{ fontFamily: BUBBLE_FONT, fontSize: '1.15em', letterSpacing: '3pt' }}>
+                            {Array.from({ length: cell.q.type === 'SINGLE_CHOICE' || cell.q.type === 'MULTIPLE_CHOICE' ? cell.q.options.length : 4 }, (_, k) => CIRCLED(k)).join(' ')}
+                          </span>
+                        </td>
+                      ) : (
+                        <td key={`e${ci}`} style={{ ...S.bordered, width: '25%' }} />
+                      ),
+                    )}
                   </tr>
                 ))}
               </tbody>
