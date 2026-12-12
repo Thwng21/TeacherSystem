@@ -1,0 +1,184 @@
+import { Brain, CircleCheckBig, Layers, ListOrdered, Puzzle, Shuffle, TextCursorInput, Zap, type LucideIcon } from 'lucide-react';
+import type { GameData, GameDataMap, GameTemplate, GameTemplateInfo } from '@teacheros/shared';
+
+export const TEMPLATE_ICON: Record<GameTemplate, LucideIcon> = {
+  QUIZ: Zap,
+  TRUE_FALSE: CircleCheckBig,
+  MATCHING: Shuffle,
+  MEMORY: Brain,
+  SCRAMBLE: Puzzle,
+  FILL_BLANK: TextCursorInput,
+  ORDERING: ListOrdered,
+  FLASHCARDS: Layers,
+};
+
+/** Lớp màu Tailwind theo màu của mẫu. */
+export const COLOR: Record<GameTemplateInfo['color'], { bg: string; soft: string; text: string; border: string; ring: string }> = {
+  sky: { bg: 'bg-sky-600', soft: 'bg-sky-100', text: 'text-sky-600', border: 'border-sky-600', ring: 'ring-sky-600/30' },
+  coral: { bg: 'bg-coral-600', soft: 'bg-coral-100', text: 'text-coral-600', border: 'border-coral-600', ring: 'ring-coral-600/30' },
+  leaf: { bg: 'bg-leaf-600', soft: 'bg-leaf-100', text: 'text-leaf-600', border: 'border-leaf-600', ring: 'ring-leaf-600/30' },
+  sun: { bg: 'bg-amber-600', soft: 'bg-sun-100', text: 'text-amber-600', border: 'border-amber-600', ring: 'ring-amber-600/30' },
+  grape: { bg: 'bg-grape-600', soft: 'bg-grape-100', text: 'text-grape-600', border: 'border-grape-600', ring: 'ring-grape-600/30' },
+  teal: { bg: 'bg-teal-600', soft: 'bg-teal-100', text: 'text-teal-600', border: 'border-teal-600', ring: 'ring-teal-600/30' },
+  rose: { bg: 'bg-rose-600', soft: 'bg-rose-100', text: 'text-rose-600', border: 'border-rose-600', ring: 'ring-rose-600/30' },
+  amber: { bg: 'bg-amber-600', soft: 'bg-amber-100', text: 'text-amber-600', border: 'border-amber-600', ring: 'ring-amber-600/30' },
+};
+
+/** Nội dung mẫu (Tin học THCS) để thầy cô xem nhanh cách soạn hoặc dùng luôn. */
+export const SAMPLE_DATA: { [K in GameTemplate]: GameDataMap[K] } = {
+  QUIZ: {
+    secondsPerItem: 20,
+    items: [
+      { prompt: 'Thiết bị nào sau đây là thiết bị VÀO?', options: ['Màn hình', 'Bàn phím', 'Máy in', 'Loa'], answer: 1, explain: 'Bàn phím đưa dữ liệu vào máy tính.' },
+      { prompt: '1 byte bằng bao nhiêu bit?', options: ['4', '8', '16', '1024'], answer: 1 },
+      { prompt: 'Phần mềm nào là hệ điều hành?', options: ['Microsoft Word', 'Windows', 'Scratch', 'Google Chrome'], answer: 1 },
+      { prompt: 'Trong Scratch, khối lệnh "lặp lại 10 lần" thuộc nhóm nào?', options: ['Chuyển động', 'Điều khiển', 'Hiển thị', 'Âm thanh'], answer: 1 },
+    ],
+  },
+  TRUE_FALSE: {
+    secondsPerItem: 15,
+    items: [
+      { statement: 'RAM lưu dữ liệu ngay cả khi tắt máy.', answer: false, explain: 'RAM mất dữ liệu khi mất điện; ổ cứng mới lưu lâu dài.' },
+      { statement: 'Chuột là thiết bị vào.', answer: true },
+      { statement: 'Mật khẩu "123456" là mật khẩu mạnh.', answer: false, explain: 'Mật khẩu mạnh cần dài, có chữ hoa, chữ thường, số và ký hiệu.' },
+      { statement: 'Thư điện tử có thể gửi kèm tệp.', answer: true },
+    ],
+  },
+  MATCHING: {
+    pairs: [
+      { left: 'CPU', right: 'Bộ xử lý trung tâm' },
+      { left: 'RAM', right: 'Bộ nhớ trong tạm thời' },
+      { left: 'Ổ cứng', right: 'Lưu trữ dữ liệu lâu dài' },
+      { left: 'Màn hình', right: 'Thiết bị ra hiển thị hình ảnh' },
+    ],
+  },
+  MEMORY: {
+    pairs: [
+      { left: 'Ctrl + C', right: 'Sao chép' },
+      { left: 'Ctrl + V', right: 'Dán' },
+      { left: 'Ctrl + Z', right: 'Hoàn tác' },
+      { left: 'Ctrl + S', right: 'Lưu tệp' },
+      { left: 'Ctrl + X', right: 'Cắt' },
+      { left: 'Ctrl + A', right: 'Chọn tất cả' },
+    ],
+  },
+  SCRAMBLE: {
+    items: [
+      { word: 'INTERNET', hint: 'Mạng máy tính toàn cầu' },
+      { word: 'MODEM', hint: 'Thiết bị kết nối mạng qua đường truyền' },
+      { word: 'VIRUS', hint: 'Chương trình độc hại có thể tự lây lan' },
+      { word: 'PIXEL', hint: 'Điểm ảnh nhỏ nhất trên màn hình' },
+    ],
+  },
+  FILL_BLANK: {
+    items: [
+      { text: 'Máy tính gồm các thiết bị [vào], thiết bị [ra], bộ xử lý và bộ nhớ.' },
+      { text: 'Đơn vị nhỏ nhất để lưu trữ thông tin là [bit].' },
+      { text: 'Trình duyệt web dùng để truy cập các [trang web|website] trên Internet.' },
+    ],
+  },
+  ORDERING: {
+    items: [
+      { prompt: 'Sắp xếp các bước gửi một thư điện tử', steps: ['Đăng nhập hộp thư', 'Chọn "Soạn thư"', 'Nhập địa chỉ người nhận và tiêu đề', 'Viết nội dung thư', 'Nhấn "Gửi"'] },
+      { prompt: 'Sắp xếp các bước của thuật toán pha trà', steps: ['Đun sôi nước', 'Cho trà vào ấm', 'Rót nước sôi vào ấm', 'Đợi 3 phút', 'Rót trà ra cốc'] },
+    ],
+  },
+  FLASHCARDS: {
+    cards: [
+      { front: 'Thuật toán là gì?', back: 'Dãy hữu hạn các bước rõ ràng để giải quyết một bài toán.' },
+      { front: 'Ba cấu trúc điều khiển cơ bản', back: 'Tuần tự, rẽ nhánh, lặp.' },
+      { front: 'Phần cứng là gì?', back: 'Các thiết bị vật lý cấu thành máy tính.' },
+    ],
+  },
+};
+
+export function emptyData(t: GameTemplate): GameData {
+  switch (t) {
+    case 'QUIZ':
+      return { secondsPerItem: 20, items: [{ prompt: '', options: ['', '', '', ''], answer: 0 }] };
+    case 'TRUE_FALSE':
+      return { secondsPerItem: 15, items: [{ statement: '', answer: true }] };
+    case 'MATCHING':
+    case 'MEMORY':
+      return { pairs: [{ left: '', right: '' }, { left: '', right: '' }] };
+    case 'SCRAMBLE':
+      return { items: [{ word: '', hint: '' }] };
+    case 'FILL_BLANK':
+      return { items: [{ text: '' }] };
+    case 'ORDERING':
+      return { items: [{ prompt: '', steps: ['', '', ''] }] };
+    case 'FLASHCARDS':
+      return { cards: [{ front: '', back: '' }] };
+  }
+}
+
+// ───────────────────── Dán nhanh nội dung từ văn bản ─────────────────────
+
+export const BULK_HELP: Record<GameTemplate, { hint: string; example: string }> = {
+  QUIZ: {
+    hint: 'Mỗi câu một khối, cách nhau bởi một dòng trống. Dòng đầu là câu hỏi, các dòng sau là phương án; đánh dấu * trước đáp án đúng.',
+    example: 'Thiết bị nào là thiết bị vào?\nMàn hình\n*Bàn phím\nMáy in\n\n1 byte bằng bao nhiêu bit?\n4\n*8\n16',
+  },
+  TRUE_FALSE: { hint: 'Mỗi dòng: Đ | nhận định  hoặc  S | nhận định', example: 'S | RAM lưu dữ liệu khi tắt máy\nĐ | Chuột là thiết bị vào' },
+  MATCHING: { hint: 'Mỗi dòng một cặp: vế trái | vế phải', example: 'CPU | Bộ xử lý trung tâm\nRAM | Bộ nhớ trong' },
+  MEMORY: { hint: 'Mỗi dòng một cặp thẻ: thẻ A | thẻ B (tối đa 12 cặp)', example: 'Ctrl + C | Sao chép\nCtrl + V | Dán' },
+  SCRAMBLE: { hint: 'Mỗi dòng: TỪ KHÓA | gợi ý', example: 'INTERNET | Mạng máy tính toàn cầu\nPIXEL | Điểm ảnh' },
+  FILL_BLANK: { hint: 'Mỗi dòng một câu; đặt từ cần điền trong [ngoặc vuông]. Nhiều đáp án chấp nhận: [RAM|bộ nhớ trong]', example: 'Đơn vị nhỏ nhất của thông tin là [bit].\nMáy tính gồm thiết bị [vào] và thiết bị [ra].' },
+  ORDERING: {
+    hint: 'Mỗi bài một khối, cách nhau bởi dòng trống. Dòng đầu là yêu cầu, các dòng sau là các bước theo ĐÚNG thứ tự.',
+    example: 'Các bước gửi thư điện tử\nĐăng nhập hộp thư\nSoạn thư\nNhấn Gửi',
+  },
+  FLASHCARDS: { hint: 'Mỗi dòng: mặt trước | mặt sau', example: 'Thuật toán là gì? | Dãy các bước giải quyết bài toán' },
+};
+
+const splitPipe = (line: string) => {
+  const i = line.indexOf('|');
+  return i < 0 ? [line.trim(), ''] : [line.slice(0, i).trim(), line.slice(i + 1).trim()];
+};
+const lines = (s: string) => s.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+const blocks = (s: string) =>
+  s
+    .split(/\r?\n\s*\r?\n/)
+    .map((b) => lines(b))
+    .filter((b) => b.length);
+
+/** Chuyển văn bản dán vào thành dữ liệu trò chơi; trả về danh sách mục để NỐI thêm. */
+export function parseBulk(t: GameTemplate, text: string): unknown[] {
+  switch (t) {
+    case 'QUIZ':
+      return blocks(text).map(([prompt, ...opts]) => {
+        const answer = Math.max(0, opts.findIndex((o) => o.startsWith('*')));
+        return { prompt, options: opts.map((o) => o.replace(/^\*\s*/, '')).slice(0, 6), answer };
+      });
+    case 'TRUE_FALSE':
+      return lines(text).map((l) => {
+        const [flag, statement] = splitPipe(l);
+        return { statement: statement || flag, answer: !/^(s|sai|f|false)$/i.test(flag) };
+      });
+    case 'MATCHING':
+    case 'MEMORY':
+      return lines(text).map((l) => {
+        const [left, right] = splitPipe(l);
+        return { left, right };
+      });
+    case 'SCRAMBLE':
+      return lines(text).map((l) => {
+        const [word, hint] = splitPipe(l);
+        return { word: word.toLocaleUpperCase('vi'), hint };
+      });
+    case 'FILL_BLANK':
+      return lines(text).map((l) => ({ text: l }));
+    case 'ORDERING':
+      return blocks(text).map(([prompt, ...steps]) => ({ prompt, steps }));
+    case 'FLASHCARDS':
+      return lines(text).map((l) => {
+        const [front, back] = splitPipe(l);
+        return { front, back };
+      });
+  }
+}
+
+/** Tên khóa chứa danh sách mục theo mẫu. */
+export function listKey(t: GameTemplate): 'items' | 'pairs' | 'cards' {
+  return t === 'MATCHING' || t === 'MEMORY' ? 'pairs' : t === 'FLASHCARDS' ? 'cards' : 'items';
+}

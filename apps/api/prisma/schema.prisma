@@ -1,0 +1,1287 @@
+// =============================================================================
+// TeacherOS — PostgreSQL schema (Prisma)
+// Xem docs/DATABASE_DESIGN.md và docs/ERD.md để hiểu lý do thiết kế.
+//
+// Quy ước:
+//  - Khóa chính UUID (@db.Uuid).
+//  - Bảng snake_case số nhiều qua @@map; cột giữ camelCase.
+//  - deletedAt = soft delete cho thực thể nghiệp vụ người dùng có thể "xóa".
+//  - onDelete được khai báo tường minh cho mọi quan hệ.
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url       = env("DATABASE_URL")
+  // Kết nối trực tiếp cho Prisma Migrate (Supabase: pooler cổng 6543 không chạy được migrate).
+  // Với PostgreSQL thường, đặt DIRECT_URL bằng DATABASE_URL.
+  directUrl = env("DIRECT_URL")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum RoleCode {
+  SYSTEM_ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE // ngừng kích hoạt bởi giáo viên/quản trị
+  LOCKED // khóa tạm do đăng nhập sai nhiều lần hoặc do quản trị
+  PENDING // giáo viên tự đăng ký, chờ quản trị duyệt
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum ClassMemberStatus {
+  ACTIVE
+  TRANSFERRED
+  LEFT
+}
+
+enum TeacherClassRole {
+  SUBJECT_TEACHER
+  HOMEROOM_TEACHER
+}
+
+enum TimetableStatus {
+  SCHEDULED
+  TAUGHT
+  CANCELLED
+  RESCHEDULED // tiết gốc đã được đổi sang tiết khác
+  MAKEUP // tiết dạy bù
+}
+
+enum CalendarEventType {
+  PERSONAL
+  MEETING
+  OBSERVATION // dự giờ
+  EXAM
+  LEAVE // nghỉ
+  OTHER
+}
+
+enum AttendanceMode {
+  MANUAL
+  QR
+  HYBRID
+}
+
+enum AttendanceSessionStatus {
+  OPEN
+  CLOSED // ngừng nhận quét QR, chờ giáo viên xác nhận
+  FINALIZED // giáo viên đã xác nhận cuối cùng
+}
+
+enum AttendanceStatus {
+  PRESENT
+  EXCUSED_ABSENT
+  UNEXCUSED_ABSENT
+  LATE
+  OTHER
+}
+
+enum AttendanceMethod {
+  MANUAL
+  QR
+}
+
+enum CurriculumStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum LessonPlanStatus {
+  DRAFT
+  READY
+  ARCHIVED
+}
+
+enum LessonPhase {
+  WARM_UP // Khởi động
+  EXPLORE // Khám phá kiến thức
+  PRACTICE // Luyện tập
+  APPLY // Vận dụng
+  SUMMARY // Tổng kết
+}
+
+enum AssignmentType {
+  QUIZ
+  EXERCISE
+  PROJECT
+  SCRATCH
+  PAPER // Bài kiểm tra làm trên giấy: giáo viên nhập điểm rồi "trả bài"
+}
+
+enum AssignmentStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+enum ResultVisibility {
+  HIDDEN
+  SCORE_ONLY
+  FULL_AFTER_DUE
+  FULL_IMMEDIATE
+}
+
+enum QuestionType {
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  FILL_BLANK
+  MATCHING
+  ORDERING
+  SHORT_ANSWER
+  ESSAY
+  FILE_UPLOAD
+  SCRATCH_PROJECT
+}
+
+enum SubmissionStatus {
+  IN_PROGRESS
+  SUBMITTED
+  GRADED
+  RETURNED
+}
+
+enum GradeStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum ResourceType {
+  PDF
+  DOCX
+  PPTX
+  IMAGE
+  VIDEO
+  SCRATCH
+  LINK
+  PRACTICE
+  OTHER
+  LESSON // một bài trong danh mục Kho học liệu (lessonKey)
+}
+
+enum ResourceVisibility {
+  PRIVATE
+  CLASSES // chia sẻ cho các lớp trong resource_shares
+  SCHOOL
+}
+
+enum NotificationType {
+  LESSON_UPCOMING
+  ASSIGNMENT_NEW
+  ASSIGNMENT_DUE_SOON
+  SUBMISSION_NEW
+  GRADING_PENDING
+  GRADE_PUBLISHED
+  TEACHER_ANNOUNCEMENT
+  SYSTEM
+}
+
+enum AIMessageRole {
+  SYSTEM
+  USER
+  ASSISTANT
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// IDENTITY
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Tài khoản đăng nhập. Giáo viên đăng nhập bằng email; học sinh bằng username (= mã học sinh).
+model User {
+  id                 String     @id @default(uuid()) @db.Uuid
+  email              String?    @unique @db.VarChar(255)
+  username           String?    @unique @db.VarChar(64)
+  passwordHash       String
+  status             UserStatus @default(ACTIVE)
+  mustChangePassword Boolean    @default(false)
+  failedLoginCount   Int        @default(0)
+  lockedUntil        DateTime?
+  lastLoginAt        DateTime?
+  passwordChangedAt  DateTime?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  deletedAt          DateTime?
+
+  profile             Profile?
+  roles               UserRole[]
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  teacher             Teacher?
+  student             Student?
+  auditLogs           AuditLog[]
+  calendarEvents      CalendarEvent[]
+  files               FileObject[]
+  resources           Resource[]
+  notificationsSent   Notification[]          @relation("NotificationSender")
+  notifications       NotificationRecipient[]
+  aiConversations     AIConversation[]
+  aiUsageLogs         AIUsageLog[]
+  lessonPlanVersions  LessonPlanVersion[]
+  feedbacks           Feedback[]
+  grades              Grade[]
+  attendanceChanges   AttendanceAuditLog[]
+  confirmedAttendance AttendanceRecord[]      @relation("AttendanceConfirmedBy")
+
+  @@index([status])
+  @@map("users")
+}
+
+/// Thông tin hiển thị tối thiểu. Không lưu số CCCD, địa chỉ nhà, thông tin phụ huynh.
+model Profile {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @unique @db.Uuid
+  fullName    String   @db.VarChar(120)
+  displayName String?  @db.VarChar(120)
+  avatarUrl   String?
+  title       String?  @db.VarChar(120) // vd: "Giáo viên Tin học"
+  bio         String?
+  phone       String?  @db.VarChar(20) // chỉ dùng cho giáo viên, không bắt buộc
+  preferences Json     @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([fullName])
+  @@map("profiles")
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        RoleCode @unique
+  name        String   @db.VarChar(60)
+  description String?
+  createdAt   DateTime @default(now())
+
+  users UserRole[]
+
+  @@map("roles")
+}
+
+/// Một người có thể có nhiều vai trò (thầy Thương: SYSTEM_ADMIN + TEACHER).
+model UserRole {
+  userId     String   @db.Uuid
+  roleId     String   @db.Uuid
+  assignedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+/// Refresh token dạng opaque; chỉ lưu SHA-256 hash. familyId dùng để phát hiện tái sử dụng token đã xoay vòng.
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  tokenHash    String    @unique @db.VarChar(128)
+  familyId     String    @db.Uuid
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?   @db.Uuid
+  userAgent    String?   @db.VarChar(255)
+  ipAddress    String?   @db.VarChar(64)
+  createdAt    DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique @db.VarChar(128)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SCHOOL
+// ─────────────────────────────────────────────────────────────────────────────
+
+model School {
+  id        String    @id @default(uuid()) @db.Uuid
+  code      String    @unique @db.VarChar(16) // dùng làm tiền tố mã học sinh
+  name      String    @db.VarChar(200)
+  address   String?
+  timezone  String    @default("Asia/Ho_Chi_Minh") @db.VarChar(64)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  academicYears AcademicYear[]
+  classes       Class[]
+  teachers      Teacher[]
+  students      Student[]
+  curricula     Curriculum[]
+
+  @@map("schools")
+}
+
+model AcademicYear {
+  id        String   @id @default(uuid()) @db.Uuid
+  schoolId  String   @db.Uuid
+  name      String   @db.VarChar(20) // "2026-2027"
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+  isCurrent Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school    School       @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  terms     Term[]
+  classes   Class[]
+  curricula Curriculum[]
+
+  @@unique([schoolId, name])
+  @@index([schoolId, isCurrent])
+  @@map("academic_years")
+}
+
+model Term {
+  id             String   @id @default(uuid()) @db.Uuid
+  academicYearId String   @db.Uuid
+  name           String   @db.VarChar(40) // "Học kỳ I"
+  order          Int
+  startDate      DateTime @db.Date
+  endDate        DateTime @db.Date
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  academicYear     AcademicYear       @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  timetableEntries TimetableEntry[]
+  lessons          CurriculumLesson[]
+  classes          Class[]
+
+  @@unique([academicYearId, order])
+  @@map("terms")
+}
+
+model Teacher {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @unique @db.Uuid
+  schoolId    String    @db.Uuid
+  teacherCode String?   @db.VarChar(32)
+  subjects    String[]  @default(["Tin học"])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  school           School              @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  classes          TeacherClass[]
+  timetableEntries TimetableEntry[]
+  curricula        Curriculum[]
+  lessonPlans      LessonPlan[]
+  journals         TeachingJournal[]
+  attendance       AttendanceSession[]
+  assignments      Assignment[]
+  questions        Question[]
+  practices        PracticeExercise[]
+
+  @@unique([schoolId, teacherCode])
+  @@map("teachers")
+}
+
+/// Hồ sơ học sinh: chỉ dữ liệu cần thiết cho dạy học (họ tên nằm ở Profile).
+model Student {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @unique @db.Uuid
+  schoolId    String    @db.Uuid
+  studentCode String    @db.VarChar(32)
+  dateOfBirth DateTime? @db.Date
+  gender      Gender?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  school            School             @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  memberships       ClassMember[]
+  attendanceRecords AttendanceRecord[]
+  submissions       Submission[]
+
+  @@unique([schoolId, studentCode])
+  @@map("students")
+}
+
+model Class {
+  id             String    @id @default(uuid()) @db.Uuid
+  schoolId       String    @db.Uuid
+  academicYearId String    @db.Uuid
+  /// Học kỳ của lớp; NULL = lớp học cả năm
+  termId         String?   @db.Uuid
+  name           String    @db.VarChar(60) // tên tự do: "6A1", "CLB Lập trình"…
+  gradeLevel     Int // 6..12
+  code           String    @unique @db.VarChar(12) // mã lớp: chỉ để xác định lớp, KHÔNG phải yếu tố xác thực
+  room           String?   @db.VarChar(40) // phòng học mặc định
+  description    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  school             School              @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  academicYear       AcademicYear        @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  term               Term?               @relation(fields: [termId], references: [id], onDelete: SetNull)
+  members            ClassMember[]
+  teachers           TeacherClass[]
+  timetableEntries   TimetableEntry[]
+  calendarEvents     CalendarEvent[]
+  attendanceSessions AttendanceSession[]
+  assignments        AssignmentClass[]
+  curricula          ClassCurriculum[]
+  resourceShares     ResourceShare[]
+
+  /// Không trùng tên trong cùng năm học + học kỳ (chỉ tính lớp chưa xóa): partial unique index trong migration.
+  @@index([academicYearId, termId])
+  @@index([schoolId, gradeLevel])
+  @@map("classes")
+}
+
+/// Lịch sử thành viên lớp. Chuyển lớp = đóng bản ghi cũ (TRANSFERRED, leftAt) + tạo bản ghi mới.
+/// Ràng buộc "mỗi học sinh tối đa 1 bản ghi ACTIVE trong 1 lớp" là partial unique index trong migration.
+model ClassMember {
+  id            String            @id @default(uuid()) @db.Uuid
+  classId       String            @db.Uuid
+  studentId     String            @db.Uuid
+  studentNumber Int? // số thứ tự trong lớp
+  status        ClassMemberStatus @default(ACTIVE)
+  joinedAt      DateTime          @default(now())
+  leftAt        DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([classId, status])
+  @@index([studentId, status])
+  @@map("class_members")
+}
+
+model TeacherClass {
+  id           String           @id @default(uuid()) @db.Uuid
+  teacherId    String           @db.Uuid
+  classId      String           @db.Uuid
+  role         TeacherClassRole @default(SUBJECT_TEACHER)
+  subject      String           @default("Tin học") @db.VarChar(60)
+  assignedAt   DateTime         @default(now())
+  unassignedAt DateTime?
+
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@unique([teacherId, classId, role])
+  @@index([classId])
+  @@map("teacher_classes")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SCHEDULE & ATTENDANCE
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Một tiết dạy cụ thể (có ngày). Lịch lặp theo tuần được sinh thành nhiều bản ghi chung seriesId.
+model TimetableEntry {
+  id                 String          @id @default(uuid()) @db.Uuid
+  teacherId          String          @db.Uuid
+  classId            String          @db.Uuid
+  termId             String?         @db.Uuid
+  seriesId           String?         @db.Uuid
+  subject            String          @default("Tin học") @db.VarChar(60)
+  room               String?         @db.VarChar(40)
+  date               DateTime        @db.Date
+  period             Int // tiết thứ mấy trong ngày (1..10)
+  startTime          String          @db.VarChar(5) // "07:00"
+  endTime            String          @db.VarChar(5)
+  status             TimetableStatus @default(SCHEDULED)
+  note               String?
+  curriculumLessonId String?         @db.Uuid
+  lessonPlanId       String?         @db.Uuid
+  rescheduledFromId  String?         @unique @db.Uuid
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  teacher           Teacher            @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  class             Class              @relation(fields: [classId], references: [id], onDelete: Cascade)
+  term              Term?              @relation(fields: [termId], references: [id], onDelete: SetNull)
+  curriculumLesson  CurriculumLesson?  @relation(fields: [curriculumLessonId], references: [id], onDelete: SetNull)
+  lessonPlan        LessonPlan?        @relation(fields: [lessonPlanId], references: [id], onDelete: SetNull)
+  rescheduledFrom   TimetableEntry?    @relation("Reschedule", fields: [rescheduledFromId], references: [id], onDelete: SetNull)
+  rescheduledTo     TimetableEntry?    @relation("Reschedule")
+  journal           TeachingJournal?
+  attendanceSession AttendanceSession?
+
+  @@unique([teacherId, date, period])
+  @@index([classId, date])
+  @@index([date])
+  @@map("timetable_entries")
+}
+
+model CalendarEvent {
+  id          String            @id @default(uuid()) @db.Uuid
+  ownerId     String            @db.Uuid
+  classId     String?           @db.Uuid
+  type        CalendarEventType
+  title       String            @db.VarChar(200)
+  description String?
+  location    String?           @db.VarChar(120)
+  startAt     DateTime
+  endAt       DateTime
+  allDay      Boolean           @default(false)
+  /// Màu hiển thị trên thời khóa biểu do giáo viên chọn (mã màu #RRGGBB); NULL = màu theo loại
+  color       String?           @db.VarChar(16)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  owner User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  class Class? @relation(fields: [classId], references: [id], onDelete: SetNull)
+
+  @@index([ownerId, startAt])
+  @@map("calendar_events")
+}
+
+/// Phiên điểm danh. QR: chỉ lưu hash của token ngẫu nhiên hiện hành + thời hạn; token xoay vòng.
+model AttendanceSession {
+  id               String                  @id @default(uuid()) @db.Uuid
+  classId          String                  @db.Uuid
+  teacherId        String                  @db.Uuid
+  timetableEntryId String?                 @unique @db.Uuid
+  date             DateTime                @db.Date
+  mode             AttendanceMode          @default(MANUAL)
+  status           AttendanceSessionStatus @default(OPEN)
+  qrTokenHash      String?                 @db.VarChar(128)
+  qrExpiresAt      DateTime?
+  qrRotation       Int                     @default(0)
+  openedAt         DateTime                @default(now())
+  closedAt         DateTime?
+  finalizedAt      DateTime?
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  class          Class              @relation(fields: [classId], references: [id], onDelete: Cascade)
+  teacher        Teacher            @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  timetableEntry TimetableEntry?    @relation(fields: [timetableEntryId], references: [id], onDelete: SetNull)
+  records        AttendanceRecord[]
+
+  @@index([classId, date])
+  @@index([qrTokenHash])
+  @@map("attendance_sessions")
+}
+
+model AttendanceRecord {
+  id            String           @id @default(uuid()) @db.Uuid
+  sessionId     String           @db.Uuid
+  studentId     String           @db.Uuid
+  status        AttendanceStatus
+  method        AttendanceMethod @default(MANUAL)
+  checkedInAt   DateTime?
+  note          String?          @db.VarChar(255)
+  confirmedById String?          @db.Uuid
+  confirmedAt   DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  session     AttendanceSession    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student     Student              @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  confirmedBy User?                @relation("AttendanceConfirmedBy", fields: [confirmedById], references: [id], onDelete: SetNull)
+  auditLogs   AttendanceAuditLog[]
+
+  @@unique([sessionId, studentId]) // mỗi học sinh chỉ một bản ghi / phiên → chống gửi lại
+  @@index([studentId])
+  @@map("attendance_records")
+}
+
+model AttendanceAuditLog {
+  id          String            @id @default(uuid()) @db.Uuid
+  recordId    String            @db.Uuid
+  changedById String?           @db.Uuid
+  fromStatus  AttendanceStatus?
+  toStatus    AttendanceStatus
+  reason      String?           @db.VarChar(255)
+  createdAt   DateTime          @default(now())
+
+  record    AttendanceRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  changedBy User?            @relation(fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([recordId])
+  @@map("attendance_audit_logs")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CURRICULUM & LESSON PLANS
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Phân phối chương trình. Không hardcode: mỗi giáo viên tạo/sao chép bộ của mình.
+model Curriculum {
+  id             String           @id @default(uuid()) @db.Uuid
+  ownerTeacherId String           @db.Uuid
+  schoolId       String           @db.Uuid
+  academicYearId String?          @db.Uuid
+  copiedFromId   String?          @db.Uuid
+  name           String           @db.VarChar(200)
+  subject        String           @default("Tin học") @db.VarChar(60)
+  gradeLevel     Int
+  framework      String           @default("GDPT 2018") @db.VarChar(60)
+  textbookSeries String?          @db.VarChar(120) // vd: "Kết nối tri thức với cuộc sống"
+  status         CurriculumStatus @default(DRAFT)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  deletedAt      DateTime?
+
+  owner        Teacher           @relation(fields: [ownerTeacherId], references: [id], onDelete: Cascade)
+  school       School            @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  academicYear AcademicYear?     @relation(fields: [academicYearId], references: [id], onDelete: SetNull)
+  copiedFrom   Curriculum?       @relation("CurriculumCopy", fields: [copiedFromId], references: [id], onDelete: SetNull)
+  copies       Curriculum[]      @relation("CurriculumCopy")
+  units        CurriculumUnit[]
+  classes      ClassCurriculum[]
+
+  @@index([ownerTeacherId, gradeLevel])
+  @@map("curricula")
+}
+
+/// Lớp nào theo phân phối chương trình nào. Tiến độ được tính theo lớp từ timetable/journal.
+model ClassCurriculum {
+  classId      String   @db.Uuid
+  curriculumId String   @db.Uuid
+  assignedAt   DateTime @default(now())
+
+  class      Class      @relation(fields: [classId], references: [id], onDelete: Cascade)
+  curriculum Curriculum @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
+
+  @@id([classId, curriculumId])
+  @@map("class_curricula")
+}
+
+model CurriculumUnit {
+  id           String   @id @default(uuid()) @db.Uuid
+  curriculumId String   @db.Uuid
+  order        Int
+  code         String?  @db.VarChar(20) // "Chủ đề A"
+  title        String   @db.VarChar(200)
+  description  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  curriculum Curriculum         @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
+  lessons    CurriculumLesson[]
+
+  @@unique([curriculumId, order])
+  @@map("curriculum_units")
+}
+
+model CurriculumLesson {
+  id          String   @id @default(uuid()) @db.Uuid
+  unitId      String   @db.Uuid
+  termId      String?  @db.Uuid
+  order       Int
+  title       String   @db.VarChar(200)
+  periods     Int      @default(1)
+  plannedWeek Int?
+  objectives  String?
+  content     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  unit             CurriculumUnit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  term             Term?              @relation(fields: [termId], references: [id], onDelete: SetNull)
+  timetableEntries TimetableEntry[]
+  lessonPlans      LessonPlan[]
+  assignments      Assignment[]
+  practices        PracticeExercise[]
+
+  @@unique([unitId, order])
+  @@map("curriculum_lessons")
+}
+
+model LessonPlan {
+  id                 String           @id @default(uuid()) @db.Uuid
+  teacherId          String           @db.Uuid
+  curriculumLessonId String?          @db.Uuid
+  copiedFromId       String?          @db.Uuid
+  title              String           @db.VarChar(200)
+  subject            String           @default("Tin học") @db.VarChar(60)
+  gradeLevel         Int
+  durationMinutes    Int              @default(45)
+  objectives         String? // Mục tiêu chung
+  knowledge          String? // Kiến thức
+  competencies       String? // Năng lực
+  qualities          String? // Phẩm chất
+  equipment          String? // Thiết bị dạy học
+  materials          String? // Học liệu
+  status             LessonPlanStatus @default(DRAFT)
+  isTemplate         Boolean          @default(false)
+  sharedWithStudents Boolean          @default(false)
+  version            Int              @default(1)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  deletedAt          DateTime?
+
+  teacher          Teacher             @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  curriculumLesson CurriculumLesson?   @relation(fields: [curriculumLessonId], references: [id], onDelete: SetNull)
+  copiedFrom       LessonPlan?         @relation("LessonPlanCopy", fields: [copiedFromId], references: [id], onDelete: SetNull)
+  copies           LessonPlan[]        @relation("LessonPlanCopy")
+  activities       LessonActivity[]
+  resources        LessonResource[]
+  versions         LessonPlanVersion[]
+  timetableEntries TimetableEntry[]
+  assignments      Assignment[]
+
+  @@index([teacherId, updatedAt])
+  @@map("lesson_plans")
+}
+
+/// Ảnh chụp (snapshot) giáo án mỗi lần lưu phiên bản — phục vụ "quản lý phiên bản".
+model LessonPlanVersion {
+  id           String   @id @default(uuid()) @db.Uuid
+  lessonPlanId String   @db.Uuid
+  version      Int
+  snapshot     Json
+  createdById  String?  @db.Uuid
+  createdAt    DateTime @default(now())
+
+  lessonPlan LessonPlan @relation(fields: [lessonPlanId], references: [id], onDelete: Cascade)
+  createdBy  User?      @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([lessonPlanId, version])
+  @@map("lesson_plan_versions")
+}
+
+model LessonActivity {
+  id              String      @id @default(uuid()) @db.Uuid
+  lessonPlanId    String      @db.Uuid
+  phase           LessonPhase
+  order           Int
+  title           String      @db.VarChar(200)
+  objective       String?
+  content         String?
+  organization    String? // Cách tổ chức
+  product         String? // Sản phẩm học tập
+  assessment      String? // Đánh giá
+  durationMinutes Int         @default(5)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  lessonPlan LessonPlan @relation(fields: [lessonPlanId], references: [id], onDelete: Cascade)
+
+  @@unique([lessonPlanId, order])
+  @@map("lesson_activities")
+}
+
+model LessonResource {
+  lessonPlanId String  @db.Uuid
+  resourceId   String  @db.Uuid
+  order        Int     @default(0)
+  note         String? @db.VarChar(255)
+
+  lessonPlan LessonPlan @relation(fields: [lessonPlanId], references: [id], onDelete: Cascade)
+  resource   Resource   @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@id([lessonPlanId, resourceId])
+  @@map("lesson_resources")
+}
+
+model TeachingJournal {
+  id               String   @id @default(uuid()) @db.Uuid
+  timetableEntryId String   @unique @db.Uuid
+  teacherId        String   @db.Uuid
+  contentTaught    String
+  observations     String?
+  issues           String?
+  nextSteps        String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  timetableEntry TimetableEntry @relation(fields: [timetableEntryId], references: [id], onDelete: Cascade)
+  teacher        Teacher        @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([teacherId, createdAt])
+  @@map("teaching_journals")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ASSIGNMENTS, QUESTIONS, SUBMISSIONS, GRADES
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Assignment {
+  id                 String           @id @default(uuid()) @db.Uuid
+  teacherId          String           @db.Uuid
+  curriculumLessonId String?          @db.Uuid
+  lessonPlanId       String?          @db.Uuid
+  practiceId         String?          @db.Uuid
+  title              String           @db.VarChar(200)
+  description        String?
+  type               AssignmentType   @default(QUIZ)
+  status             AssignmentStatus @default(DRAFT)
+  timeLimitMinutes   Int?
+  maxAttempts        Int              @default(1)
+  shuffleQuestions   Boolean          @default(false)
+  shuffleOptions     Boolean          @default(false)
+  resultVisibility   ResultVisibility @default(SCORE_ONLY)
+  totalPoints        Decimal          @default(10) @db.Decimal(6, 2)
+  shareCode          String?          @unique @db.VarChar(16) // dùng tạo link/QR; vẫn bắt buộc đăng nhập
+  /// Trò chơi học tập: mã mẫu (QUIZ, MATCHING…) — NULL nếu là bài tập thường
+  gameTemplate       String?          @db.VarChar(32)
+  /// Nội dung trò chơi theo mẫu (packages/shared/src/games.ts)
+  gameData           Json?
+  /// Bài tập/kiểm tra trực tuyến: danh sách câu hỏi (packages/shared/src/assessment.ts)
+  questionData       Json?            @map("questions")
+  /// Loại đánh giá theo TT22: TX | GK | CK | OTHER
+  assessmentKind     String?          @db.VarChar(16)
+  /// Bố cục in đề (packages/shared/src/exam-layout.ts); NULL = dùng mặc định
+  paperLayout        Json?
+  publishedAt        DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  deletedAt          DateTime?
+
+  teacher          Teacher              @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  curriculumLesson CurriculumLesson?    @relation(fields: [curriculumLessonId], references: [id], onDelete: SetNull)
+  lessonPlan       LessonPlan?          @relation(fields: [lessonPlanId], references: [id], onDelete: SetNull)
+  practice         PracticeExercise?    @relation(fields: [practiceId], references: [id], onDelete: SetNull)
+  classes          AssignmentClass[]
+  questions        AssignmentQuestion[]
+  submissions      Submission[]
+
+  @@index([teacherId, status])
+  @@index([teacherId, gameTemplate])
+  @@map("assignments")
+}
+
+/// Giao một bài cho nhiều lớp, mỗi lớp có thể có thời hạn riêng.
+model AssignmentClass {
+  id           String    @id @default(uuid()) @db.Uuid
+  assignmentId String    @db.Uuid
+  classId      String    @db.Uuid
+  openAt       DateTime?
+  dueAt        DateTime?
+  allowLate    Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+
+  assignment  Assignment   @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  class       Class        @relation(fields: [classId], references: [id], onDelete: Cascade)
+  submissions Submission[]
+
+  @@unique([assignmentId, classId])
+  @@index([classId, dueAt])
+  @@map("assignment_classes")
+}
+
+/// Câu hỏi thuộc ngân hàng của giáo viên; gắn vào bài qua AssignmentQuestion để tái sử dụng.
+model Question {
+  id             String       @id @default(uuid()) @db.Uuid
+  ownerTeacherId String       @db.Uuid
+  type           QuestionType
+  prompt         String
+  explanation    String?
+  defaultPoints  Decimal      @default(1) @db.Decimal(6, 2)
+  gradeLevel     Int?
+  topic          String?      @db.VarChar(120)
+  tags           String[]     @default([])
+  /// Dữ liệu theo dạng câu: FILL_BLANK {answers:[...]}, SHORT_ANSWER {accepted:[...]}…
+  data           Json         @default("{}")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  deletedAt      DateTime?
+
+  owner       Teacher              @relation(fields: [ownerTeacherId], references: [id], onDelete: Cascade)
+  options     QuestionOption[]
+  assignments AssignmentQuestion[]
+  answers     SubmissionAnswer[]
+
+  @@index([ownerTeacherId, gradeLevel])
+  @@index([tags], type: Gin)
+  @@map("questions")
+}
+
+model QuestionOption {
+  id         String  @id @default(uuid()) @db.Uuid
+  questionId String  @db.Uuid
+  order      Int
+  content    String
+  isCorrect  Boolean @default(false)
+  matchKey   String? @db.VarChar(40) // MATCHING: cặp ghép; ORDERING: dùng order là thứ tự đúng
+  feedback   String?
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, order])
+  @@map("question_options")
+}
+
+model AssignmentQuestion {
+  assignmentId String  @db.Uuid
+  questionId   String  @db.Uuid
+  order        Int
+  points       Decimal @db.Decimal(6, 2)
+
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  question   Question   @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@id([assignmentId, questionId])
+  @@unique([assignmentId, order])
+  @@map("assignment_questions")
+}
+
+model Submission {
+  id                String           @id @default(uuid()) @db.Uuid
+  assignmentId      String           @db.Uuid
+  assignmentClassId String           @db.Uuid
+  studentId         String           @db.Uuid
+  attemptNo         Int              @default(1)
+  status            SubmissionStatus @default(IN_PROGRESS)
+  startedAt         DateTime         @default(now())
+  submittedAt       DateTime?
+  isLate            Boolean          @default(false)
+  autoScore         Decimal?         @db.Decimal(6, 2)
+  /// Kết quả chi tiết một lượt chơi trò chơi học tập
+  result            Json?
+  durationSeconds   Int?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  assignment      Assignment         @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  assignmentClass AssignmentClass    @relation(fields: [assignmentClassId], references: [id], onDelete: Cascade)
+  student         Student            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  answers         SubmissionAnswer[]
+  grade           Grade?
+  feedbacks       Feedback[]
+
+  @@unique([assignmentId, studentId, attemptNo])
+  @@index([assignmentClassId, status])
+  @@index([studentId])
+  @@map("submissions")
+}
+
+model SubmissionAnswer {
+  id           String   @id @default(uuid()) @db.Uuid
+  submissionId String   @db.Uuid
+  questionId   String   @db.Uuid
+  answer       Json     @default("null")
+  fileId       String?  @db.Uuid
+  isCorrect    Boolean?
+  autoScore    Decimal? @db.Decimal(6, 2)
+  manualScore  Decimal? @db.Decimal(6, 2)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  submission Submission  @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  question   Question    @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  file       FileObject? @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  feedbacks  Feedback[]
+
+  @@unique([submissionId, questionId])
+  @@map("submission_answers")
+}
+
+/// Điểm chính thức chỉ do giáo viên ghi/công bố. AI không có quyền ghi bảng này.
+model Grade {
+  id           String      @id @default(uuid()) @db.Uuid
+  submissionId String      @unique @db.Uuid
+  /// NULL = chưa có điểm (vắng kiểm tra, chờ kiểm tra bù)
+  score        Decimal?    @db.Decimal(6, 2)
+  maxScore    Decimal     @db.Decimal(6, 2)
+  status       GradeStatus @default(DRAFT)
+  gradedById   String?     @db.Uuid
+  gradedAt     DateTime    @default(now())
+  publishedAt  DateTime?
+  /// Lời nhận xét của giáo viên cho học sinh
+  comment      String?
+  updatedAt    DateTime    @updatedAt
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  gradedBy  User?      @relation(fields: [gradedById], references: [id], onDelete: SetNull)
+
+  @@map("grades")
+}
+
+model Feedback {
+  id                 String   @id @default(uuid()) @db.Uuid
+  submissionId       String   @db.Uuid
+  submissionAnswerId String?  @db.Uuid
+  authorId           String?  @db.Uuid
+  content            String
+  createdAt          DateTime @default(now())
+
+  submission       Submission        @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  submissionAnswer SubmissionAnswer? @relation(fields: [submissionAnswerId], references: [id], onDelete: Cascade)
+  author           User?             @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([submissionId])
+  @@map("feedbacks")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FILES, LIBRARY & SCRATCH PRACTICE
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Metadata của file đã tải lên; nội dung nằm ở storage (local disk / S3-compatible).
+model FileObject {
+  id           String   @id @default(uuid()) @db.Uuid
+  ownerId      String?  @db.Uuid
+  storageKey   String   @unique
+  originalName String   @db.VarChar(255)
+  mimeType     String   @db.VarChar(120)
+  sizeBytes    Int
+  sha256       String   @db.VarChar(64)
+  createdAt    DateTime @default(now())
+
+  owner     User?              @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  resources Resource[]
+  answers   SubmissionAnswer[]
+
+  @@index([ownerId])
+  @@map("files")
+}
+
+model ResourceCategory {
+  id        String   @id @default(uuid()) @db.Uuid
+  slug      String   @unique @db.VarChar(60)
+  name      String   @db.VarChar(120)
+  parentId  String?  @db.Uuid
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  parent    ResourceCategory?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children  ResourceCategory[] @relation("CategoryTree")
+  resources Resource[]
+
+  @@map("resource_categories")
+}
+
+model Resource {
+  id          String             @id @default(uuid()) @db.Uuid
+  ownerId     String             @db.Uuid
+  categoryId  String?            @db.Uuid
+  fileId      String?            @db.Uuid
+  title       String             @db.VarChar(200)
+  description String?
+  type        ResourceType
+  url         String? // cho LINK
+  /// khoá bài trong danh mục Kho học liệu (LIB_LESSONS.slug): bài được giao (type=LESSON) hoặc tài liệu gắn vào bài
+  lessonKey   String?            @db.VarChar(80)
+  gradeLevel  Int?
+  visibility  ResourceVisibility @default(PRIVATE)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  deletedAt   DateTime?
+
+  owner    User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  category ResourceCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  file     FileObject?       @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  tags     ResourceTagging[]
+  shares   ResourceShare[]
+  lessons  LessonResource[]
+
+  @@index([ownerId, type])
+  @@index([ownerId, lessonKey])
+  @@index([categoryId])
+  @@map("resources")
+}
+
+model ResourceTag {
+  id        String            @id @default(uuid()) @db.Uuid
+  name      String            @db.VarChar(60)
+  slug      String            @unique @db.VarChar(60)
+  resources ResourceTagging[]
+
+  @@map("resource_tags")
+}
+
+model ResourceTagging {
+  resourceId String @db.Uuid
+  tagId      String @db.Uuid
+
+  resource Resource    @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  tag      ResourceTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([resourceId, tagId])
+  @@index([tagId])
+  @@map("resource_taggings")
+}
+
+model ResourceShare {
+  resourceId String   @db.Uuid
+  classId    String   @db.Uuid
+  sharedAt   DateTime @default(now())
+
+  resource Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  class    Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@id([resourceId, classId])
+  @@index([classId])
+  @@map("resource_shares")
+}
+
+/// Bài thực hành (ưu tiên Scratch). Nộp bài đi qua Assignment(type=SCRATCH, practiceId).
+model PracticeExercise {
+  id                 String    @id @default(uuid()) @db.Uuid
+  ownerTeacherId     String    @db.Uuid
+  curriculumLessonId String?   @db.Uuid
+  title              String    @db.VarChar(200)
+  platform           String    @default("Scratch") @db.VarChar(40)
+  level              Int       @default(1) // 1 cơ bản … 5 nâng cao
+  objectives         String?
+  /// [{order, title, instruction, imageFileId?}]
+  steps              Json      @default("[]")
+  /// [{criterion, points, description}]
+  rubric             Json      @default("[]")
+  starterUrl         String? // link dự án Scratch mẫu
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  deletedAt          DateTime?
+
+  owner            Teacher           @relation(fields: [ownerTeacherId], references: [id], onDelete: Cascade)
+  curriculumLesson CurriculumLesson? @relation(fields: [curriculumLessonId], references: [id], onDelete: SetNull)
+  assignments      Assignment[]
+
+  @@index([ownerTeacherId, level])
+  @@map("practice_exercises")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// NOTIFICATIONS
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  type      NotificationType
+  title     String           @db.VarChar(200)
+  body      String?
+  link      String?          @db.VarChar(255)
+  senderId  String?          @db.Uuid
+  data      Json             @default("{}")
+  createdAt DateTime         @default(now())
+
+  sender     User?                   @relation("NotificationSender", fields: [senderId], references: [id], onDelete: SetNull)
+  recipients NotificationRecipient[]
+
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+model NotificationRecipient {
+  id             String    @id @default(uuid()) @db.Uuid
+  notificationId String    @db.Uuid
+  userId         String    @db.Uuid
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, userId])
+  @@index([userId, readAt])
+  @@map("notification_recipients")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AI
+// ─────────────────────────────────────────────────────────────────────────────
+
+model AIConversation {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  title       String   @db.VarChar(200)
+  contextType String?  @db.VarChar(40) // "lesson_plan" | "class" | "assignment"
+  contextId   String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages AIMessage[]
+
+  @@index([userId, updatedAt])
+  @@map("ai_conversations")
+}
+
+model AIMessage {
+  id             String        @id @default(uuid()) @db.Uuid
+  conversationId String        @db.Uuid
+  role           AIMessageRole
+  content        String
+  createdAt      DateTime      @default(now())
+
+  conversation AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("ai_messages")
+}
+
+model AIUsageLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String?  @db.Uuid
+  provider     String   @db.VarChar(40)
+  model        String   @db.VarChar(80)
+  feature      String   @db.VarChar(60)
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  costMicroUsd Int      @default(0)
+  success      Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@map("ai_usage_logs")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AUDIT & SETTINGS
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Nhật ký thao tác quan trọng. metadata KHÔNG chứa mật khẩu, token hay dữ liệu cá nhân chi tiết.
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String   @db.VarChar(80) // "class.create", "student.reset_password"…
+  entityType String   @db.VarChar(60)
+  entityId   String?  @db.VarChar(64)
+  metadata   Json     @default("{}")
+  ipAddress  String?  @db.VarChar(64)
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model SystemSetting {
+  key       String   @id @db.VarChar(80)
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  @@map("system_settings")
+}

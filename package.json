@@ -1,0 +1,26 @@
+{
+  "name": "teacheros",
+  "private": true,
+  "version": "0.1.0",
+  "description": "TeacherOS — Personal Teaching Management Platform (Teaching Workspace of Thầy Thương)",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "dev:api": "npm run start:dev -w @teacheros/api",
+    "dev:web": "npm run dev -w @teacheros/web",
+    "build": "npm run build -w @teacheros/shared && npm run build -w @teacheros/api && npm run build -w @teacheros/web",
+    "lint": "npm run lint -w @teacheros/api && npm run lint -w @teacheros/web",
+    "typecheck": "npm run typecheck -w @teacheros/shared && npm run typecheck -w @teacheros/api && npm run typecheck -w @teacheros/web",
+    "test": "npm run test -w @teacheros/api",
+    "test:e2e": "npm run test:e2e -w @teacheros/api",
+    "db:generate": "npm run prisma:generate -w @teacheros/api",
+    "db:migrate": "npm run prisma:migrate:dev -w @teacheros/api",
+    "db:deploy": "npm run prisma:migrate:deploy -w @teacheros/api",
+    "db:seed": "npm run prisma:seed -w @teacheros/api"
+  }
+}

@@ -1,0 +1,198 @@
+@import 'tailwindcss';
+
+/*
+ * TeacherOS Design Tokens — xem docs/DESIGN_SYSTEM.md
+ * "Academic Editorial Workspace": navy học thuật, nền ngà ấm, đường kẻ mảnh thay cho hộp.
+ */
+@theme {
+  --color-navy-950: #0b1626;
+  --color-navy-900: #12213a;
+  --color-navy-800: #1b2e4d;
+  --color-navy-700: #2a4166;
+  --color-navy-600: #3d5680;
+  --color-navy-300: #9fb0cb;
+  --color-navy-100: #e3e8f0;
+
+  --color-ivory-50: #fcfaf5;
+  --color-ivory-100: #f6f1e7;
+  --color-ivory-200: #ece4d3;
+  --color-ivory-300: #dcd0b8;
+
+  --color-ink: #1c2433;
+  --color-muted: #4d5869;
+  --color-subtle: #6b7586;
+
+  --color-positive: #25685f;
+  --color-positive-soft: #e5f0ee;
+  --color-warning: #94600f;
+  --color-warning-soft: #faf0dc;
+  --color-critical: #a23a33;
+  --color-critical-soft: #f8e5e2;
+
+  /* Màu sư phạm — dùng làm điểm nhấn (lớp học, mẫu trò chơi, biểu tượng), không làm nền lớn */
+  --color-chalk-900: #1f3d34; /* bảng đen xanh */
+  --color-chalk-800: #285046;
+  --color-chalk-700: #2f6153;
+  --color-chalk-100: #e3efe9;
+  --color-sun-500: #f2b632; /* phấn vàng */
+  --color-sun-100: #fdf3d7;
+  --color-sky-600: #2f74b5;
+  --color-sky-100: #e2eef9;
+  --color-coral-600: #d2593b;
+  --color-coral-100: #fbe6df;
+  --color-leaf-600: #3f8a4f;
+  --color-leaf-100: #e4f2e6;
+  --color-grape-600: #7552b3;
+  --color-grape-100: #eee8f8;
+  --color-teal-600: #1f8a87;
+  --color-teal-100: #dff2f1;
+  --color-rose-600: #c44569;
+  --color-rose-100: #f9e3ea;
+  --color-amber-600: #b7791f;
+  --color-amber-100: #fbefd9;
+
+  --font-sans: var(--font-be-vietnam), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), 'Georgia', serif;
+
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+
+  --shadow-paper: 0 1px 0 #ece4d3, 0 8px 24px -12px rgb(18 33 58 / 0.18);
+}
+
+@layer base {
+  html {
+    color: var(--color-ink);
+    background: var(--color-ivory-50);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 22px;
+  }
+  ::selection {
+    background: var(--color-navy-100);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-navy-700);
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(11 22 38 / 0.45);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Cuộn được nhưng không hiện thanh cuộn (sidebar) */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility eyebrow {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-subtle);
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ruled paper — đường kẻ mảnh như trang sổ giáo án */
+@utility ruled {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 31px,
+    var(--color-ivory-200) 31px,
+    var(--color-ivory-200) 32px
+  );
+}
+
+/* Nền bảng phấn: lưới chấm mảnh như bảng ô ly */
+@utility chalkboard {
+  background-color: var(--color-chalk-900);
+  background-image: radial-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+/* Giấy ô ly cho vùng làm việc */
+@utility grid-paper {
+  background-image:
+    linear-gradient(to right, rgb(220 208 184 / 0.35) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(220 208 184 / 0.35) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+@keyframes pop-in {
+  from {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@utility animate-pop {
+  animation: pop-in 180ms ease-out both;
+}
+
+@keyframes shake-x {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+@utility animate-shake {
+  animation: shake-x 240ms ease-in-out 2;
+}
+
+/* Lật thẻ */
+@utility preserve-3d {
+  transform-style: preserve-3d;
+}
+@utility backface-hidden {
+  backface-visibility: hidden;
+}
+
+/* In phiếu tài khoản học sinh: chỉ in vùng .print-area */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: absolute;
+    inset: 0;
+    display: block !important;
+  }
+  dialog::backdrop {
+    display: none;
+  }
+}

@@ -1,0 +1,105 @@
+import {
+  BarChart3,
+  BookMarked,
+  BookOpenText,
+  CalendarDays,
+  ClipboardCheck,
+  FileQuestion,
+  FolderOpen,
+  Gamepad2,
+  GraduationCap,
+  LayoutDashboard,
+  ScrollText,
+  Settings,
+  Sparkles,
+  Puzzle,
+  Users,
+  CalendarRange,
+  Trophy,
+  type LucideIcon,
+} from 'lucide-react';
+
+/** Màu nhấn của biểu tượng trong menu (khớp token trong globals.css). */
+export type NavTint = 'sun' | 'sky' | 'coral' | 'leaf' | 'grape' | 'teal' | 'rose' | 'amber' | 'ivory';
+
+export interface NavItem {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  tint?: NavTint;
+  /** Có giá trị = phân hệ chưa dùng được, hiển thị "Sắp có", không bấm được. */
+  phase?: number;
+  /** Khớp chính xác đường dẫn (cho trang tổng quan). */
+  exact?: boolean;
+  /** Nhãn nhỏ nổi bật, ví dụ "Mới" */
+  badge?: string;
+}
+
+export interface NavGroup {
+  label?: string;
+  items: NavItem[];
+}
+
+export const TEACHER_NAV: NavGroup[] = [
+  { items: [{ label: 'Tổng quan', href: '/teacher', icon: LayoutDashboard, exact: true, tint: 'sun' }] },
+  {
+    label: 'Chuẩn bị bài dạy',
+    items: [
+      { label: 'Thời khóa biểu', href: '/teacher/schedule', icon: CalendarDays, tint: 'sky' },
+      { label: 'Phân phối chương trình', href: '/teacher/curriculum', icon: BookMarked, tint: 'teal' },
+      { label: 'Giáo án', href: '/teacher/lesson-plans', icon: BookOpenText, tint: 'leaf' },
+    ],
+  },
+  {
+    label: 'Lớp học',
+    items: [
+      { label: 'Lớp học', href: '/teacher/classes', icon: GraduationCap, tint: 'amber' },
+      { label: 'Học sinh', href: '/teacher/students', icon: Users, tint: 'rose' },
+      { label: 'Bài tập và kiểm tra', href: '/teacher/assignments', icon: FileQuestion, tint: 'coral', badge: 'Mới' },
+      { label: 'Trò chơi học tập', href: '/teacher/games', icon: Gamepad2, tint: 'grape' },
+      { label: 'Điểm danh', href: '/teacher/attendance', icon: ClipboardCheck, tint: 'leaf' },
+    ],
+  },
+  {
+    label: 'Học liệu',
+    items: [
+      { label: 'Kho học liệu', href: '/teacher/library', icon: FolderOpen, tint: 'amber', badge: 'Mới' },
+      { label: 'Phòng thực hành', href: '/teacher/scratch', icon: Puzzle, tint: 'coral', badge: 'Mới' },
+    ],
+  },
+  {
+    label: 'Đánh giá',
+    items: [
+      { label: 'Phân tích', href: '/teacher/analytics', icon: BarChart3, phase: 5, tint: 'sky' },
+      { label: 'Trợ lý AI', href: '/teacher/ai', icon: Sparkles, phase: 5, tint: 'grape' },
+    ],
+  },
+  { items: [{ label: 'Cài đặt', href: '/teacher/settings', icon: Settings, tint: 'ivory' }] },
+];
+
+export const STUDENT_NAV: NavGroup[] = [
+  {
+    items: [
+      { label: 'Tổng quan', href: '/student', icon: LayoutDashboard, exact: true, tint: 'sun' },
+      { label: 'Lịch học', href: '/student/schedule', icon: CalendarRange, tint: 'sky' },
+      { label: 'Bài tập', href: '/student/assignments', icon: FileQuestion, tint: 'coral' },
+      { label: 'Điểm của em', href: '/student/grades', icon: Trophy, tint: 'sun' },
+      { label: 'Thực hành', href: '/student/scratch', icon: Puzzle, tint: 'teal' },
+      { label: 'Trò chơi học tập', href: '/student/games', icon: Gamepad2, tint: 'grape' },
+      { label: 'Điểm danh', href: '/student/attendance', icon: ClipboardCheck, tint: 'leaf' },
+      { label: 'Tài liệu', href: '/student/library', icon: FolderOpen, tint: 'amber' },
+    ],
+  },
+  { items: [{ label: 'Tài khoản', href: '/student/settings', icon: Settings, tint: 'ivory' }] },
+];
+
+export const ADMIN_NAV: NavGroup[] = [
+  {
+    items: [
+      { label: 'Tài khoản', href: '/admin', icon: Users, exact: true, tint: 'rose' },
+      { label: 'Năm học & trường', href: '/admin/academic-years', icon: CalendarDays, tint: 'sky' },
+      { label: 'Nhật ký hoạt động', href: '/admin/audit', icon: ScrollText, tint: 'amber' },
+    ],
+  },
+  { items: [{ label: 'Cài đặt', href: '/admin/settings', icon: Settings, tint: 'ivory' }] },
+];

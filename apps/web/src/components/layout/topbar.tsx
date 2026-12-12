@@ -1,0 +1,171 @@
+'use client';
+
+import { Fragment, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { Bell, ChevronRight, LogOut, Menu as MenuIcon, Search, Settings, UserRound } from 'lucide-react';
+import { toast } from 'sonner';
+import { authApi } from '@/features/auth/auth-api';
+import { useSession } from '@/features/auth/session-store';
+import { longDate } from '@/lib/format';
+import { Menu, MenuItem } from '@/components/ui/menu';
+import { useUi } from './ui-store';
+
+const SEGMENT_LABELS: Record<string, string> = {
+  teacher: 'Giảng dạy',
+  student: 'Học tập',
+  admin: 'Quản trị',
+  classes: 'Lớp học',
+  students: 'Học sinh',
+  settings: 'Cài đặt',
+  'academic-years': 'Năm học & trường',
+  audit: 'Nhật ký hoạt động',
+  schedule: 'Thời khóa biểu',
+  games: 'Trò chơi học tập',
+  new: 'Tạo mới',
+  play: 'Chơi',
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function Breadcrumb() {
+  const pathname = usePathname();
+  const parts = pathname.split('/').filter(Boolean);
+  const crumbs = parts.map((p, i) => ({
+    href: `/${parts.slice(0, i + 1).join('/')}`,
+    label: UUID.test(p) ? 'Chi tiết' : (SEGMENT_LABELS[p] ?? p),
+  }));
+  if (crumbs.length === 1) crumbs.push({ href: crumbs[0].href, label: 'Tổng quan' });
+  return (
+    <nav aria-label="Đường dẫn" className="hidden min-w-0 items-center gap-1.5 text-[13px] md:flex">
+      {crumbs.map((c, i) => {
+        const last = i === crumbs.length - 1;
+        return (
+          <Fragment key={`${c.href}-${i}`}>
+            {i > 0 && <ChevronRight aria-hidden className="size-3.5 shrink-0 text-ivory-300" />}
+            {last ? (
+              <span aria-current="page" className="truncate font-medium text-ink">
+                {c.label}
+              </span>
+            ) : (
+              <Link href={c.href} className="truncate text-subtle hover:text-ink">
+                {c.label}
+              </Link>
+            )}
+          </Fragment>
+        );
+      })}
+    </nav>
+  );
+}
+
+function StudentSearch() {
+  const router = useRouter();
+  const [q, setQ] = useState('');
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const term = q.trim();
+    router.push(term ? `/teacher/students?search=${encodeURIComponent(term)}` : '/teacher/students');
+  };
+  return (
+    <form role="search" onSubmit={submit} className="relative hidden sm:block">
+      <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-subtle" />
+      <label htmlFor="global-search" className="sr-only">
+        Tìm học sinh theo tên hoặc mã
+      </label>
+      <input
+        id="global-search"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Tìm học sinh…"
+        className="h-9 w-56 rounded-xs border border-ivory-300 bg-white pl-8 pr-3 text-[13px] placeholder:text-subtle focus:w-72 focus:border-navy-700 focus:outline-none transition-[width]"
+      />
+    </form>
+  );
+}
+
+function Notifications() {
+  return (
+    <Menu label="Thông báo" trigger={<Bell aria-hidden className="size-[18px]" />}>
+      {() => (
+        <div className="w-72 px-4 py-3">
+          <p className="eyebrow mb-2">Thông báo</p>
+          <p className="text-sm text-ink">Chưa có thông báo.</p>
+          <p className="mt-1 text-[12px] text-subtle">
+            Nhắc tiết dạy, bài nộp mới và hạn nộp sẽ xuất hiện ở đây khi phân hệ Thông báo được triển khai (Phase 5).
+          </p>
+        </div>
+      )}
+    </Menu>
+  );
+}
+
+export function Topbar({ area }: { area: 'teacher' | 'student' | 'admin' }) {
+  const { user } = useSession();
+  const router = useRouter();
+  const setMobileNav = useUi((s) => s.setMobileNav);
+
+  const logout = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      toast.error('Không liên hệ được máy chủ, phiên trên máy này đã được xóa.');
+    }
+    router.replace('/login');
+  };
+
+  return (
+    <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-ivory-200 bg-ivory-50/90 px-4 backdrop-blur md:px-8">
+      <button
+        type="button"
+        className="-ml-1 rounded-xs p-2 text-muted hover:bg-ivory-100 lg:hidden"
+        aria-label="Mở menu điều hướng"
+        onClick={() => setMobileNav(true)}
+      >
+        <MenuIcon aria-hidden className="size-5" />
+      </button>
+      <Breadcrumb />
+      <div className="flex-1" />
+      <time className="hidden text-[13px] text-subtle xl:block" suppressHydrationWarning>
+        {longDate()}
+      </time>
+      {area === 'teacher' && <StudentSearch />}
+      <Notifications />
+      <Menu
+        label="Tài khoản"
+        trigger={
+          <span className="flex items-center gap-2">
+            <UserRound aria-hidden className="size-[18px]" />
+            <span className="hidden max-w-36 truncate text-[13px] font-medium text-ink md:inline">{user?.displayName ?? user?.fullName}</span>
+          </span>
+        }
+      >
+        {(close) => (
+          <>
+            <div className="border-b border-ivory-200 px-3 pb-2 pt-1">
+              <p className="truncate text-sm font-medium">{user?.fullName}</p>
+              <p className="truncate text-[12px] text-subtle">{user?.email ?? user?.username}</p>
+            </div>
+            <MenuItem
+              onSelect={() => {
+                close();
+                router.push(`/${area}/settings`);
+              }}
+            >
+              <Settings aria-hidden /> Cài đặt tài khoản
+            </MenuItem>
+            <MenuItem
+              tone="critical"
+              onSelect={() => {
+                close();
+                void logout();
+              }}
+            >
+              <LogOut aria-hidden /> Đăng xuất
+            </MenuItem>
+          </>
+        )}
+      </Menu>
+    </header>
+  );
+}

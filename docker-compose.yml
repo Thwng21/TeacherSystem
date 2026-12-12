@@ -1,0 +1,60 @@
+# TeacherOS — development infrastructure
+# Usage: docker compose up -d postgres
+# The api/web services are optional (profile "app") — in development run them with npm.
+name: teacheros
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: teacheros-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-teacheros}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-teacheros_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-teacheros}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - teacheros_pgdata:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-teacheros} -d ${POSTGRES_DB:-teacheros}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+    env_file: apps/api/.env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-teacheros}:${POSTGRES_PASSWORD:-teacheros_dev_password}@postgres:5432/${POSTGRES_DB:-teacheros}?schema=public
+      DIRECT_URL: postgresql://${POSTGRES_USER:-teacheros}:${POSTGRES_PASSWORD:-teacheros_dev_password}@postgres:5432/${POSTGRES_DB:-teacheros}?schema=public
+      NODE_ENV: production
+      # Web (Next.js) đứng trước API trong mạng docker: tin đúng 1 hop để lấy IP thật cho rate limit
+      TRUST_PROXY: "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "4000:4000"
+
+  web:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+      args:
+        API_INTERNAL_URL: http://api:4000
+    environment:
+      API_INTERNAL_URL: http://api:4000
+    depends_on:
+      - api
+    ports:
+      - "3000:3000"
+
+volumes:
+  teacheros_pgdata:

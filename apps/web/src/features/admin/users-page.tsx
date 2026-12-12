@@ -1,0 +1,275 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { Plus, Search } from 'lucide-react';
+import { toast } from 'sonner';
+import { PASSWORD_PATTERN, PASSWORD_RULE_MESSAGE, ROLE_LABELS } from '@teacheros/shared';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
+import { Field, Input, Select } from '@/components/ui/field';
+import { PageHeader, Pagination, Table, Td, Th } from '@/components/ui/page';
+import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
+import { useSession } from '@/features/auth/session-store';
+import { ApiError } from '@/lib/api-client';
+import { relativeTime } from '@/lib/format';
+import type { AdminUser } from '@/types/api';
+import { useAdminUsers, useCreateTeacher, useSchools, useSetUserStatus } from './api';
+
+const teacherSchema = z.object({
+  fullName: z.string().trim().min(2, 'Họ tên quá ngắn').max(120),
+  email: z.string().trim().toLowerCase().email('Email không hợp lệ'),
+  password: z.string().regex(PASSWORD_PATTERN, PASSWORD_RULE_MESSAGE),
+  schoolId: z.string().uuid('Chọn trường'),
+  makeAdmin: z.boolean(),
+});
+type TeacherValues = z.infer<typeof teacherSchema>;
+
+function CreateTeacherDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const schools = useSchools();
+  const create = useCreateTeacher();
+  const form = useForm<TeacherValues>({ resolver: zodResolver(teacherSchema) });
+  const { errors } = form.formState;
+  useEffect(() => {
+    if (open) form.reset({ fullName: '', email: '', password: '', schoolId: schools.data?.[0]?.id ?? '', makeAdmin: false });
+  }, [open, schools.data, form]);
+
+  const onSubmit = form.handleSubmit(async (v) => {
+    try {
+      await create.mutateAsync(v);
+      toast.success(`Đã tạo tài khoản ${v.email}. Giáo viên phải đổi mật khẩu khi đăng nhập lần đầu.`);
+      onClose();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) form.setError('email', { message: err.message });
+      else toast.error(err instanceof ApiError ? err.message : 'Không tạo được tài khoản');
+    }
+  });
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Tạo tài khoản giáo viên"
+      dismissible={!create.isPending}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={create.isPending}>
+            Hủy
+          </Button>
+          <Button type="submit" form="create-teacher" loading={create.isPending}>
+            Tạo tài khoản
+          </Button>
+        </>
+      }
+    >
+      <form id="create-teacher" onSubmit={onSubmit} noValidate className="grid gap-4">
+        <Field label="Họ và tên" error={errors.fullName?.message} required>
+          {(p) => <Input {...p} {...form.register('fullName')} />}
+        </Field>
+        <Field label="Email đăng nhập" error={errors.email?.message} required>
+          {(p) => <Input {...p} {...form.register('email')} type="email" autoComplete="off" />}
+        </Field>
+        <Field label="Mật khẩu tạm" error={errors.password?.message} hint={`${PASSWORD_RULE_MESSAGE}. Giáo viên sẽ phải đổi khi đăng nhập.`} required>
+          {(p) => <Input {...p} {...form.register('password')} type="text" autoComplete="off" />}
+        </Field>
+        <Field label="Trường" error={errors.schoolId?.message} required>
+          {(p) => (
+            <Select {...p} {...form.register('schoolId')}>
+              {schools.data?.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" {...form.register('makeAdmin')} className="size-4 accent-navy-900" />
+          Cấp thêm quyền quản trị hệ thống
+        </label>
+      </form>
+    </Dialog>
+  );
+}
+
+export function UsersPage() {
+  const me = useSession((s) => s.user);
+  const [page, setPage] = useState(1);
+  const [role, setRole] = useState('');
+  const [status, setStatus] = useState('');
+  const [term, setTerm] = useState('');
+  const [search, setSearch] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [toggle, setToggle] = useState<AdminUser | null>(null);
+  const [review, setReview] = useState<{ user: AdminUser; approve: boolean } | null>(null);
+  const setUserStatus = useSetUserStatus();
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearch(term.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [term]);
+
+  const q = useAdminUsers({ page, role: role || undefined, status: status || undefined, search: search || undefined });
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Quản trị hệ thống"
+        title="Tài khoản"
+        description="Giáo viên, học sinh và quản trị viên. Tài khoản học sinh được tạo từ trang lớp học."
+        actions={
+          <Button onClick={() => setCreating(true)}>
+            <Plus aria-hidden className="size-4" /> Tạo giáo viên
+          </Button>
+        }
+      />
+      <div className="mt-6 flex flex-wrap gap-2">
+        <div className="relative w-full sm:w-72">
+          <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-subtle" />
+          <Input aria-label="Tìm tài khoản" placeholder="Email, mã học sinh, họ tên" value={term} onChange={(e) => setTerm(e.target.value)} className="pl-8" />
+        </div>
+        <Select aria-label="Vai trò" value={role} onChange={(e) => (setRole(e.target.value), setPage(1))} className="w-44">
+          <option value="">Mọi vai trò</option>
+          <option value="SYSTEM_ADMIN">Quản trị</option>
+          <option value="TEACHER">Giáo viên</option>
+          <option value="STUDENT">Học sinh</option>
+        </Select>
+        <Select aria-label="Trạng thái" value={status} onChange={(e) => (setStatus(e.target.value), setPage(1))} className="w-44">
+          <option value="">Mọi trạng thái</option>
+          <option value="PENDING">Chờ duyệt</option>
+          <option value="ACTIVE">Đang hoạt động</option>
+          <option value="INACTIVE">Ngừng kích hoạt</option>
+        </Select>
+      </div>
+      <div className="mt-6">
+        {q.isPending && <ListSkeleton rows={8} />}
+        {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
+        {q.isSuccess && q.data.items.length === 0 && <EmptyState title="Không có tài khoản phù hợp" />}
+        {q.isSuccess && q.data.items.length > 0 && (
+          <>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Họ và tên</Th>
+                  <Th>Đăng nhập bằng</Th>
+                  <Th>Vai trò</Th>
+                  <Th>Trạng thái</Th>
+                  <Th>Đăng nhập gần nhất</Th>
+                  <Th align="right">
+                    <span className="sr-only">Thao tác</span>
+                  </Th>
+                </tr>
+              </thead>
+              <tbody>
+                {q.data.items.map((u) => (
+                  <tr key={u.id}>
+                    <Td className="font-medium">{u.fullName ?? '—'}</Td>
+                    <Td className="font-mono text-[12.5px] text-muted">{u.email ?? u.username}</Td>
+                    <Td>
+                      <div className="flex flex-wrap gap-1">
+                        {u.roles.map((r) => (
+                          <Badge key={r} tone={r === 'SYSTEM_ADMIN' ? 'navy' : 'neutral'}>
+                            {ROLE_LABELS[r]}
+                          </Badge>
+                        ))}
+                      </div>
+                    </Td>
+                    <Td>
+                      {u.status === 'PENDING' ? (
+                        <Badge tone="warning">Chờ duyệt</Badge>
+                      ) : u.status !== 'ACTIVE' ? (
+                        <Badge tone="critical">Ngừng kích hoạt</Badge>
+                      ) : u.locked ? (
+                        <Badge tone="critical">Tạm khóa</Badge>
+                      ) : u.mustChangePassword ? (
+                        <Badge tone="warning">Chờ đổi mật khẩu</Badge>
+                      ) : (
+                        <Badge tone="positive">Hoạt động</Badge>
+                      )}
+                    </Td>
+                    <Td className="text-[13px] text-subtle">
+                      <span suppressHydrationWarning>{relativeTime(u.lastLoginAt)}</span>
+                    </Td>
+                    <Td align="right">
+                      {u.id !== me?.id && u.status === 'PENDING' && (
+                        <span className="inline-flex gap-3">
+                          <Button variant="link" size="sm" onClick={() => setReview({ user: u, approve: true })}>
+                            Duyệt
+                          </Button>
+                          <Button variant="link" size="sm" className="text-critical" onClick={() => setReview({ user: u, approve: false })}>
+                            Từ chối
+                          </Button>
+                        </span>
+                      )}
+                      {u.id !== me?.id && u.status !== 'PENDING' && (
+                        <Button variant="link" size="sm" onClick={() => setToggle(u)}>
+                          {u.status === 'ACTIVE' ? 'Ngừng kích hoạt' : 'Kích hoạt'}
+                        </Button>
+                      )}
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+            <Pagination page={q.data.meta.page} totalPages={q.data.meta.totalPages} total={q.data.meta.total} onChange={setPage} />
+          </>
+        )}
+      </div>
+      <CreateTeacherDialog open={creating} onClose={() => setCreating(false)} />
+      <ConfirmDialog
+        open={!!review}
+        onClose={() => setReview(null)}
+        loading={setUserStatus.isPending}
+        tone={review?.approve ? 'primary' : 'danger'}
+        title={review?.approve ? 'Duyệt tài khoản giáo viên?' : 'Từ chối đăng ký?'}
+        description={
+          review &&
+          (review.approve
+            ? `${review.user.fullName ?? ''} (${review.user.email}) sẽ đăng nhập được với vai trò Giáo viên. Giáo viên chỉ thấy các lớp được phân công.`
+            : `${review.user.fullName ?? ''} (${review.user.email}) sẽ không đăng nhập được. Có thể kích hoạt lại sau nếu cần.`)
+        }
+        confirmLabel={review?.approve ? 'Duyệt' : 'Từ chối'}
+        onConfirm={async () => {
+          if (!review) return;
+          try {
+            await setUserStatus.mutateAsync({ id: review.user.id, status: review.approve ? 'ACTIVE' : 'INACTIVE' });
+            toast.success(review.approve ? 'Đã duyệt tài khoản' : 'Đã từ chối đăng ký');
+            setReview(null);
+          } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Không cập nhật được');
+          }
+        }}
+      />
+      <ConfirmDialog
+        open={!!toggle}
+        onClose={() => setToggle(null)}
+        loading={setUserStatus.isPending}
+        tone={toggle?.status === 'ACTIVE' ? 'danger' : 'primary'}
+        title={toggle?.status === 'ACTIVE' ? 'Ngừng kích hoạt tài khoản?' : 'Kích hoạt tài khoản?'}
+        description={
+          toggle &&
+          (toggle.status === 'ACTIVE'
+            ? `${toggle.fullName ?? toggle.email} sẽ bị đăng xuất khỏi mọi thiết bị và không đăng nhập được nữa.`
+            : `${toggle.fullName ?? toggle.email} sẽ đăng nhập lại được.`)
+        }
+        confirmLabel={toggle?.status === 'ACTIVE' ? 'Ngừng kích hoạt' : 'Kích hoạt'}
+        onConfirm={async () => {
+          if (!toggle) return;
+          try {
+            await setUserStatus.mutateAsync({ id: toggle.id, status: toggle.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' });
+            toast.success('Đã cập nhật trạng thái tài khoản');
+            setToggle(null);
+          } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Không cập nhật được');
+          }
+        }}
+      />
+    </div>
+  );
+}

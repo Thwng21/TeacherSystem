@@ -1,0 +1,73 @@
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AcademicYearsModule } from './academic-years/academic-years.module';
+import { AdminModule } from './admin/admin.module';
+import { AuditModule } from './audit/audit.module';
+import { AuthModule } from './auth/auth.module';
+import { ClassesModule } from './classes/classes.module';
+import { CommonModule } from './common/common.module';
+import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { RolesGuard } from './common/guards/roles.guard';
+import { RequestContextMiddleware } from './common/middleware/request-context.middleware';
+import { AppConfigModule } from './config/config.module';
+import { DashboardModule } from './dashboard/dashboard.module';
+import { GamesModule } from './games/games.module';
+import { TimetableModule } from './timetable/timetable.module';
+import { AttendanceModule } from './attendance/attendance.module';
+import { CurriculumModule } from './curriculum/curriculum.module';
+import { LessonPlansModule } from './lesson-plans/lesson-plans.module';
+import { AssignmentsModule } from './assignments/assignments.module';
+import { FilesModule } from './files/files.module';
+import { PracticeModule } from './practice/practice.module';
+import { LibraryModule } from './library/library.module';
+import { OralCheckModule } from './oral-check/oral-check.module';
+import { HealthController } from './health/health.controller';
+import { PrismaModule } from './prisma/prisma.module';
+import { SchoolsModule } from './schools/schools.module';
+import { StudentsModule } from './students/students.module';
+import { TeachersModule } from './teachers/teachers.module';
+import { UsersModule } from './users/users.module';
+
+@Module({
+  imports: [
+    AppConfigModule,
+    PrismaModule,
+    CommonModule,
+    AuditModule,
+    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
+    AuthModule,
+    UsersModule,
+    SchoolsModule,
+    AcademicYearsModule,
+    TeachersModule,
+    StudentsModule,
+    ClassesModule,
+    DashboardModule,
+    AdminModule,
+    TimetableModule,
+    GamesModule,
+    AttendanceModule,
+    CurriculumModule,
+    LessonPlansModule,
+    FilesModule,
+    AssignmentsModule,
+    PracticeModule,
+    LibraryModule,
+    OralCheckModule,
+  ],
+  controllers: [HealthController],
+  providers: [
+    // Thứ tự quan trọng: giới hạn tần suất → xác thực → phân quyền vai trò
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
+  ],
+})
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestContextMiddleware).forRoutes('{*splat}');
+  }
+}

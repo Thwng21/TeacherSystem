@@ -1,0 +1,456 @@
+/**
+ * Bố cục đề kiểm tra in giấy (theo mẫu đề thường dùng ở trường THCS/THPT):
+ * tiêu đề hai cột (đơn vị chủ quản – trường | tên đề – môn – thời gian), ô thông tin học sinh,
+ * ô điểm/lời phê, các phần I, II, III…, "HẾT", trang đáp án – hướng dẫn chấm.
+ */
+import { isFileId, parseBlanks, seededShuffle, type AssessmentQuestion, type AssessmentQuestionType } from './assessment';
+
+export interface PaperLayout {
+  /** Dòng 1 bên trái, ví dụ "PHÒNG GD&ĐT QUẬN 1" (có thể để trống) */
+  agency: string;
+  /** Dòng 2 bên trái, ví dụ "TRƯỜNG THCS NGUYỄN DU" */
+  school: string;
+  /** Tên đề, ví dụ "ĐỀ KIỂM TRA GIỮA HỌC KỲ I" */
+  examName: string;
+  subject: string;
+  /** "Lớp 6" / "Khối 6" */
+  gradeLabel: string;
+  schoolYear: string;
+  /** "45 phút" */
+  duration: string;
+  /** Ghi chú dưới tiêu đề: "(Đề có 2 trang)", "(Học sinh làm bài trực tiếp vào đề)"… */
+  note: string;
+  /** Số mã đề cần in (1–4). Mã đề đầu giữ nguyên thứ tự, các mã sau đảo câu và phương án. */
+  versions: number;
+  /** Mã đề đầu tiên, các mã tiếp theo tăng dần (101, 102…) */
+  firstCode: number;
+  /** In ô "Mã đề" (khi có từ 2 mã đề trở lên thì luôn in) */
+  showCode: boolean;
+  /** Chữ chìm in chéo, mờ trên mọi trang (bản quyền) — để trống là không in */
+  watermark: string;
+  /** Độ đậm chữ chìm, % (3–40) */
+  watermarkOpacity: number;
+  /** Cỡ chữ chìm, pt (24–160) */
+  watermarkSize: number;
+  /** Góc nghiêng chữ chìm, độ (-90…90; âm = nghiêng lên phải) */
+  watermarkAngle: number;
+  /** Logo chìm: mã ảnh đã tải lên (xem questionImageUrl), '' = không in */
+  logoId: string;
+  /** Vị trí logo trên trang: hàng (t/m/b) + cột (l/c/r), ví dụ 'mc' = chính giữa */
+  logoPos: LogoPos;
+  /** Bề rộng logo, % khổ giấy (10–90) */
+  logoSize: number;
+  /** Độ đậm logo, % (3–60) */
+  logoOpacity: number;
+  /** Mẫu in đang dùng (PAPER_TEMPLATES), 'custom' khi thầy cô đã chỉnh riêng */
+  template: string;
+  // Dòng thông tin học sinh
+  infoName: boolean;
+  infoClass: boolean;
+  infoSbd: boolean;
+  infoRoom: boolean;
+  /** Ô chữ ký giám thị 1, 2 (thi tập trung) */
+  showProctors: boolean;
+  /** Khung điểm: không có / chỉ điểm / điểm + lời phê / điểm bằng số – bằng chữ + chữ ký giám khảo */
+  scoreStyle: ScoreStyle;
+  /** Phiếu trả lời: không có / ở đầu đề / tờ riêng sau mỗi mã đề */
+  answerSheet: AnswerSheetPlace;
+  /** Kiểu ô trả lời trắc nghiệm: ô trống để viết chữ cái, hoặc khoanh tròn A B C D */
+  bubbleStyle: BubbleStyle;
+  /** Phiếu trả lời có thêm bảng Đúng/Sai và dòng trả lời ngắn */
+  sheetAllParts: boolean;
+  /** Phần tự luận: dòng kẻ chấm / khung trống / làm ra giấy riêng */
+  essayStyle: EssayStyle;
+  /** Số dòng kẻ (hoặc độ cao khung) cho mỗi 1 điểm của câu tự luận */
+  linesPerPoint: number;
+  /** Số dòng cố định cho mỗi câu tự luận (0 = tính theo điểm câu × linesPerPoint) */
+  essayLines: number;
+  /** Số dòng "Trả lời:" cho mỗi câu trả lời ngắn (1–4) */
+  shortLines: number;
+  /** Dòng kẻ sau câu trả lời ngắn / điền khuyết (làm trực tiếp vào đề) */
+  answerLinesShort: boolean;
+  /** In kèm trang đáp án – hướng dẫn chấm */
+  includeKey: boolean;
+  /** Ký duyệt ở trang đáp án */
+  showSignatures: boolean;
+  signers: [string, string, string];
+  fontSize: number;
+  endText: string;
+}
+
+export const LOGO_POSITIONS = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'] as const;
+export type LogoPos = (typeof LOGO_POSITIONS)[number];
+export const LOGO_POS_LABELS: Record<LogoPos, string> = {
+  tl: 'Góc trên trái',
+  tc: 'Giữa phía trên',
+  tr: 'Góc trên phải',
+  ml: 'Giữa bên trái',
+  mc: 'Chính giữa trang',
+  mr: 'Giữa bên phải',
+  bl: 'Góc dưới trái',
+  bc: 'Giữa phía dưới',
+  br: 'Góc dưới phải',
+};
+
+export const SCORE_STYLES = ['none', 'score', 'scoreComment', 'scoreWords'] as const;
+export type ScoreStyle = (typeof SCORE_STYLES)[number];
+export const SCORE_STYLE_LABELS: Record<ScoreStyle, string> = {
+  none: 'Không có khung điểm',
+  score: 'Chỉ ô điểm',
+  scoreComment: 'Ô điểm + lời phê',
+  scoreWords: 'Điểm bằng số, bằng chữ + chữ ký giám khảo',
+};
+export const ANSWER_SHEET_PLACES = ['none', 'top', 'separate'] as const;
+export type AnswerSheetPlace = (typeof ANSWER_SHEET_PLACES)[number];
+export const ANSWER_SHEET_LABELS: Record<AnswerSheetPlace, string> = {
+  none: 'Không có — làm trực tiếp lên đề',
+  top: 'Khung trả lời ở đầu đề',
+  separate: 'Phiếu trả lời in tờ riêng',
+};
+export const BUBBLE_STYLES = ['boxes', 'bubbles'] as const;
+export type BubbleStyle = (typeof BUBBLE_STYLES)[number];
+export const BUBBLE_STYLE_LABELS: Record<BubbleStyle, string> = { boxes: 'Ô trống — học sinh viết chữ cái', bubbles: 'Khoanh tròn / tô A B C D' };
+export const ESSAY_STYLES = ['lines', 'box', 'none'] as const;
+export type EssayStyle = (typeof ESSAY_STYLES)[number];
+export const ESSAY_STYLE_LABELS: Record<EssayStyle, string> = { lines: 'Dòng kẻ chấm để viết', box: 'Khung trống để viết', none: 'Không chừa chỗ — làm ra giấy riêng' };
+
+/** Mẫu in có sẵn: chọn một mẫu là đặt sẵn mọi tuỳ chọn trình bày, sau đó vẫn chỉnh từng mục được. */
+export const PAPER_TEMPLATES: { key: string; name: string; desc: string; patch: Partial<PaperLayout> }[] = [
+  {
+    key: 'standard',
+    name: 'Đề kiểm tra chuẩn',
+    desc: 'Ô mã đề; họ tên – lớp – SBD, ô điểm và lời phê, làm bài trực tiếp trên đề',
+    patch: { showCode: true, infoName: true, infoClass: true, infoSbd: true, infoRoom: false, showProctors: false, scoreStyle: 'scoreComment', answerSheet: 'none', essayStyle: 'lines', answerLinesShort: true },
+  },
+  {
+    key: 'answerTop',
+    name: 'Có khung trả lời trắc nghiệm',
+    desc: 'Ô mã đề; bảng ô đáp án ở đầu đề cho học sinh điền, có điểm và lời phê',
+    patch: { showCode: true, infoName: true, infoClass: true, infoSbd: false, infoRoom: false, showProctors: false, scoreStyle: 'scoreComment', answerSheet: 'top', bubbleStyle: 'boxes', sheetAllParts: true, essayStyle: 'lines', answerLinesShort: false },
+  },
+  {
+    key: 'separateSheet',
+    name: 'Đề + phiếu trả lời riêng',
+    desc: '2 mã đề; học sinh tô/khoanh đáp án và ghi mã đề trên phiếu trả lời in tờ riêng',
+    patch: { showCode: true, versions: 2, infoName: true, infoClass: true, infoSbd: true, infoRoom: false, showProctors: false, scoreStyle: 'scoreComment', answerSheet: 'separate', bubbleStyle: 'bubbles', sheetAllParts: true, essayStyle: 'none', answerLinesShort: false },
+  },
+  {
+    key: 'simple',
+    name: 'Đề gọn',
+    desc: 'Chỉ họ tên và lớp — không mã đề, khung điểm, lời phê, số báo danh',
+    patch: { showCode: false, versions: 1, infoName: true, infoClass: true, infoSbd: false, infoRoom: false, showProctors: false, scoreStyle: 'none', answerSheet: 'none', essayStyle: 'lines', answerLinesShort: true },
+  },
+  {
+    key: 'worksheet',
+    name: 'Phiếu bài tập / ôn tập',
+    desc: 'Không thông tin thi, không khung điểm, không đáp án kèm theo',
+    patch: { showCode: false, versions: 1, infoName: true, infoClass: true, infoSbd: false, infoRoom: false, showProctors: false, scoreStyle: 'none', answerSheet: 'none', essayStyle: 'lines', answerLinesShort: true, includeKey: false, note: '' },
+  },
+  {
+    key: 'formal',
+    name: 'Đề thi tập trung',
+    desc: '2 mã đề, SBD, phòng thi, chữ ký giám thị; điểm bằng số – bằng chữ, chữ ký giám khảo',
+    patch: { showCode: true, infoName: true, infoClass: true, infoSbd: true, infoRoom: true, showProctors: true, scoreStyle: 'scoreWords', answerSheet: 'none', essayStyle: 'lines', answerLinesShort: true, versions: 2 },
+  },
+];
+
+const KIND_EXAM_NAME: Record<string, string> = {
+  TX: 'KIỂM TRA THƯỜNG XUYÊN',
+  GK: 'ĐỀ KIỂM TRA GIỮA HỌC KỲ',
+  CK: 'ĐỀ KIỂM TRA CUỐI HỌC KỲ',
+  OTHER: 'ĐỀ KIỂM TRA',
+};
+
+export function defaultPaperLayout(ctx: { school?: string | null; schoolYear?: string | null; subject?: string | null; gradeLevel?: number | null; kind?: string | null; termName?: string | null; timeLimitMinutes?: number | null }): PaperLayout {
+  const term = ctx.termName ? ` ${ctx.termName.replace(/^học kỳ\s*/i, '').toUpperCase()}` : '';
+  const kind = ctx.kind ?? 'TX';
+  return {
+    agency: '',
+    school: (ctx.school ?? '').toUpperCase(),
+    examName: KIND_EXAM_NAME[kind] + (kind === 'GK' || kind === 'CK' ? term : ''),
+    subject: ctx.subject ?? 'Tin học',
+    gradeLabel: ctx.gradeLevel ? `Lớp ${ctx.gradeLevel}` : '',
+    schoolYear: (ctx.schoolYear ?? '').replace(/\s*-\s*/, ' – '),
+    duration: `${ctx.timeLimitMinutes ?? (kind === 'TX' ? 15 : 45)} phút`,
+    note: '(Không kể thời gian phát đề)',
+    versions: 1,
+    firstCode: 101,
+    showCode: false,
+    watermark: '',
+    watermarkOpacity: 10,
+    watermarkSize: 64,
+    watermarkAngle: -35,
+    logoId: '',
+    logoPos: 'mc',
+    logoSize: 45,
+    logoOpacity: 10,
+    template: 'standard',
+    infoName: true,
+    infoClass: true,
+    infoSbd: true,
+    infoRoom: false,
+    showProctors: false,
+    scoreStyle: 'scoreComment',
+    answerSheet: 'none',
+    bubbleStyle: 'boxes',
+    sheetAllParts: true,
+    essayStyle: 'lines',
+    linesPerPoint: 3,
+    essayLines: 10,
+    shortLines: 1,
+    answerLinesShort: true,
+    includeKey: true,
+    showSignatures: true,
+    signers: ['Người ra đề', 'Tổ trưởng chuyên môn', 'Duyệt của BGH'],
+    fontSize: 13,
+    endText: '------------- HẾT -------------',
+  };
+}
+
+/** Ghép bố cục đã lưu với mặc định (bố cục cũ thiếu trường mới vẫn dùng được). */
+export function normalizePaperLayout(saved: unknown, defaults: PaperLayout): PaperLayout {
+  const s = { ...((saved && typeof saved === 'object' ? saved : {}) as Partial<PaperLayout> & Record<string, unknown>) };
+  // Chuyển bố cục kiểu cũ (showStudentInfo / showScoreBox / showAnswerGrid) sang tuỳ chọn mới
+  if (s.showStudentInfo === false && s.infoName === undefined) Object.assign(s, { infoName: false, infoClass: false, infoSbd: false });
+  if (s.showScoreBox === false && s.scoreStyle === undefined) s.scoreStyle = 'none';
+  if (s.showAnswerGrid === true && s.answerSheet === undefined) s.answerSheet = 'top';
+  if (s.linesPerPoint === 0 && s.essayStyle === undefined) s.essayStyle = 'none';
+  const out = { ...defaults };
+  for (const k of Object.keys(defaults) as (keyof PaperLayout)[]) {
+    const v = s[k];
+    if (v === undefined || v === null) continue;
+    if (typeof defaults[k] === typeof v || (k === 'signers' && Array.isArray(v))) (out as Record<string, unknown>)[k] = v;
+  }
+  out.versions = Math.min(4, Math.max(1, Math.round(out.versions)));
+  out.fontSize = Math.min(15, Math.max(11, Math.round(out.fontSize)));
+  out.linesPerPoint = Math.min(10, Math.max(0, Math.round(out.linesPerPoint)));
+  out.essayLines = Math.min(60, Math.max(0, Math.round(out.essayLines)));
+  out.shortLines = Math.min(4, Math.max(1, Math.round(out.shortLines)));
+  out.watermark = out.watermark.split('\n').slice(0, 5).join('\n').slice(0, 200);
+  out.watermarkAngle = Math.min(90, Math.max(-90, Math.round(out.watermarkAngle)));
+  if (out.logoId && !isFileId(out.logoId)) out.logoId = '';
+  if (!LOGO_POSITIONS.includes(out.logoPos)) out.logoPos = defaults.logoPos;
+  out.logoSize = Math.min(90, Math.max(10, Math.round(out.logoSize)));
+  out.logoOpacity = Math.min(60, Math.max(3, Math.round(out.logoOpacity)));
+  out.watermarkOpacity = Math.min(40, Math.max(3, Math.round(out.watermarkOpacity)));
+  out.watermarkSize = Math.min(160, Math.max(24, Math.round(out.watermarkSize)));
+  out.firstCode = Math.min(9990, Math.max(1, Math.round(out.firstCode)));
+  if (!Array.isArray(out.signers) || out.signers.length !== 3) out.signers = defaults.signers;
+  if (!SCORE_STYLES.includes(out.scoreStyle)) out.scoreStyle = defaults.scoreStyle;
+  if (!ANSWER_SHEET_PLACES.includes(out.answerSheet)) out.answerSheet = defaults.answerSheet;
+  if (!BUBBLE_STYLES.includes(out.bubbleStyle)) out.bubbleStyle = defaults.bubbleStyle;
+  if (!ESSAY_STYLES.includes(out.essayStyle)) out.essayStyle = defaults.essayStyle;
+  return out;
+}
+
+/** Áp một mẫu in lên bố cục hiện tại (giữ tên trường, tên đề… thầy cô đã sửa). */
+export function applyPaperTemplate(layout: PaperLayout, key: string): PaperLayout {
+  const t = PAPER_TEMPLATES.find((x) => x.key === key);
+  return t ? { ...layout, ...t.patch, template: key } : layout;
+}
+
+export function validatePaperLayout(v: unknown): string[] {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return ['Bố cục đề không hợp lệ'];
+  const errors: string[] = [];
+  for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof val === 'string' && val.length > 300) errors.push(`Trường "${k}" quá dài`);
+    if (Array.isArray(val) && (val.length > 3 || val.some((x) => typeof x !== 'string' || x.length > 100))) errors.push(`Trường "${k}" không hợp lệ`);
+  }
+  return errors;
+}
+
+// ───────── Chia phần đề ─────────
+
+export interface ExamPart {
+  key: 'CHOICE' | 'TRUE_FALSE' | 'SHORT' | 'ESSAY';
+  title: string;
+  hint: string;
+  questions: AssessmentQuestion[];
+  points: number;
+}
+
+const PART_OF: Record<AssessmentQuestionType, ExamPart['key']> = {
+  SINGLE_CHOICE: 'CHOICE',
+  MULTIPLE_CHOICE: 'CHOICE',
+  TRUE_FALSE: 'TRUE_FALSE',
+  FILL_BLANK: 'SHORT',
+  SHORT_ANSWER: 'SHORT',
+  ESSAY: 'ESSAY',
+};
+
+const PART_INFO: Record<ExamPart['key'], { title: string; hint: string }> = {
+  CHOICE: { title: 'TRẮC NGHIỆM NHIỀU LỰA CHỌN', hint: 'Học sinh khoanh tròn vào chữ cái đứng trước câu trả lời đúng.' },
+  TRUE_FALSE: { title: 'TRẮC NGHIỆM ĐÚNG – SAI', hint: 'Trong mỗi ý a), b), c), d) ở mỗi câu, học sinh chọn Đúng (Đ) hoặc Sai (S).' },
+  SHORT: { title: 'TRẢ LỜI NGẮN', hint: 'Học sinh viết câu trả lời vào chỗ trống.' },
+  ESSAY: { title: 'TỰ LUẬN', hint: '' },
+};
+
+const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+
+export function examParts(questions: AssessmentQuestion[]): (ExamPart & { roman: string })[] {
+  const order: ExamPart['key'][] = ['CHOICE', 'TRUE_FALSE', 'SHORT', 'ESSAY'];
+  return order
+    .map((key) => {
+      const qs = questions.filter((q) => PART_OF[q.type] === key);
+      return { key, ...PART_INFO[key], questions: qs, points: Math.round(qs.reduce((t, q) => t + q.points, 0) * 100) / 100 };
+    })
+    .filter((p) => p.questions.length)
+    .map((p, i) => ({ ...p, roman: ROMAN[i] }));
+}
+
+/**
+ * Tạo một mã đề: mã đầu (index 0) giữ nguyên; các mã sau đảo thứ tự câu trong từng phần
+ * và đảo phương án trắc nghiệm (đáp án được ánh xạ lại tương ứng).
+ */
+export function examVersion(questions: AssessmentQuestion[], index: number, seed: string): AssessmentQuestion[] {
+  if (index === 0) return questions;
+  const s = `${seed}:${index}`;
+  const parts = examParts(questions);
+  return parts.flatMap((p) =>
+    seededShuffle(p.questions, `${s}:${p.key}`).map((q): AssessmentQuestion => {
+      if (q.type !== 'SINGLE_CHOICE' && q.type !== 'MULTIPLE_CHOICE') return q;
+      // Không đảo phương án kiểu "Cả A và B", "Tất cả đều đúng"
+      if (q.options.some((o) => /(cả|tất cả).*(đúng|sai|trên)|^(a|b|c) và (b|c|d)/i.test(o))) return q;
+      const order = seededShuffle(
+        q.options.map((_, i) => i),
+        `${s}:${q.id}`,
+      );
+      const options = order.map((i) => q.options[i]);
+      const optionImages = q.optionImages ? order.map((i) => q.optionImages?.[i] ?? null) : undefined;
+      if (q.type === 'SINGLE_CHOICE') return { ...q, options, optionImages, answer: order.indexOf(q.answer) };
+      return { ...q, options, optionImages, answers: q.answers.map((a) => order.indexOf(a)).sort((a, b) => a - b) };
+    }),
+  );
+}
+
+/** Cách xếp phương án: 4 cột nếu ngắn, 2 cột nếu vừa, 1 cột nếu dài. */
+export function optionColumns(options: string[], hasImages = false): 1 | 2 | 4 {
+  if (hasImages) return options.length > 2 ? 4 : 2;
+  const max = Math.max(0, ...options.map((o) => o.length));
+  if (max <= 18) return 4;
+  if (max <= 40) return 2;
+  return 1;
+}
+
+/** Đoạn điền khuyết khi in: thay [đáp án] bằng chỗ chấm có đánh số. */
+export function blankText(text: string): string {
+  const { parts, answers } = parseBlanks(text);
+  return parts.map((p, i) => p + (i < answers.length ? `(${i + 1})………………` : '')).join('');
+}
+
+// ───────── Tự chia điểm cho đủ thang ─────────
+
+export type PartKey = ExamPart['key'];
+export const PART_KEYS: PartKey[] = ['CHOICE', 'TRUE_FALSE', 'SHORT', 'ESSAY'];
+export const PART_NAMES: Record<PartKey, string> = {
+  CHOICE: 'Trắc nghiệm nhiều lựa chọn',
+  TRUE_FALSE: 'Trắc nghiệm Đúng – Sai',
+  SHORT: 'Trả lời ngắn / điền khuyết',
+  ESSAY: 'Tự luận',
+};
+export function partOf(type: AssessmentQuestionType): PartKey {
+  return PART_OF[type];
+}
+
+/**
+ * auto  — tự tính từ số điểm còn lại;
+ * each  — mỗi câu `value` điểm;
+ * total — cả phần `value` điểm (chia đều cho các câu trong phần);
+ * keep  — giữ nguyên điểm từng câu đang có.
+ */
+export type PartPointMode = 'auto' | 'each' | 'total' | 'keep';
+export interface PartPointPlan {
+  mode: PartPointMode;
+  value?: number;
+}
+
+/**
+ * Trọng số gợi ý khi tự tính (theo cấu trúc đề phổ biến: trắc nghiệm 0,25đ/câu,
+ * Đúng–Sai 1đ/câu, trả lời ngắn 0,5đ/câu, tự luận nặng nhất).
+ */
+export const PART_WEIGHTS: Record<PartKey, number> = { CHOICE: 1, TRUE_FALSE: 4, SHORT: 2, ESSAY: 6 };
+
+export interface PointPlanResult {
+  /** Điểm mới của từng câu (theo id) */
+  points: Record<string, number>;
+  parts: { key: PartKey; count: number; mode: PartPointMode; total: number; min: number; max: number }[];
+  total: number;
+  /** Lỗi chặn áp dụng */
+  error: string | null;
+  /** Cảnh báo (vẫn áp dụng được) */
+  warning: string | null;
+}
+
+const r2 = (x: number) => Math.round(x * 100) / 100;
+
+/**
+ * Chia `amount` điểm cho các câu theo trọng số, mỗi câu là bội số của `step` (0,25 điểm),
+ * tổng đúng bằng `amount`. Phần lẻ ưu tiên cộng cho câu có phần dư lớn hơn, rồi câu ở cuối (thường khó hơn).
+ */
+export function splitPoints(weights: number[], amount: number, step = 0.25): number[] {
+  const n = weights.length;
+  if (!n) return [];
+  const ws = weights.some((w) => w > 0) ? weights : weights.map(() => 1);
+  const W = ws.reduce((t, w) => t + w, 0);
+  const ideal = ws.map((w) => (amount * w) / W);
+  const units = Math.floor(amount / step + 1e-9);
+  const base = ideal.map((x) => Math.floor(x / step + 1e-9));
+  let left = units - base.reduce((t, b) => t + b, 0);
+  const order = ideal.map((x, i) => ({ i, frac: x / step - base[i] })).sort((a, b) => b.frac - a.frac || b.i - a.i);
+  for (let k = 0; left > 0 && n > 0; k = (k + 1) % n, left--) base[order[k].i] += 1;
+  const out = base.map((b) => r2(b * step));
+  // Tổng không chia hết cho bước (vd 10 điểm nhưng bước 0,3) → phần dư cộng vào câu cuối
+  const rest = r2(amount - out.reduce((t, x) => t + x, 0));
+  if (rest) out[n - 1] = r2(out[n - 1] + rest);
+  return out;
+}
+
+/**
+ * Lập bảng điểm: các phần đã cố định (mỗi câu / cả phần / giữ nguyên) trừ trước,
+ * số điểm còn lại chia cho các phần "tự tính" theo trọng số dạng câu (hoặc chia đều nếu `equal`).
+ */
+export function planPoints(questions: AssessmentQuestion[], totalPoints: number, plans: Partial<Record<PartKey, PartPointPlan>>, opts: { equal?: boolean; step?: number } = {}): PointPlanResult {
+  const step = opts.step ?? 0.25;
+  const points: Record<string, number> = {};
+  const groups = PART_KEYS.map((key) => ({ key, qs: questions.filter((q) => PART_OF[q.type] === key), plan: plans[key] ?? { mode: 'auto' as const } })).filter((g) => g.qs.length);
+  let error: string | null = null;
+  let fixed = 0;
+  for (const g of groups) {
+    const v = Number(g.plan.value);
+    if ((g.plan.mode === 'each' || g.plan.mode === 'total') && !(v > 0)) {
+      error ??= `${PART_NAMES[g.key]}: hãy nhập số điểm lớn hơn 0`;
+      continue;
+    }
+    if (g.plan.mode === 'each') g.qs.forEach((q) => (points[q.id] = r2(v)));
+    else if (g.plan.mode === 'total') splitPoints(g.qs.map(() => 1), v, step).forEach((p, i) => (points[g.qs[i].id] = p));
+    else if (g.plan.mode === 'keep') g.qs.forEach((q) => (points[q.id] = q.points));
+    else continue;
+    fixed += g.qs.reduce((t, q) => t + points[q.id], 0);
+  }
+  fixed = r2(fixed);
+  const auto = groups.filter((g) => g.plan.mode === 'auto');
+  const remaining = r2(totalPoints - fixed);
+  let warning: string | null = null;
+  if (auto.length) {
+    const qs = auto.flatMap((g) => g.qs);
+    if (remaining <= 0) error ??= `Các phần đã đặt điểm chiếm ${fixed}/${totalPoints} điểm — không còn điểm cho phần tự tính`;
+    else {
+      const split = splitPoints(
+        qs.map((q) => (opts.equal ? 1 : PART_WEIGHTS[PART_OF[q.type]])),
+        remaining,
+        step,
+      );
+      qs.forEach((q, i) => (points[q.id] = split[i]));
+      if (split.some((p) => p <= 0)) error ??= `Còn ${remaining} điểm, không đủ chia cho ${qs.length} câu tự tính (mỗi câu ít nhất ${step} điểm)`;
+    }
+  } else if (Math.abs(remaining) > 0.001) {
+    if (remaining < 0) error ??= `Tổng các phần là ${fixed} điểm, vượt thang ${totalPoints} điểm`;
+    else warning = `Tổng các phần là ${fixed} điểm, còn thiếu ${remaining} điểm so với thang ${totalPoints}. Đặt một phần là “Tự tính” để hệ thống bù cho đủ.`;
+  }
+  if (fixed - totalPoints > 0.001) error ??= `Tổng các phần đã đặt là ${fixed} điểm, vượt thang ${totalPoints} điểm`;
+  const parts = groups.map((g) => {
+    const ps = g.qs.map((q) => points[q.id] ?? 0);
+    return { key: g.key, count: g.qs.length, mode: g.plan.mode, total: r2(ps.reduce((t, x) => t + x, 0)), min: Math.min(...ps), max: Math.max(...ps) };
+  });
+  return { points, parts, total: r2(parts.reduce((t, p) => t + p.total, 0)), error, warning };
+}

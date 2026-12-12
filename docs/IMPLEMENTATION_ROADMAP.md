@@ -1,0 +1,74 @@
+# TeacherOS — Lộ trình triển khai
+
+Nguyên tắc: mỗi phase giao **chức năng chạy được xuyên suốt** (web → api → database), có test, có tài liệu. Không dựng giao diện trước rồi bổ sung nghiệp vụ sau.
+
+Ký hiệu trạng thái: ✅ đã triển khai & kiểm thử · 🟡 đã triển khai, chưa kiểm thử đầy đủ · 🔵 đang triển khai · ⬜ chưa triển khai
+
+## PHASE 1 — FOUNDATION
+
+| Hạng mục | Trạng thái | Ghi chú |
+|---|---|---|
+| Monorepo (npm workspaces), cấu trúc thư mục | ✅ | |
+| Tài liệu thiết kế (7 file `docs/`) | ✅ | |
+| Prisma schema toàn hệ thống + migration khởi tạo | 🟡 | Schema hợp lệ, SQL migration đã sinh; cần chạy `migrate deploy` trên DB thật |
+| NestJS: config, Prisma, exception filter, validation, Swagger, throttler, helmet, logging | 🟡 | |
+| Auth: login GV/HS, refresh xoay vòng, logout, đổi/quên/đặt lại mật khẩu, khóa tạm | 🟡 | Unit test |
+| RBAC: `@Roles` + kiểm tra quan hệ lớp | 🟡 | Unit test |
+| Trường, năm học, học kỳ | 🟡 | |
+| Lớp, học sinh, mã học sinh, cấp tài khoản, import/export Excel, chuyển lớp, ngừng kích hoạt | 🟡 | |
+| Dashboard GV/HS (dữ liệu thật) | 🟡 | Phần tiết dạy hiển thị empty state cho đến Phase 2 |
+| Next.js: design system, shell (sidebar thu gọn, topbar, mobile), login, teacher/student/admin | 🟡 | typecheck + lint + `next build` (18 route) đạt; chưa chạy nối với API + DB thật |
+| Seed dữ liệu khởi tạo (vai trò, trường, năm học, tài khoản thầy Thương) | 🟡 | Không seed học sinh giả |
+| Dockerfile, docker-compose, backup script, README | 🟡 | Chưa build image (Docker chưa có trong PATH) |
+| E2E test API (`test/core-flows.e2e-spec.ts`) | 🔵 | Đã viết; chưa chạy vì chưa có database |
+
+## PHASE 1.5 — BỔ SUNG (12/12/2026)
+- 🟡 Giao diện sư phạm: logo SVG (sách mở + chữ T + đốm sáng), favicon, bảng màu nhấn, sidebar có biểu tượng màu, băng chào kiểu bảng phấn, câu nói giáo dục mỗi ngày, lối tắt thao tác
+- 🟡 Lớp học: tên lớp tự do (1–60 ký tự), gắn học kỳ (hoặc cả năm); trùng tên kiểm tra theo năm học + học kỳ, không phân biệt hoa thường (partial unique index)
+- 🟡 Trò chơi học tập (`/teacher/games`, `/student/games`): 8 mẫu — Đố vui nhanh, Đúng/Sai, Ghép đôi, Lật thẻ trí nhớ, Giải mã ô chữ, Điền khuyết, Sắp xếp thứ tự, Thẻ ghi nhớ. Soạn + dán nhanh + nội dung mẫu, chơi thử, giao nhiều lớp có hạn, giới hạn lượt, máy chủ tự chấm lại (`packages/shared/src/games.ts`, unit test), bảng điểm + tỉ lệ đúng từng câu + xuất CSV
+
+## PHASE 2 — CORE TEACHING
+- 🟡 Timetable: tiết đơn, sinh lịch lặp theo học kỳ (bỏ qua tuần trùng và báo lại), trùng lịch → 409, đổi tiết (giữ lịch sử)/dạy bù/nghỉ/đã dạy, sửa – xóa một tiết/các tuần sau/cả chuỗi; lịch học cho học sinh
+- 🟡 Calendar events: họp, dự giờ, kiểm tra, nghỉ, cá nhân
+- 🟡 In TKB tuần (trình duyệt); ⬜ xuất PDF/Excel
+- ⬜ Curriculum Planner: CRUD, sao chép, tiến độ theo lớp, cảnh báo chậm tiến độ (so `plannedWeek` với tuần hiện tại)
+- ⬜ Lesson Studio: editor 5 hoạt động, autosave (debounce 1,5s), phiên bản, mẫu, sao chép, xuất DOCX/PDF
+- ⬜ Lesson Workspace: một màn hình cho tiết dạy (giáo án, học liệu, điểm danh, nhật ký)
+- ⬜ Teaching Journal
+- ⬜ Dashboard: tiết hôm nay, tiết tiếp theo, tiến độ chương trình
+
+## PHASE 3 — CLASSROOM
+- ⬜ Điểm danh thủ công; QR (token 32 byte, xoay 30s, hết hạn 45s, hash ở DB, unique theo phiên); Hybrid + xác nhận cuối; audit
+- ⬜ Cập nhật thời gian thực cho giáo viên (polling 3s ở MVP; SSE sau)
+- ⬜ Ngân hàng câu hỏi 10 dạng; bài tập; giao nhiều lớp; link + QR
+- ⬜ Student portal: làm bài, lưu tiến độ, nộp, xem kết quả theo `resultVisibility`
+- ⬜ Chấm tự động (choice, T/F, fill, matching, ordering, short answer) + chấm thủ công + nhận xét; xuất Excel
+
+### Bổ sung 12/12/2026 — Bài tập & kiểm tra, Phòng thực hành
+- 🟡 Bài tập & kiểm tra (`/teacher/assignments`): kiểm tra trên giấy (nhập điểm, dán cột điểm từ Excel, vắng, nhận xét, **Trả bài**/thu hồi) và bài trực tuyến (6 dạng câu: một/nhiều đáp án, Đúng/Sai 4 ý theo thang 0,1–0,25–0,5–1, điền khuyết, trả lời ngắn, tự luận; nhập đề từ Word; hẹn giờ + tự nộp, tự lưu, đảo câu/phương án, số lần làm, chế độ xem kết quả; chấm tay tự luận; sửa đáp án → chấm lại). Loại đánh giá TX/GK/CK; thống kê, tỉ lệ đúng từng câu; xuất Excel. Unit test `src/assignments/assessment.spec.ts`
+- 🟡 Sổ điểm lớp (`/teacher/assignments/gradebook`): mọi bài có điểm, ĐTB theo TT22, xuất Excel
+- 🟡 Học sinh: `/student/assignments` (làm bài), `/student/grades` (“Điểm của em” — chỉ thấy điểm sau khi trả bài)
+- 🟡 Phòng thực hành (`/teacher/scratch`, `/student/scratch`): bài theo bước + rubric, 5 bài mẫu Scratch lớp 6–9, giao lớp, học sinh đánh dấu bước, nộp link Scratch và/hoặc file (.sb3…, ≤20 MB, lưu ở `STORAGE_DIR`, mặc định `apps/api/uploads`), giáo viên chạy thử dự án nhúng, chấm rubric, trả bài
+- Migration `20261212000500_assessments_practice`, `20261212000600_grade_score_nullable`
+- 🟡 In đề kiểm tra giấy (`/teacher/assignments/:id/print`): bố cục mẫu sẵn (đơn vị chủ quản, trường, tên đề, môn, lớp, năm học, thời gian, ô điểm/lời phê, phiếu trả lời trắc nghiệm, chia phần I/II/III, dòng kẻ tự luận, HẾT, trang đáp án – hướng dẫn chấm, ký duyệt), tối đa 4 mã đề (đảo câu & phương án, đáp án tương ứng), in/lưu PDF và tải Word; bố cục lưu theo bài (`assignments.paperLayout`, migration `20261212000700_paper_layout`, logic ở `packages/shared/src/exam-layout.ts`)
+- 🟡 Kiểm tra bài cũ (`/teacher/oral-check`, mở từ trang Bài tập hoặc ô tiết dạy trong Lịch): 18 trò chọn học sinh (vòng quay, đua vịt, nổ bóng bay, câu cá, gieo xúc xắc số thứ tự, phóng tên lửa, chuyền bom, máy gắp thú, trứng nở, ếch nhảy lá sen, đập chuột chũi, ném phi tiêu, máy gacha, đèn pin trong đêm, tàu về ga, đèn nhảy, máy quay số, lật thẻ; chọn bằng combobox), âm thanh, toàn màn hình, phóng to/thu nhỏ khung trò chơi, chọn thời gian chạy trò chơi (3–30 giây), bỏ em vắng (theo điểm danh), không gọi lại, bấm giờ trả lời, chấm điểm nhanh + nhận xét → lưu vào bài “Kiểm tra miệng” (TX) tự tạo theo lớp + học kỳ, vào sổ điểm và “Điểm của em”
+
+## PHASE 4 — LEARNING RESOURCES
+- ⬜ File storage (local/S3), kiểm tra MIME & kích thước
+- ⬜ Digital Library: danh mục, thẻ, tìm kiếm, chia sẻ lớp
+- ⬜ Scratch Practice Room: bài theo bước, rubric, nộp .sb3/ảnh/link; giáo viên xem & chấm theo rubric
+- ⬜ Teaching Studio (trong trình duyệt): trình chiếu, bảng trắng canvas, bút/highlighter/mũi tên/hình tròn, spotlight, zoom, đồng hồ, QR. *Không* điều khiển màn hình ngoài trình duyệt — ghi rõ trong UI.
+
+## PHASE 5 — INTELLIGENCE
+- ⬜ Analytics từ PostgreSQL (view/aggregate SQL), Recharts
+- ⬜ AI Assistant: provider adapter, giới hạn chi phí, nháp cần duyệt, ngữ cảnh bài/lớp khi được phép
+- ⬜ Notifications in-app + job nhắc tiết/hạn nộp
+- ⬜ Reports xuất Excel/PDF
+
+## PHASE 6 — PRODUCTION
+- ⬜ Security review (OWASP ASVS L1), dependency audit
+- ⬜ Hiệu năng: EXPLAIN các truy vấn chính, cache
+- ⬜ E2E đầy đủ 5 flow (Playwright)
+- ⬜ Backup tự động + thử khôi phục
+- ⬜ Triển khai VPS + HTTPS, giám sát
+- ⬜ Job dọn dữ liệu theo chính sách lưu trữ

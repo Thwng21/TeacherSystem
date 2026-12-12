@@ -1,0 +1,963 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ArrowLeft, Check, FileDown, ImagePlus, Loader2, Printer, RotateCcw, Save } from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  ANSWER_SHEET_LABELS,
+  ANSWER_SHEET_PLACES,
+  applyPaperTemplate,
+  buildWordMht,
+  BUBBLE_STYLE_LABELS,
+  BUBBLE_STYLES,
+  ESSAY_STYLE_LABELS,
+  ESSAY_STYLES,
+  LOGO_POS_LABELS,
+  LOGO_POSITIONS,
+  PAPER_TEMPLATES,
+  QUESTION_IMAGE_EXTENSIONS,
+  QUESTION_IMAGE_MAX_MB,
+  questionImageUrl,
+  SCORE_STYLE_LABELS,
+  SCORE_STYLES,
+  type AnswerSheetPlace,
+  type LogoPos,
+  type MhtImage,
+  type PaperLayout,
+  type ScoreStyle,
+} from '@teacheros/shared';
+import { Button } from '@/components/ui/button';
+import { Field, Input, Select, Textarea } from '@/components/ui/field';
+import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
+import { api, saveBlob } from '@/lib/api-client';
+import { cn } from '@/lib/cn';
+import { useAssignment, useUpdateAssignment } from './api';
+import { ExamSheet } from './exam-sheet';
+import { useUploadQuestionImage } from './question-image';
+import { errMsg } from './shared-ui';
+
+const PRINT_CSS = `
+.exam-watermark, .exam-logo { display: none; }
+.print-frame { width: 100%; border-collapse: collapse; }
+.print-frame > thead, .print-frame > tfoot { display: none; }
+.print-frame > tbody > tr > td { padding: 0; }
+@media print {
+  /* Lề trang = 0 → trình duyệt không còn chỗ in ngày giờ, tiêu đề, đường dẫn ở đầu/chân trang */
+  @page { size: A4 portrait; margin: 0; }
+  html, body { background: #fff !important; }
+  .exam-paper { width: auto !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; border: 0 !important; }
+  .exam-paper + .exam-paper { break-before: page; page-break-before: always; }
+  /* Lề giấy tự tạo: hàng đầu/cuối bảng lặp lại trên MỌI trang in, lề trái/phải bằng padding */
+  .print-frame > thead { display: table-header-group; }
+  .print-frame > tfoot { display: table-footer-group; }
+  .print-frame > thead td { height: 14mm; padding: 0; }
+  .print-frame > tfoot td { height: 14mm; padding: 0; }
+  .print-frame > tbody > tr > td { padding: 0 14mm 0 18mm; }
+  /* Chữ chìm: lớp cố định nằm dưới nội dung đề, lặp lại trên mọi trang in */
+  .exam-paper { background: transparent !important; }
+  /* Giữ position:absolute của globals.css (đặt đề lên đầu trang, không bị menu ẩn đẩy xuống) — chỉ thêm z-index */
+  .print-area { z-index: 1; }
+  .exam-watermark { display: flex; position: fixed; inset: 0; z-index: -1; align-items: center; justify-content: center; pointer-events: none; overflow: hidden; }
+  .exam-watermark > span { white-space: pre; text-align: center; line-height: 1.25; font-family: "Times New Roman", serif; font-weight: bold; letter-spacing: 2pt; }
+  /* Logo chìm: cùng cách với chữ chìm; bản xem trước dùng lớp riêng nên ẩn khi in */
+  .exam-logo { display: flex !important; position: fixed; inset: 0; z-index: -1; padding: 14mm 14mm 14mm 18mm; pointer-events: none; }
+  .exam-logo-preview { display: none !important; }
+  .preview-zoom { zoom: 1 !important; }
+}`;
+
+/**
+ * CSS của trang in riêng (khung ẩn): chỉ có tờ đề, không có menu/thanh tiêu đề của ứng dụng.
+ * Lề trang = 0 nên trình duyệt không in ngày giờ, tiêu đề, đường dẫn; lề giấy do khung bảng tạo, lặp lại mọi trang.
+ */
+const FRAME_PRINT_CSS = `
+@page { size: A4 portrait; margin: 0; }
+html, body { margin: 0; padding: 0; background: #fff; }
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sheet { position: relative; z-index: 1; }
+.exam-logo-preview { display: none; }
+.exam-paper { position: relative; width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; border: 0; background: none !important; }
+.exam-paper + .exam-paper { break-before: page; page-break-before: always; }
+.print-frame { width: 100%; border-collapse: collapse; }
+.print-frame > thead { display: table-header-group; }
+.print-frame > tfoot { display: table-footer-group; }
+.print-frame > thead td, .print-frame > tfoot td { height: 14mm; padding: 0; }
+.print-frame > tbody > tr > td { padding: 0 14mm 0 18mm; }
+.exam-watermark, .exam-logo { display: flex; position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.exam-watermark { align-items: center; justify-content: center; }
+.exam-watermark > span { white-space: pre; text-align: center; line-height: 1.25; font-family: "Times New Roman", serif; font-weight: bold; letter-spacing: 2pt; }
+.exam-logo { padding: 14mm 14mm 14mm 18mm; }
+`;
+
+/** Trang chỉ chứa tờ đề — dùng chung cho In (khung ẩn) và Tải PDF (máy chủ dựng PDF từ đúng trang này). */
+function frameDocument(inner: string, title: string) {
+  const safeTitle = title.replace(/[<>&]/g, '');
+  return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>${safeTitle}</title><style>${FRAME_PRINT_CSS}</style></head><body><div class="sheet">${inner}</div></body></html>`;
+}
+
+const fileName = (title: string, ext: string) => `${title.replace(/[\\/:*?"<>|]+/g, '-').trim().slice(0, 80) || 'de-kiem-tra'}.${ext}`;
+
+/** Ảnh trong suốt cỡ nguyên trang A4 (vẽ ở 2× cho nét) chứa chữ chìm + logo chìm, để đặt vào đầu trang Word. */
+async function renderOverlay(layout: PaperLayout): Promise<Uint8Array | null> {
+  const lines = watermarkLines(layout.watermark);
+  if (!lines.length && !layout.logoId) return null;
+  const S = 2;
+  const PX_MM = 96 / 25.4;
+  const W = 794 * S;
+  const H = 1123 * S;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  if (layout.logoId) {
+    const res = await fetch(questionImageUrl(layout.logoId));
+    if (res.ok) {
+      const bmp = await createImageBitmap(await res.blob());
+      const pad = { t: 14 * PX_MM * S, r: 14 * PX_MM * S, b: 14 * PX_MM * S, l: 18 * PX_MM * S };
+      const w = Math.min(layout.logoSize * 2.1 * PX_MM * S, W - pad.l - pad.r);
+      const h = (w * bmp.height) / bmp.width;
+      const x = layout.logoPos[1] === 'l' ? pad.l : layout.logoPos[1] === 'r' ? W - pad.r - w : pad.l + (W - pad.l - pad.r - w) / 2;
+      const y = layout.logoPos[0] === 't' ? pad.t : layout.logoPos[0] === 'b' ? H - pad.b - h : pad.t + (H - pad.t - pad.b - h) / 2;
+      ctx.globalAlpha = layout.logoOpacity / 100;
+      ctx.drawImage(bmp, x, y, w, h);
+      ctx.globalAlpha = 1;
+    }
+  }
+  if (lines.length) {
+    const px = layout.watermarkSize * (96 / 72) * S;
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate((layout.watermarkAngle * Math.PI) / 180);
+    ctx.font = `bold ${px}px "Times New Roman", serif`;
+    (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${3 * S}px`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = `rgba(0,0,0,${layout.watermarkOpacity / 100})`;
+    lines.forEach((l, i) => ctx.fillText(l, 0, (i - (lines.length - 1) / 2) * px * 1.25));
+    ctx.restore();
+  }
+  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'));
+  return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+}
+
+/** Tải ảnh câu hỏi về để nhúng hẳn vào file Word (mở ở máy khác, không mạng vẫn thấy ảnh). */
+async function collectImages(root: HTMLElement): Promise<MhtImage[]> {
+  const srcs = Array.from(new Set(Array.from(root.querySelectorAll('img')).map((i) => i.getAttribute('src') ?? ''))).filter(Boolean);
+  const out = await Promise.all(
+    srcs.map(async (src): Promise<MhtImage | null> => {
+      try {
+        const res = await fetch(src);
+        if (!res.ok) return null;
+        const blob = await res.blob();
+        return { src, mime: blob.type || 'image/png', bytes: new Uint8Array(await blob.arrayBuffer()) };
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return out.filter((x) => x !== null);
+}
+
+/** In trong một khung ẩn chỉ chứa tờ đề, đợi ảnh (logo, ảnh câu hỏi) tải xong rồi mới mở hộp thoại in. */
+async function printInFrame(inner: string, title: string) {
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.setAttribute('tabindex', '-1');
+  Object.assign(frame.style, {
+    position: 'fixed',
+    right: '0',
+    bottom: '0',
+    width: '0',
+    height: '0',
+    border: '0',
+  });
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument;
+  const win = frame.contentWindow;
+  if (!doc || !win) {
+    frame.remove();
+    return window.print();
+  }
+  doc.open();
+  doc.write(frameDocument(inner, title));
+  doc.close();
+  await Promise.all(
+    Array.from(doc.images).map((img) =>
+      img.complete
+        ? null
+        : new Promise((r) => {
+            img.onload = img.onerror = r;
+          }),
+    ),
+  );
+  await doc.fonts?.ready;
+  win.focus();
+  win.print();
+  // Chrome/Edge chờ hộp thoại in đóng rồi mới chạy tiếp; trình duyệt khác thì đợi thêm cho chắc
+  setTimeout(() => frame.remove(), 60_000);
+  win.addEventListener('afterprint', () => setTimeout(() => frame.remove(), 500));
+}
+
+/** Căn logo theo vị trí: hàng t/m/b → dọc, cột l/c/r → ngang. */
+function logoFlex(pos: LogoPos): CSSProperties {
+  const map = {
+    t: 'flex-start',
+    m: 'center',
+    b: 'flex-end',
+    l: 'flex-start',
+    c: 'center',
+    r: 'flex-end',
+  } as const;
+  return {
+    alignItems: map[pos[0] as 't' | 'm' | 'b'],
+    justifyContent: map[pos[1] as 'l' | 'c' | 'r'],
+  };
+}
+
+function LogoImg({ layout }: { layout: PaperLayout }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={questionImageUrl(layout.logoId)}
+      alt=""
+      style={{
+        width: `${(layout.logoSize * 2.1).toFixed(1)}mm`,
+        maxWidth: '100%',
+        height: 'auto',
+        opacity: layout.logoOpacity / 100,
+        display: 'block',
+      }}
+    />
+  );
+}
+
+function watermarkLines(text: string) {
+  const lines = text.split('\n').map((l) => l.trim());
+  while (lines.length && !lines[lines.length - 1]) lines.pop();
+  while (lines.length && !lines[0]) lines.shift();
+  return lines.slice(0, 5);
+}
+
+/** Chữ chìm trên bản xem trước: ảnh SVG chữ chéo, lặp lại theo từng khổ A4. */
+function watermarkBg(layout: PaperLayout): CSSProperties | undefined {
+  const lines = watermarkLines(layout.watermark);
+  if (!lines.length) return undefined;
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const px = Math.round(layout.watermarkSize * 1.333);
+  const lh = px * 1.25;
+  // Các dòng xếp quanh tâm trang, rồi xoay cả khối theo góc đã chọn
+  const tspans = lines.map((l, i) => `<tspan x="397" y="${(561 + (i - (lines.length - 1) / 2) * lh).toFixed(1)}">${esc(l) || ' '}</tspan>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="794" height="1123" viewBox="0 0 794 1123"><text text-anchor="middle" dominant-baseline="middle" transform="rotate(${layout.watermarkAngle} 397 561)" font-family="Times New Roman, serif" font-weight="bold" letter-spacing="3" font-size="${px}" fill="#000" fill-opacity="${layout.watermarkOpacity / 100}">${tspans}</text></svg>`;
+  return {
+    backgroundImage: `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`,
+    backgroundRepeat: 'repeat-y',
+    backgroundSize: '210mm 297mm',
+    backgroundPosition: 'top center',
+  };
+}
+
+/** Logo chìm: tải ảnh, chọn vị trí trên lưới 3×3, chỉnh cỡ và độ mờ. */
+function LogoField({ layout, set }: { layout: PaperLayout; set: <K extends keyof PaperLayout>(k: K, v: PaperLayout[K]) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const upload = useUploadQuestionImage();
+  const pick = async (f: File) => {
+    if (!f.type.startsWith('image/')) return toast.error('Chỉ nhận ảnh PNG, JPG, GIF, WEBP');
+    if (f.size > QUESTION_IMAGE_MAX_MB * 1024 * 1024) return toast.error(`Ảnh quá lớn (tối đa ${QUESTION_IMAGE_MAX_MB} MB)`);
+    try {
+      const r = await upload.mutateAsync(f);
+      set('logoId', r.id);
+      toast.success('Đã thêm logo chìm — bấm Lưu bố cục để giữ');
+    } catch (e) {
+      toast.error(errMsg(e, 'Không tải được logo'));
+    }
+  };
+  return (
+    <div className="space-y-3 border-t border-ivory-200 pt-3">
+      <p className="text-[12.5px] font-medium text-muted">Logo chìm</p>
+      <input
+        ref={input}
+        type="file"
+        hidden
+        accept={QUESTION_IMAGE_EXTENSIONS.join(',')}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void pick(f);
+        }}
+      />
+      {!layout.logoId ? (
+        <button
+          type="button"
+          onClick={() => input.current?.click()}
+          disabled={upload.isPending}
+          className="inline-flex items-center gap-1.5 rounded-sm border border-dashed border-ivory-300 px-3 py-2 text-[13px] text-muted hover:border-navy-300 hover:text-navy-700"
+        >
+          {upload.isPending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <ImagePlus aria-hidden className="size-4" />}
+          {upload.isPending ? 'Đang tải logo…' : 'Tải logo trường / tổ lên'}
+        </button>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={questionImageUrl(layout.logoId)} alt="Logo chìm" className="h-14 w-auto max-w-[120px] rounded-xs border border-ivory-200 bg-white object-contain p-1" />
+            <div className="flex flex-wrap gap-2 text-[12.5px]">
+              <button type="button" onClick={() => input.current?.click()} disabled={upload.isPending} className="rounded-xs border border-ivory-300 bg-white px-2 py-1 hover:bg-ivory-100">
+                {upload.isPending ? 'Đang tải…' : 'Đổi logo'}
+              </button>
+              <button type="button" onClick={() => set('logoId', '')} className="rounded-xs border border-ivory-300 bg-white px-2 py-1 text-critical hover:bg-ivory-100">
+                Bỏ logo
+              </button>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-start gap-4">
+            <div>
+              <p className="mb-1 text-[12.5px] text-muted">Vị trí trên trang</p>
+              {/* Lưới 3×3 mô phỏng tờ giấy: bấm ô nào, logo nằm ở đó */}
+              <div role="radiogroup" aria-label="Vị trí logo" className="grid w-[84px] grid-cols-3 gap-1 rounded-xs border border-ivory-300 bg-ivory-50 p-1" style={{ aspectRatio: '210 / 297' }}>
+                {LOGO_POSITIONS.map((p) => {
+                  const on = layout.logoPos === p;
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      aria-label={LOGO_POS_LABELS[p]}
+                      title={LOGO_POS_LABELS[p]}
+                      onClick={() => set('logoPos', p)}
+                      className={cn('grid place-items-center rounded-[3px] border', on ? 'border-navy-700 bg-navy-700' : 'border-ivory-300 bg-white hover:border-navy-300')}
+                    >
+                      <span className={cn('size-1.5 rounded-full', on ? 'bg-white' : 'bg-ivory-300')} />
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1 max-w-[120px] text-[11.5px] text-subtle">{LOGO_POS_LABELS[layout.logoPos]}</p>
+            </div>
+            <div className="min-w-[160px] flex-1 space-y-3">
+              <label className="block text-[12.5px] text-muted">
+                Cỡ logo: <b className="tabular text-ink">{layout.logoSize}%</b> khổ giấy
+                <input type="range" min={10} max={90} step={5} value={layout.logoSize} onChange={(e) => set('logoSize', Number(e.target.value))} className="mt-1 block w-full accent-navy-700" />
+              </label>
+              <label className="block text-[12.5px] text-muted">
+                Độ đậm: <b className="tabular text-ink">{layout.logoOpacity}%</b> <span className="text-subtle">(8–15% là vừa)</span>
+                <input type="range" min={3} max={60} value={layout.logoOpacity} onChange={(e) => set('logoOpacity', Number(e.target.value))} className="mt-1 block w-full accent-navy-700" />
+              </label>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+const ESSAY_LINE_CHOICES = [5, 10, 15, 20, 30];
+const SCORE_STYLE_SHORT: Record<ScoreStyle, string> = {
+  none: 'Không có',
+  score: 'Chỉ ô điểm',
+  scoreComment: 'Điểm + lời phê',
+  scoreWords: 'Số + chữ + chữ ký',
+};
+const ANSWER_SHEET_SHORT: Record<AnswerSheetPlace, string> = {
+  none: 'Làm trên đề',
+  top: 'Khung ở đầu đề',
+  separate: 'Phiếu tờ riêng',
+};
+
+function OptGroup({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label}>
+      <p className="mb-1.5 text-[12.5px] font-medium text-muted">
+        {label} {hint && <span className="font-normal text-subtle">({hint})</span>}
+      </p>
+      <div className="flex flex-wrap gap-1.5">{children}</div>
+    </div>
+  );
+}
+
+/** Nút chọn dạng "viên": radio = chọn một trong nhóm, không radio = bật/tắt. */
+function Chip({ on, onClick, radio, title, children }: { on: boolean; onClick: () => void; radio?: boolean; title?: string; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      role={radio ? 'radio' : 'checkbox'}
+      aria-checked={on}
+      title={title}
+      onClick={onClick}
+      className={cn(
+        'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-left text-[13px] transition',
+        on ? 'border-navy-700 bg-navy-700 font-medium text-white shadow-sm' : 'border-ivory-300 bg-ivory-50 text-ink hover:border-navy-300 hover:bg-white',
+      )}
+    >
+      {on ? <Check aria-hidden className="size-3.5 shrink-0" /> : <span aria-hidden className={cn('size-3.5 shrink-0 border border-ivory-300 bg-white', radio ? 'rounded-full' : 'rounded-[3px]')} />}
+      <span className="min-w-0 break-words">{children}</span>
+    </button>
+  );
+}
+
+export function PrintExamPage({ id }: { id: string }) {
+  const q = useAssignment(id);
+  const update = useUpdateAssignment(id);
+  const [layout, setLayout] = useState<PaperLayout | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  // Bản xem trước tự co cho vừa khung (tờ A4 rộng 210mm ≈ 794px), hoặc xem đúng 100%
+  const [previewEl, setPreviewEl] = useState<HTMLDivElement | null>(null);
+  const [fit, setFit] = useState(1);
+  const [actualSize, setActualSize] = useState(false);
+  const [busy, setBusy] = useState<null | 'pdf' | 'word'>(null);
+  useEffect(() => {
+    if (!previewEl) return;
+    const measure = () => setFit(Math.min(1, Math.max(0.35, (previewEl.clientWidth - 34) / 794)));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(previewEl);
+    return () => ro.disconnect();
+  }, [previewEl]);
+  const zoom = actualSize ? 1 : fit;
+
+  useEffect(() => {
+    if (q.data && !layout) setLayout(q.data.paperLayout);
+  }, [q.data, layout]);
+
+  if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  if (q.isPending || !layout) return <ListSkeleton rows={8} />;
+  const a = q.data;
+  const set = <K extends keyof PaperLayout>(k: K, v: PaperLayout[K]) => {
+    setLayout({ ...layout, [k]: v });
+    setDirty(true);
+  };
+  /** Đổi một tuỳ chọn trình bày → không còn đúng mẫu đã chọn, chuyển sang "tự chỉnh". */
+  const setOpt = <K extends keyof PaperLayout>(k: K, v: PaperLayout[K]) => {
+    setLayout({ ...layout, [k]: v, template: 'custom' });
+    setDirty(true);
+  };
+
+  const save = async (silent = false) => {
+    try {
+      await update.mutateAsync({ paperLayout: layout });
+      setDirty(false);
+      if (!silent) toast.success('Đã lưu bố cục đề — lần sau mở lại vẫn giữ nguyên');
+      return true;
+    } catch (e) {
+      toast.error(errMsg(e, 'Không lưu được bố cục'));
+      return false;
+    }
+  };
+
+  /** Bản sao tờ đề để in / xuất: bỏ logo xem trước, đường ảnh đầy đủ. */
+  const printableClone = () => {
+    const el = sheetRef.current;
+    if (!el) return null;
+    const clone = el.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll('.exam-logo-preview').forEach((n) => n.remove());
+    clone.querySelectorAll('img').forEach((img) => img.setAttribute('src', new URL(img.getAttribute('src') ?? '', window.location.origin).href));
+    return clone;
+  };
+
+  const doPrint = async () => {
+    if (dirty) await save(true);
+    const clone = printableClone();
+    if (!clone) return window.print();
+    await printInFrame(clone.innerHTML, a.title);
+  };
+
+  const doPdf = async () => {
+    if (dirty) await save(true);
+    const clone = printableClone();
+    if (!clone) return;
+    setBusy('pdf');
+    try {
+      const blob = await api<Blob>('/exports/pdf', { method: 'POST', body: { html: frameDocument(clone.innerHTML, a.title), title: a.title }, blob: true });
+      saveBlob(blob, fileName(a.title, 'pdf'));
+      toast.success('Đã tải file PDF');
+    } catch (e) {
+      toast.error(errMsg(e, 'Không tạo được file PDF — thầy/cô có thể dùng “In” rồi chọn “Lưu dưới dạng PDF”'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const doWord = async () => {
+    if (dirty) await save(true);
+    const clone = printableClone();
+    if (!clone) return;
+    setBusy('word');
+    try {
+      // Chữ chìm và logo không đi theo HTML vào Word được → vẽ thành một ảnh phủ trang, đặt ở đầu trang Word
+      clone.querySelectorAll('.exam-watermark, .exam-logo').forEach((w) => w.remove());
+      // Khung lề in (bảng thead/tfoot) chỉ dùng cho trình duyệt — Word có lề trang riêng
+      clone.querySelectorAll<HTMLElement>('table.print-frame').forEach((t) => {
+        const cell = t.querySelector(':scope > tbody > tr > td');
+        t.replaceWith(...Array.from(cell?.childNodes ?? []));
+      });
+      // Bỏ khung "tờ giấy" của bản xem trước, giữ ngắt trang giữa các mã đề
+      clone.querySelectorAll<HTMLElement>('.exam-paper').forEach((p, i) => {
+        p.removeAttribute('class');
+        p.setAttribute('style', i > 0 ? 'page-break-before:always' : '');
+      });
+      const [images, overlay] = await Promise.all([collectImages(clone), renderOverlay(layout).catch(() => null)]);
+      const doc = buildWordMht({ title: a.title, bodyHtml: clone.innerHTML, images, overlay: overlay ? { bytes: overlay } : null });
+      saveBlob(new Blob([doc], { type: 'application/msword' }), fileName(a.title, 'doc'));
+      toast.success('Đã tải file Word — ảnh, chữ chìm và logo đã nằm sẵn trong file');
+    } catch (e) {
+      toast.error(errMsg(e, 'Không tạo được file Word'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div>
+      <style>{PRINT_CSS}</style>
+      <div className="flex flex-wrap items-center gap-2 print:hidden">
+        <Link href={`/teacher/assignments/${id}?tab=questions`} className="inline-flex items-center gap-1 text-[13px] text-muted hover:text-ink">
+          <ArrowLeft aria-hidden className="size-4" /> {a.title}
+        </Link>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" loading={update.isPending} disabled={!dirty} onClick={() => void save()}>
+            <Save aria-hidden className="size-4" /> Lưu bố cục
+          </Button>
+          <Button variant="secondary" size="sm" onClick={doWord} loading={busy === 'word'} disabled={!a.questions.length || !!busy}>
+            <FileDown aria-hidden className="size-4 text-sky-700" /> Tải Word
+          </Button>
+          <Button variant="secondary" size="sm" onClick={doPdf} loading={busy === 'pdf'} disabled={!a.questions.length || !!busy}>
+            <FileDown aria-hidden className="size-4 text-red-700" /> Tải PDF
+          </Button>
+          <Button size="sm" onClick={doPrint} disabled={!a.questions.length}>
+            <Printer aria-hidden className="size-4" /> In đề
+          </Button>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <aside className="print:hidden xl:sticky xl:top-4 xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto xl:pr-1">
+          {/* Bảng chỉnh chia 2 cột: trái = mẫu in, tiêu đề, trình bày; phải = chọn từng mục, chữ chìm & logo */}
+          <div className="grid gap-4 md:grid-cols-2 md:items-start xl:grid-cols-1 2xl:grid-cols-2">
+            <div className="min-w-0 space-y-4">
+              <section className="space-y-2 rounded-sm border border-sun-500/40 bg-sun-100 p-4">
+                <label htmlFor="paper-template" className="eyebrow block !text-navy-800">
+                  Mẫu in
+                </label>
+                <Select
+                  id="paper-template"
+                  value={PAPER_TEMPLATES.some((t) => t.key === layout.template) ? layout.template : 'custom'}
+                  onChange={(e) => {
+                    if (e.target.value === 'custom') set('template', 'custom');
+                    else {
+                      setLayout(applyPaperTemplate(layout, e.target.value));
+                      setDirty(true);
+                    }
+                  }}
+                >
+                  {PAPER_TEMPLATES.map((t) => (
+                    <option key={t.key} value={t.key}>
+                      {t.name}
+                    </option>
+                  ))}
+                  <option value="custom">Tự chỉnh — chọn từng mục bên dưới</option>
+                </Select>
+                <p className="break-words text-[12.5px] leading-snug text-muted">
+                  {PAPER_TEMPLATES.find((t) => t.key === layout.template)?.desc ?? 'Thầy cô bấm chọn từng mục bên dưới; xem trước bên phải đổi ngay.'}
+                </p>
+              </section>
+              <section className="space-y-3 rounded-sm border border-ivory-300 bg-white p-4">
+                <p className="eyebrow !text-navy-800">Tiêu đề đề kiểm tra</p>
+                <Field label="Đơn vị chủ quản" hint="Ví dụ: PHÒNG GD&ĐT HUYỆN … (có thể để trống)">
+                  {(p) => <Input {...p} value={layout.agency} onChange={(e) => set('agency', e.target.value)} />}
+                </Field>
+                <Field label="Tên trường">{(p) => <Input {...p} value={layout.school} onChange={(e) => set('school', e.target.value)} />}</Field>
+                <Field label="Tên đề">{(p) => <Input {...p} value={layout.examName} onChange={(e) => set('examName', e.target.value)} />}</Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Môn">{(p) => <Input {...p} value={layout.subject} onChange={(e) => set('subject', e.target.value)} />}</Field>
+                  <Field label="Lớp / khối">{(p) => <Input {...p} value={layout.gradeLabel} onChange={(e) => set('gradeLabel', e.target.value)} />}</Field>
+                  <Field label="Năm học">{(p) => <Input {...p} value={layout.schoolYear} onChange={(e) => set('schoolYear', e.target.value)} />}</Field>
+                  <Field label="Thời gian">{(p) => <Input {...p} value={layout.duration} onChange={(e) => set('duration', e.target.value)} />}</Field>
+                </div>
+                <Field label="Ghi chú dưới tiêu đề">{(p) => <Input {...p} value={layout.note} onChange={(e) => set('note', e.target.value)} />}</Field>
+              </section>
+              <section className="space-y-3 rounded-sm border border-ivory-300 bg-white p-4">
+                <p className="eyebrow !text-navy-800">Trình bày</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Cỡ chữ">
+                    {(p) => (
+                      <Select {...p} value={layout.fontSize} onChange={(e) => set('fontSize', Number(e.target.value))}>
+                        {[11, 12, 13, 14].map((n) => (
+                          <option key={n} value={n}>
+                            {n} pt
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  </Field>
+                </div>
+                {layout.showSignatures && layout.includeKey && (
+                  <div className="grid grid-cols-3 gap-2">
+                    {layout.signers.map((s, i) => (
+                      <Input
+                        key={i}
+                        aria-label={`Người ký ${i + 1}`}
+                        className="h-9 text-[12.5px]"
+                        value={s}
+                        onChange={(e) => set('signers', layout.signers.map((x, j) => (j === i ? e.target.value : x)) as PaperLayout['signers'])}
+                      />
+                    ))}
+                  </div>
+                )}
+                <Field label="Dòng kết thúc">{(p) => <Input {...p} value={layout.endText} onChange={(e) => set('endText', e.target.value)} />}</Field>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setLayout(a.layoutDefaults);
+                    setDirty(true);
+                  }}
+                >
+                  <RotateCcw aria-hidden className="size-3.5" /> Khôi phục mặc định
+                </Button>
+              </section>
+              <p className="text-[12px] text-subtle">
+                Nội dung câu hỏi sửa ở thẻ “Đề kiểm tra” của bài. Khi in: khổ A4, mục “Lề” chọn Mặc định (không chọn “Tuỳ chỉnh” — sẽ in thêm ngày giờ, đường dẫn trang). Đề tự có lề giấy chuẩn.
+              </p>
+            </div>
+            <div className="min-w-0 space-y-4">
+              <section className="space-y-3 rounded-sm border border-ivory-300 bg-white p-4">
+                <p className="eyebrow !text-navy-800">Chọn từng mục</p>
+                <OptGroup label="Mã đề" hint="từ mã thứ 2 trở đi đảo câu và phương án">
+                  <Chip
+                    radio
+                    on={layout.versions === 1 && !layout.showCode}
+                    onClick={() => {
+                      setLayout({
+                        ...layout,
+                        versions: 1,
+                        showCode: false,
+                        template: 'custom',
+                      });
+                      setDirty(true);
+                    }}
+                  >
+                    Không in mã đề
+                  </Chip>
+                  {[1, 2, 3, 4].map((n) => (
+                    <Chip
+                      key={n}
+                      radio
+                      on={layout.versions === n && (n > 1 || layout.showCode)}
+                      onClick={() => {
+                        setLayout({
+                          ...layout,
+                          versions: n,
+                          showCode: true,
+                          template: 'custom',
+                        });
+                        setDirty(true);
+                      }}
+                    >
+                      {n} mã đề
+                    </Chip>
+                  ))}
+                </OptGroup>
+                {(layout.versions > 1 || layout.showCode) && (
+                  <label className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
+                    Mã đề bắt đầu từ
+                    <Input
+                      aria-label="Mã đề đầu"
+                      type="number"
+                      min={1}
+                      max={9990}
+                      className="h-8 w-24 text-[13px]"
+                      value={layout.firstCode}
+                      onChange={(e) => set('firstCode', Number(e.target.value))}
+                    />
+                    <span className="min-w-0 break-words text-subtle">→ {Array.from({ length: layout.versions }, (_, i) => layout.firstCode + i).join(', ')}</span>
+                  </label>
+                )}
+                <OptGroup label="Thông tin học sinh" hint="bấm để bật / tắt">
+                  <Chip on={layout.infoName} onClick={() => setOpt('infoName', !layout.infoName)}>
+                    Họ và tên
+                  </Chip>
+                  <Chip on={layout.infoClass} onClick={() => setOpt('infoClass', !layout.infoClass)}>
+                    Lớp
+                  </Chip>
+                  <Chip on={layout.infoSbd} onClick={() => setOpt('infoSbd', !layout.infoSbd)}>
+                    Số báo danh
+                  </Chip>
+                  <Chip on={layout.infoRoom} onClick={() => setOpt('infoRoom', !layout.infoRoom)}>
+                    Phòng thi
+                  </Chip>
+                  <Chip on={layout.showProctors} onClick={() => setOpt('showProctors', !layout.showProctors)}>
+                    Chữ ký giám thị
+                  </Chip>
+                </OptGroup>
+                <OptGroup label="Khung điểm">
+                  {SCORE_STYLES.map((k) => (
+                    <Chip key={k} radio on={layout.scoreStyle === k} onClick={() => setOpt('scoreStyle', k)} title={SCORE_STYLE_LABELS[k]}>
+                      {SCORE_STYLE_SHORT[k]}
+                    </Chip>
+                  ))}
+                </OptGroup>
+                <OptGroup label="Phiếu / khung trả lời">
+                  {ANSWER_SHEET_PLACES.map((k) => (
+                    <Chip key={k} radio on={layout.answerSheet === k} onClick={() => setOpt('answerSheet', k)} title={ANSWER_SHEET_LABELS[k]}>
+                      {ANSWER_SHEET_SHORT[k]}
+                    </Chip>
+                  ))}
+                </OptGroup>
+                {layout.answerSheet !== 'none' && (
+                  <OptGroup label="Ô trả lời trắc nghiệm">
+                    {BUBBLE_STYLES.map((k) => (
+                      <Chip key={k} radio on={layout.bubbleStyle === k} onClick={() => setOpt('bubbleStyle', k)} title={BUBBLE_STYLE_LABELS[k]}>
+                        {k === 'boxes' ? 'Ô viết chữ cái' : 'Khoanh Ⓐ Ⓑ Ⓒ Ⓓ'}
+                      </Chip>
+                    ))}
+                    <Chip on={layout.sheetAllParts} onClick={() => setOpt('sheetAllParts', !layout.sheetAllParts)}>
+                      Thêm Đúng/Sai & trả lời ngắn
+                    </Chip>
+                  </OptGroup>
+                )}
+                <OptGroup label="Chỗ làm tự luận">
+                  {ESSAY_STYLES.map((k) => (
+                    <Chip key={k} radio on={layout.essayStyle === k} onClick={() => setOpt('essayStyle', k)} title={ESSAY_STYLE_LABELS[k]}>
+                      {k === 'lines' ? 'Dòng kẻ chấm' : k === 'box' ? 'Khung trống' : 'Giấy riêng'}
+                    </Chip>
+                  ))}
+                </OptGroup>
+                {layout.essayStyle !== 'none' && (
+                  <>
+                    <OptGroup label={layout.essayStyle === 'box' ? 'Độ cao khung cho mỗi câu tự luận (tính bằng dòng)' : 'Số dòng kẻ cho mỗi câu tự luận'}>
+                      {ESSAY_LINE_CHOICES.map((n) => (
+                        <Chip key={n} radio on={layout.essayLines === n} onClick={() => setOpt('essayLines', n)}>
+                          {n} dòng
+                        </Chip>
+                      ))}
+                      <Chip radio on={layout.essayLines === 0} onClick={() => setOpt('essayLines', 0)} title="Câu nhiều điểm được nhiều dòng hơn">
+                        Theo điểm câu
+                      </Chip>
+                      <label className="inline-flex items-center gap-1 text-[13px] text-muted">
+                        Khác:
+                        <Input
+                          aria-label="Số dòng tự nhập"
+                          type="number"
+                          min={1}
+                          max={60}
+                          className="h-8 w-16 text-[13px]"
+                          value={layout.essayLines > 0 && !ESSAY_LINE_CHOICES.includes(layout.essayLines) ? layout.essayLines : ''}
+                          placeholder="…"
+                          onChange={(e) => e.target.value && setOpt('essayLines', Math.min(60, Math.max(1, Math.round(Number(e.target.value)))))}
+                        />
+                      </label>
+                    </OptGroup>
+                    {layout.essayLines === 0 && (
+                      <OptGroup label="Số dòng cho mỗi 1 điểm">
+                        {[2, 3, 4, 5, 6, 8, 10].map((n) => (
+                          <Chip key={n} radio on={layout.linesPerPoint === n} onClick={() => setOpt('linesPerPoint', n)}>
+                            {n}
+                          </Chip>
+                        ))}
+                      </OptGroup>
+                    )}
+                  </>
+                )}
+                <OptGroup label="Số dòng cho mỗi câu trả lời ngắn">
+                  {[1, 2, 3, 4].map((n) => (
+                    <Chip
+                      key={n}
+                      radio
+                      on={layout.answerLinesShort && layout.shortLines === n}
+                      onClick={() => {
+                        setLayout({
+                          ...layout,
+                          answerLinesShort: true,
+                          shortLines: n,
+                          template: 'custom',
+                        });
+                        setDirty(true);
+                      }}
+                    >
+                      {n} dòng
+                    </Chip>
+                  ))}
+                  <Chip radio on={!layout.answerLinesShort} onClick={() => setOpt('answerLinesShort', false)} title="Không kẻ dòng (ví dụ khi học sinh làm trên phiếu trả lời)">
+                    Không kẻ
+                  </Chip>
+                </OptGroup>
+                <OptGroup label="Phần khác">
+                  <Chip on={layout.includeKey} onClick={() => setOpt('includeKey', !layout.includeKey)}>
+                    In kèm đáp án
+                  </Chip>
+                  {layout.includeKey && (
+                    <Chip on={layout.showSignatures} onClick={() => setOpt('showSignatures', !layout.showSignatures)}>
+                      Ký duyệt đáp án
+                    </Chip>
+                  )}
+                </OptGroup>
+              </section>
+              <section className="space-y-3 rounded-sm border border-ivory-300 bg-white p-4">
+                <p className="eyebrow !text-navy-800">Chữ chìm (bản quyền)</p>
+                <Field label="Nội dung chữ chìm" hint="Nhấn Enter để xuống dòng (tối đa 5 dòng) — để trống là không in">
+                  {(p) => (
+                    <Textarea
+                      {...p}
+                      rows={3}
+                      maxLength={200}
+                      placeholder={'Ví dụ:\nBẢN QUYỀN\nTỔ TIN HỌC'}
+                      value={layout.watermark}
+                      onChange={(e) => set('watermark', e.target.value.split('\n').slice(0, 5).join('\n'))}
+                    />
+                  )}
+                </Field>
+                <div className="flex flex-wrap gap-1.5">
+                  {[layout.school ? `BẢN QUYỀN – ${layout.school}` : 'BẢN QUYỀN', 'LƯU HÀNH NỘI BỘ', 'KHÔNG SAO CHÉP', 'ĐỀ CHÍNH THỨC', 'ĐỀ THAM KHẢO'].map((t) => (
+                    <Chip key={t} radio on={layout.watermark === t} onClick={() => set('watermark', t)}>
+                      {t}
+                    </Chip>
+                  ))}
+                  {layout.watermark && (
+                    <button type="button" onClick={() => set('watermark', '')} className="rounded-full px-2 text-[12.5px] text-critical hover:underline">
+                      Bỏ chữ chìm
+                    </button>
+                  )}
+                </div>
+                {layout.watermark.trim() && (
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+                    <label className="block text-[12.5px] text-muted">
+                      Độ đậm: <b className="tabular text-ink">{layout.watermarkOpacity}%</b> <span className="text-subtle">(8–15% là vừa, không che chữ)</span>
+                      <input
+                        type="range"
+                        min={3}
+                        max={40}
+                        value={layout.watermarkOpacity}
+                        onChange={(e) => set('watermarkOpacity', Number(e.target.value))}
+                        className="mt-1 block w-full accent-navy-700"
+                      />
+                    </label>
+                    <label className="block text-[12.5px] text-muted">
+                      Cỡ chữ: <b className="tabular text-ink">{layout.watermarkSize} pt</b>
+                      <input
+                        type="range"
+                        min={24}
+                        max={160}
+                        step={4}
+                        value={layout.watermarkSize}
+                        onChange={(e) => set('watermarkSize', Number(e.target.value))}
+                        className="mt-1 block w-full accent-navy-700"
+                      />
+                    </label>
+                    <div className="sm:col-span-2 xl:col-span-1">
+                      <label className="block text-[12.5px] text-muted">
+                        Góc nghiêng: <b className="tabular text-ink">{layout.watermarkAngle}°</b>
+                        <input
+                          type="range"
+                          min={-90}
+                          max={90}
+                          step={5}
+                          value={layout.watermarkAngle}
+                          onChange={(e) => set('watermarkAngle', Number(e.target.value))}
+                          className="mt-1 block w-full accent-navy-700"
+                        />
+                      </label>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {[
+                          { v: -45, t: '↗ Chéo lên 45°' },
+                          { v: -35, t: '↗ 35°' },
+                          { v: 0, t: '→ Nằm ngang' },
+                          { v: 35, t: '↘ 35°' },
+                          { v: 45, t: '↘ Chéo xuống 45°' },
+                          { v: -90, t: '↑ Dọc' },
+                        ].map(({ v, t }) => (
+                          <Chip key={v} radio on={layout.watermarkAngle === v} onClick={() => set('watermarkAngle', v)}>
+                            {t}
+                          </Chip>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+                <LogoField layout={layout} set={set} />
+              </section>
+            </div>
+          </div>
+        </aside>
+
+        <div ref={setPreviewEl} className="min-w-0 overflow-x-auto rounded-sm bg-ivory-200/60 p-4 print:overflow-visible print:bg-transparent print:p-0">
+          {a.questions.length > 0 && (
+            <div className="mb-3 flex flex-wrap items-center justify-end gap-2 text-[12.5px] print:hidden">
+              <span className="text-muted">Xem trước:</span>
+              <span className="inline-flex rounded-sm border border-ivory-300 bg-white" role="group" aria-label="Cỡ xem trước">
+                <button type="button" aria-pressed={!actualSize} onClick={() => setActualSize(false)} className={cn('rounded-l-sm px-2.5 py-1', !actualSize ? 'bg-navy-700 text-white' : 'hover:bg-ivory-100')}>
+                  Vừa khung ({Math.round(fit * 100)}%)
+                </button>
+                <button type="button" aria-pressed={actualSize} onClick={() => setActualSize(true)} className={cn('rounded-r-sm border-l border-ivory-300 px-2.5 py-1', actualSize ? 'bg-navy-700 text-white' : 'hover:bg-ivory-100')}>
+                  100%
+                </button>
+              </span>
+            </div>
+          )}
+          {!a.questions.length ? (
+            <EmptyState title="Đề chưa có câu hỏi" description="Soạn câu hỏi (hoặc nhập từ Word) ở thẻ “Đề kiểm tra”, rồi quay lại đây để in." />
+          ) : (
+            <div className="preview-zoom" style={{ zoom }}>
+            <div ref={sheetRef} className="print-area">
+              {layout.watermark.trim() && (
+                // Chỉ hiện khi in: phần tử cố định được trình duyệt in lặp lại trên mọi trang
+                <div aria-hidden className="exam-watermark">
+                  <span
+                    style={{
+                      fontSize: `${layout.watermarkSize}pt`,
+                      color: `rgba(0,0,0,${layout.watermarkOpacity / 100})`,
+                      transform: `rotate(${layout.watermarkAngle}deg)`,
+                    }}
+                  >
+                    {watermarkLines(layout.watermark).join('\n')}
+                  </span>
+                </div>
+              )}
+              {layout.logoId && (
+                <div aria-hidden className="exam-logo" style={logoFlex(layout.logoPos)}>
+                  <LogoImg layout={layout} />
+                </div>
+              )}
+              <ExamSheet
+                seed={a.id}
+                title={a.title}
+                questions={a.questions}
+                layout={layout}
+                totalPoints={a.totalPoints}
+                pageWrap={(node, key) => (
+                  <div key={key} className={cn('exam-paper relative mx-auto mb-6 w-[210mm] min-h-[297mm] bg-white px-[16mm] py-[15mm] shadow-paper')} style={watermarkBg(layout)}>
+                    {layout.logoId && (
+                      // Xem trước logo ở trang đầu của mỗi tờ; khi in, logo lặp lại trên mọi trang
+                      <div aria-hidden className="exam-logo-preview pointer-events-none absolute inset-x-0 top-0 flex h-[297mm] py-[14mm] pl-[18mm] pr-[14mm]" style={logoFlex(layout.logoPos)}>
+                        <LogoImg layout={layout} />
+                      </div>
+                    )}
+                    <table className="print-frame relative">
+                      <thead aria-hidden>
+                        <tr>
+                          <td />
+                        </tr>
+                      </thead>
+                      <tfoot aria-hidden>
+                        <tr>
+                          <td />
+                        </tr>
+                      </tfoot>
+                      <tbody>
+                        <tr>
+                          <td>{node}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              />
+            </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
