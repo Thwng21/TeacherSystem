@@ -19,8 +19,12 @@ export interface AppConfig {
   registrationEnabled: boolean;
   /** true: tài khoản tự đăng ký (trừ tài khoản đầu tiên) phải chờ quản trị duyệt. Mặc định false = dùng ngay. */
   registrationRequiresApproval: boolean;
+  /** Mã thiết lập bắt buộc khi tạo tài khoản quản trị ở trang đăng ký quản trị. Không đặt → tắt chức năng đó. */
+  adminSetupKey: string | null;
   smtpUrl: string | null;
   mailFrom: string;
+  /** Trợ lý AI (Claude). Không có ANTHROPIC_API_KEY → tắt. */
+  ai: { enabled: boolean; model: string; dailyRequestsPerUser: number; monthlyBudgetUsd: number };
 }
 
 function int(value: string | undefined, fallback: number, name: string): number {
@@ -33,6 +37,17 @@ function int(value: string | undefined, fallback: number, name: string): number 
 function bool(value: string | undefined, fallback: boolean): boolean {
   if (value === undefined || value === '') return fallback;
   return ['1', 'true', 'yes'].includes(value.toLowerCase());
+}
+
+function adminKey(value: string | undefined): string | null {
+  const v = value?.trim();
+  if (!v) return null;
+  // Không làm sập máy chủ vì mã quá ngắn — chỉ tắt trang tạo quản trị và cảnh báo.
+  if (v.length < 8) {
+    console.warn('[TeacherOS] ADMIN_SETUP_KEY quá ngắn (cần ít nhất 8 ký tự) — trang tạo quản trị đang tắt.');
+    return null;
+  }
+  return v;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -67,9 +82,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     loginMaxFailedAttempts: int(env.LOGIN_MAX_FAILED_ATTEMPTS, 5, 'LOGIN_MAX_FAILED_ATTEMPTS'),
     loginLockMinutes: int(env.LOGIN_LOCK_MINUTES, 15, 'LOGIN_LOCK_MINUTES'),
     registrationEnabled: bool(env.REGISTRATION_ENABLED, true),
-    registrationRequiresApproval: bool(env.REGISTRATION_REQUIRES_APPROVAL, false),
+    // Production: mặc định phải chờ quản trị duyệt → người lạ trên Internet không tự tạo tài khoản giáo viên (và dùng AI) được.
+    registrationRequiresApproval: bool(env.REGISTRATION_REQUIRES_APPROVAL, nodeEnv === 'production'),
+    adminSetupKey: adminKey(env.ADMIN_SETUP_KEY),
     smtpUrl: env.SMTP_URL ? env.SMTP_URL : null,
     mailFrom: env.MAIL_FROM ?? 'TeacherOS <no-reply@localhost>',
+    ai: {
+      enabled: bool(env.AI_ENABLED, true) && !!(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN),
+      model: env.AI_MODEL || 'claude-opus-5-5',
+      dailyRequestsPerUser: int(env.AI_DAILY_REQUESTS_PER_USER, 60, 'AI_DAILY_REQUESTS_PER_USER'),
+      monthlyBudgetUsd: int(env.AI_MONTHLY_BUDGET_USD, 20, 'AI_MONTHLY_BUDGET_USD'),
+    },
   };
 }
 

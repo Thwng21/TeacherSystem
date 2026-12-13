@@ -6,7 +6,7 @@ import { AuditService } from '../audit/audit.service';
 import { AccessService } from '../common/access/access.service';
 import { AuthUser, isAdmin, RequestMeta } from '../common/types/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateEventDto, CreateLessonDto, MoveLessonDto, RangeQueryDto, UpdateEventDto, UpdateLessonDto } from './dto/timetable.dto';
+import { BulkDeleteLessonsDto, BulkUpdateLessonsDto, CreateEventDto, CreateLessonDto, MoveLessonDto, RangeQueryDto, UpdateEventDto, UpdateLessonDto } from './dto/timetable.dto';
 
 const MAX_RANGE_DAYS = 62;
 const MAX_OCCURRENCES = 60;
@@ -243,6 +243,8 @@ export class TimetableService {
       subject: dto.subject,
       room: dto.room === undefined ? undefined : dto.room?.trim() || null,
       note: dto.note === undefined ? undefined : dto.note?.trim() || null,
+      color: dto.color === undefined ? undefined : dto.color?.toLowerCase() ?? null,
+      labelColor: dto.labelColor === undefined ? undefined : dto.labelColor?.toLowerCase() ?? null,
     };
 
     if (scope === 'FOLLOWING' && entry.seriesId) {
@@ -322,6 +324,8 @@ export class TimetableService {
           endTime: dto.endTime,
           status: 'SCHEDULED',
           curriculumLessonId: entry.curriculumLessonId,
+          color: entry.color,
+          labelColor: entry.labelColor,
           lessonPlanId: entry.lessonPlanId,
           rescheduledFromId: entry.id,
         },
@@ -347,6 +351,61 @@ export class TimetableService {
       return r.count;
     });
     return { deleted: res };
+  }
+
+  // ───────────────────────── Thao tác hàng loạt ─────────────────────────
+
+  /** Chỉ giữ các tiết thuộc chính giáo viên này (id lạ / của người khác bị bỏ qua). */
+  private async ownedIds(user: AuthUser, ids: string[]) {
+    const teacherId = this.requireTeacher(user);
+    const rows = await this.prisma.timetableEntry.findMany({
+      where: { id: { in: [...new Set(ids)] }, teacherId },
+      select: { id: true, status: true, startTime: true, endTime: true },
+    });
+    if (!rows.length) throw new NotFoundException('Không tìm thấy tiết nào trong các tiết đã chọn');
+    return rows;
+  }
+
+  /** Sửa nhiều tiết: màu ô, màu tên lớp, trạng thái, giờ, phòng, ghi chú, môn. Trường không gửi = giữ nguyên. */
+  async bulkUpdate(user: AuthUser, dto: BulkUpdateLessonsDto, meta: RequestMeta) {
+    const rows = await this.ownedIds(user, dto.ids);
+    if (dto.startTime || dto.endTime) {
+      for (const r of rows) this.checkTimes(dto.startTime ?? r.startTime, dto.endTime ?? r.endTime);
+    }
+    const data: Prisma.TimetableEntryUpdateManyMutationInput = {
+      startTime: dto.startTime,
+      endTime: dto.endTime,
+      subject: dto.subject,
+      room: dto.room === undefined ? undefined : dto.room?.trim() || null,
+      note: dto.note === undefined ? undefined : dto.note?.trim() || null,
+      color: dto.color === undefined ? undefined : dto.color?.toLowerCase() ?? null,
+      labelColor: dto.labelColor === undefined ? undefined : dto.labelColor?.toLowerCase() ?? null,
+    };
+    const ids = rows.map((r) => r.id);
+    // Tiết "đã đổi đi" giữ nguyên trạng thái để không gãy liên kết đổi tiết
+    const statusIds = dto.status ? rows.filter((r) => r.status !== 'RESCHEDULED').map((r) => r.id) : [];
+    const skippedStatus = dto.status ? rows.length - statusIds.length : 0;
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const hasData = Object.values(data).some((v) => v !== undefined);
+      const r = hasData ? await tx.timetableEntry.updateMany({ where: { id: { in: ids } }, data }) : { count: 0 };
+      if (dto.status && statusIds.length) await tx.timetableEntry.updateMany({ where: { id: { in: statusIds } }, data: { status: dto.status } });
+      const fields = Object.keys(dto).filter((k) => k !== 'ids');
+      await this.audit.log({ actorId: user.id, action: 'timetable.bulk_update', entityType: 'timetable', entityId: null, metadata: { count: ids.length, fields }, ip: meta.ip }, tx);
+      return Math.max(r.count, statusIds.length);
+    });
+    return { updated, skipped: dto.ids.length - rows.length, skippedStatus };
+  }
+
+  /** Xoá nhiều tiết đã chọn (kể cả tiết đã dạy — vì thầy cô chọn đích danh). */
+  async bulkRemove(user: AuthUser, dto: BulkDeleteLessonsDto, meta: RequestMeta) {
+    const ids = (await this.ownedIds(user, dto.ids)).map((r) => r.id);
+    const deleted = await this.prisma.$transaction(async (tx) => {
+      await tx.timetableEntry.updateMany({ where: { rescheduledFromId: { in: ids } }, data: { rescheduledFromId: null } });
+      const r = await tx.timetableEntry.deleteMany({ where: { id: { in: ids } } });
+      await this.audit.log({ actorId: user.id, action: 'timetable.bulk_delete', entityType: 'timetable', entityId: null, metadata: { count: r.count }, ip: meta.ip }, tx);
+      return r.count;
+    });
+    return { deleted };
   }
 
   // ───────────────────────── Sự kiện cá nhân ─────────────────────────

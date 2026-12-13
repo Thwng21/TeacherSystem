@@ -129,3 +129,37 @@ export function saveBlob(blob: Blob, filename: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/**
+ * Gọi API trả về luồng NDJSON (mỗi dòng một sự kiện JSON), ví dụ trợ lý AI.
+ * Lỗi trước khi luồng bắt đầu (4xx/5xx) được ném như api().
+ */
+export async function apiStream<E>(path: string, body: unknown, onEvent: (e: E) => void, signal?: AbortSignal, retried = false): Promise<void> {
+  const token = useSession.getState().accessToken;
+  const headers: Record<string, string> = { Accept: 'application/x-ndjson', 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let res: Response;
+  try {
+    res = await fetch(buildUrl(path), { method: 'POST', headers, body: JSON.stringify(body), credentials: 'same-origin', signal });
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err;
+    throw new ApiError(0, 'Không kết nối được máy chủ. Kiểm tra mạng hoặc thử lại.');
+  }
+  if (res.status === 401 && !retried && (await refreshSession())) return apiStream(path, body, onEvent, signal, true);
+  if (!res.ok || !res.body) throw await toError(res);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let nl: number;
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (line) onEvent(JSON.parse(line) as E);
+    }
+  }
+  if (buf.trim()) onEvent(JSON.parse(buf) as E);
+}

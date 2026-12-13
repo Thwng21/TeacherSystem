@@ -1,11 +1,12 @@
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType, PickType } from '@nestjs/swagger';
 import { CalendarEventType, TimetableStatus } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayNotEmpty, IsArray, IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 
 const clean = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() || undefined : value);
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const HEX = /^#[0-9a-fA-F]{6}$/;
 
 export class RangeQueryDto {
   @ApiProperty({ example: '2026-12-07' })
@@ -147,6 +148,37 @@ export class UpdateLessonDto {
   @IsOptional()
   @IsEnum(TimetableStatus)
   status?: TimetableStatus;
+
+  @ApiPropertyOptional({ example: '#1c7ed6', nullable: true, description: 'Màu ô tiết (null = màu theo lớp)' })
+  @IsOptional()
+  @Transform(({ value }) => (value === '' ? null : value))
+  @Matches(HEX, { message: 'Màu dạng #RRGGBB' })
+  color?: string | null;
+
+  @ApiPropertyOptional({ example: '#d6336c', nullable: true, description: 'Màu chữ tên lớp (null = mặc định)' })
+  @IsOptional()
+  @Transform(({ value }) => (value === '' ? null : value))
+  @Matches(HEX, { message: 'Màu dạng #RRGGBB' })
+  labelColor?: string | null;
+}
+
+/** Sửa nhiều tiết cùng lúc: chỉ các trường được gửi mới bị thay đổi. */
+export class BulkUpdateLessonsDto extends PickType(UpdateLessonDto, ['startTime', 'endTime', 'subject', 'room', 'note', 'status', 'color', 'labelColor'] as const) {
+  @ApiProperty({ type: [String], description: 'Danh sách tiết (tối đa 300)' })
+  @IsArray()
+  @ArrayNotEmpty({ message: 'Chưa chọn tiết nào' })
+  @ArrayMaxSize(300, { message: 'Tối đa 300 tiết mỗi lần' })
+  @IsUUID('all', { each: true })
+  ids: string[];
+}
+
+export class BulkDeleteLessonsDto {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayNotEmpty({ message: 'Chưa chọn tiết nào' })
+  @ArrayMaxSize(300, { message: 'Tối đa 300 tiết mỗi lần' })
+  @IsUUID('all', { each: true })
+  ids: string[];
 }
 
 export class DeleteLessonQueryDto {

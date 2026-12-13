@@ -1,29 +1,28 @@
 'use client';
 
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowDown, ArrowUp, Copy, Eye, FileUp, GripVertical, Plus, Redo2, Save, Scale, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Eye, FileUp, GripVertical, Lightbulb, Plus, Redo2, Save, Scale, Trash2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
+  ASSESSMENT_IMPORT_EXAMPLES,
   examParts,
   PART_NAMES,
-  parseExamText,
+  parseAssessmentText,
   QUESTION_TYPE_INFO,
   QUESTION_TYPES,
   toPublicQuestions,
   totalRawPoints,
   validateQuestions,
+  type AssessmentImportResult,
   type AssessmentQuestion,
   type AssessmentQuestionType,
-  type ExamImportResult,
-  type QuizItem,
-  type TrueFalseItem,
 } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Textarea } from '@/components/ui/field';
 import { SectionRule } from '@/components/ui/page';
 import { EmptyState } from '@/components/ui/states';
-import { useImportExamFile } from '@/features/games/api';
+import { useImportAssessmentFile } from '@/features/games/api';
 import { cn } from '@/lib/cn';
 import { PointsDialog } from './points-dialog';
 import { OptionImageButton, QuestionImageField, QuestionPrompt, usePasteImage, useUploadQuestionImage } from './question-image';
@@ -51,36 +50,74 @@ export function blankQuestion(type: AssessmentQuestionType): AssessmentQuestion 
   }
 }
 
-/** Đề đọc từ Word (dạng trò chơi) → câu hỏi kiểm tra. Các phát biểu Đúng/Sai liên tiếp được gộp 4 ý thành một câu. */
-function fromImport(r: ExamImportResult): AssessmentQuestion[] {
-  if (r.template === 'QUIZ') {
-    return (r.data as { items: QuizItem[] }).items.map((it) => ({ id: newId(), type: 'SINGLE_CHOICE', prompt: it.prompt, options: it.options, answer: it.answer, points: 1, explain: it.explain }));
-  }
-  const items = (r.data as { items: TrueFalseItem[] }).items;
-  const out: AssessmentQuestion[] = [];
-  for (let i = 0; i < items.length; i += 4) {
-    const group = items.slice(i, i + 4);
-    out.push({ id: newId(), type: 'TRUE_FALSE', prompt: 'Mỗi ý sau đây đúng hay sai?', statements: group.map((s) => ({ text: s.statement, answer: s.answer })), points: 1 });
-  }
-  return out;
+/** Màu từng dạng câu trong bảng ví dụ. */
+const TYPE_TINT: Record<AssessmentQuestionType, string> = {
+  SINGLE_CHOICE: 'bg-sky-100 text-sky-700 border-sky-600/30',
+  MULTIPLE_CHOICE: 'bg-grape-100 text-grape-600 border-grape-600/30',
+  TRUE_FALSE: 'bg-leaf-100 text-leaf-600 border-leaf-600/30',
+  SHORT_ANSWER: 'bg-amber-100 text-amber-600 border-amber-600/30',
+  FILL_BLANK: 'bg-teal-100 text-teal-600 border-teal-600/30',
+  ESSAY: 'bg-coral-100 text-coral-600 border-coral-600/30',
+};
+
+/** Ví dụ cách nhập từng dạng câu — chèn thẳng vào ô dán để thử. */
+function ImportExamples({ onInsert }: { onInsert: (text: string) => void }) {
+  return (
+    <div className="rounded-sm border border-sun-500/40 bg-sun-100/50 p-3">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <p className="w-full min-w-0 text-[13px] text-ink sm:w-auto sm:flex-1">
+          Mỗi câu bắt đầu bằng <b>“Câu 1.”</b>. Dạng câu được nhận ra tự động; muốn chắc chắn thì thêm nhãn như <code className="rounded-xs bg-white px-1">[Tự luận]</code>, <code className="rounded-xs bg-white px-1">[Trả lời ngắn]</code>, hoặc đặt dưới tiêu đề phần
+          (“PHẦN III. TỰ LUẬN”). Điểm từng câu: <code className="rounded-xs bg-white px-1">Câu 5 (1,5 điểm).</code>
+        </p>
+        <Button size="sm" variant="secondary" onClick={() => onInsert(ASSESSMENT_IMPORT_EXAMPLES.map((e) => e.text).join('\n\n'))}>
+          <Plus aria-hidden className="size-4" /> Chèn cả 6 ví dụ
+        </Button>
+      </div>
+      <ul className="grid max-h-[46vh] gap-2.5 overflow-y-auto pr-1 md:grid-cols-2">
+        {ASSESSMENT_IMPORT_EXAMPLES.map((ex) => (
+          <li key={ex.type} className={cn('flex min-w-0 flex-col rounded-sm border bg-white', TYPE_TINT[ex.type].split(' ').find((c) => c.startsWith('border-')))}>
+            <div className="flex items-center gap-2 border-b border-ivory-200 px-3 py-2">
+              <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold', TYPE_TINT[ex.type])}>{ex.title}</span>
+              <Button size="sm" variant="ghost" className="ml-auto shrink-0 px-2" onClick={() => onInsert(ex.text)} title="Chèn ví dụ này vào ô dán đề">
+                <Plus aria-hidden className="size-3.5" /> Chèn
+              </Button>
+            </div>
+            <p className="px-3 pt-2 text-[12.5px] text-muted">{ex.note}</p>
+            <pre className="m-3 mt-2 flex-1 overflow-x-auto whitespace-pre-wrap break-words rounded-xs bg-ivory-50 p-2.5 font-mono text-[12px] leading-5 text-ink">{ex.text}</pre>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function ImportDialog({ open, onClose, onImport }: { open: boolean; onClose: () => void; onImport: (qs: AssessmentQuestion[]) => void }) {
-  const file = useImportExamFile();
+  const file = useImportAssessmentFile();
   const [text, setText] = useState('');
+  const [showEx, setShowEx] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
-  const accept = (r: ExamImportResult) => {
-    const qs = fromImport(r);
-    if (!qs.length) return toast.error('Không nhận ra câu hỏi nào. Kiểm tra định dạng "Câu 1… A. B. C. D." và đáp án.');
+  const accept = (r: AssessmentImportResult) => {
+    // Mã câu mới do trình soạn cấp (không trùng câu đã có)
+    const qs = r.questions.map((q) => ({ ...q, id: newId() }));
+    if (!qs.length) return toast.error(r.warnings[0] ?? 'Không nhận ra câu hỏi nào. Bấm “Xem ví dụ các dạng” để xem cách ghi.');
     onImport(qs);
-    const noKey = r.stats.questions - r.stats.withAnswer;
-    toast.success(`Đã thêm ${qs.length} câu${noKey > 0 ? ` — ${noKey} câu chưa nhận ra đáp án, thầy kiểm tra lại nhé` : ''}`);
+    const kinds = Object.entries(r.stats.byType)
+      .map(([t, n]) => `${n} ${QUESTION_TYPE_INFO[t as AssessmentQuestionType].short.toLowerCase()}`)
+      .join(', ');
+    toast.success(`Đã thêm ${qs.length} câu: ${kinds}`);
     r.warnings.slice(0, 3).forEach((w) => toast.warning(w));
     setText('');
     onClose();
   };
+  const insert = (sample: string) => setText((t) => (t.trim() ? `${t.trimEnd()}\n\n${sample}` : sample));
   return (
-    <Dialog open={open} onClose={onClose} size="lg" title="Nhập câu hỏi từ đề có sẵn" description="Đề dạng: “Câu 1. … A. … B. … C. … D. …” và “Đáp án: B” (hoặc bảng đáp án cuối đề / đáp án in đậm, gạch chân, tô đỏ).">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      size="lg"
+      title="Nhập câu hỏi từ đề có sẵn"
+      description="Nhận đủ 6 dạng: trắc nghiệm một / nhiều đáp án, Đúng – Sai, trả lời ngắn, điền khuyết, tự luận. Đáp án: dòng “Đáp án:”, bảng đáp án cuối đề, hoặc phương án in đậm / gạch chân / tô đỏ trong Word."
+    >
       <div className="space-y-5">
         <div className="rounded-sm border border-dashed border-navy-300 bg-white p-4">
           <p className="mb-2 text-[13px] font-medium">Tải file Word (.docx) hoặc văn bản (.txt)</p>
@@ -104,11 +141,28 @@ function ImportDialog({ open, onClose, onImport }: { open: boolean; onClose: () 
           {file.isPending && <p className="mt-2 text-[12.5px] text-muted">Đang đọc đề…</p>}
         </div>
         <div>
-          <p className="mb-2 text-[13px] font-medium">…hoặc dán nội dung đề</p>
-          <Textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={'Câu 1. Thiết bị nào là thiết bị vào?\nA. Loa\nB. Bàn phím\nC. Máy in\nD. Màn hình\nĐáp án: B'} />
-          <Button size="sm" className="mt-2" disabled={!text.trim()} onClick={() => accept(parseExamText(text))}>
-            Nhận diện câu hỏi
-          </Button>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <p className="text-[13px] font-medium">…hoặc dán nội dung đề</p>
+            <Button size="sm" variant={showEx ? 'primary' : 'secondary'} className="ml-auto" onClick={() => setShowEx((v) => !v)} aria-expanded={showEx}>
+              <Lightbulb aria-hidden className="size-4 text-amber-600" /> {showEx ? 'Ẩn ví dụ' : 'Xem ví dụ các dạng'}
+            </Button>
+          </div>
+          {showEx && (
+            <div className="mb-3">
+              <ImportExamples onInsert={insert} />
+            </div>
+          )}
+          <Textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={'Câu 1. Thiết bị nào là thiết bị vào?\nA. Loa\nB. Bàn phím\nC. Máy in\nD. Màn hình\nĐáp án: B\n\nCâu 2. Giá trị 3.14 thuộc kiểu dữ liệu nào?\nĐáp án: float'} />
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button size="sm" disabled={!text.trim()} onClick={() => accept(parseAssessmentText(text))}>
+              Nhận diện câu hỏi
+            </Button>
+            {text.trim() && (
+              <Button size="sm" variant="ghost" onClick={() => setText('')}>
+                Xoá nội dung
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </Dialog>

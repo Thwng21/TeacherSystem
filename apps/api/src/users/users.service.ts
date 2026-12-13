@@ -6,7 +6,8 @@ import { PasswordService } from '../auth/password.service';
 import { paginate, skipTake } from '../common/dto/pagination.dto';
 import { AuthUser, isStudent, RequestMeta } from '../common/types/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
-import { ChangeEmailDto, CreateTeacherDto, UpdateMyProfileDto, UpdateUserStatusDto, UsersQueryDto } from './dto/users.dto';
+import { StorageService } from '../files/storage.service';
+import { ChangeEmailDto, CreateTeacherDto, DeleteUserDto, UpdateMyProfileDto, UpdateUserStatusDto, UsersQueryDto } from './dto/users.dto';
 
 @Injectable()
 export class UsersService {
@@ -15,6 +16,7 @@ export class UsersService {
     private readonly passwords: PasswordService,
     private readonly auth: AuthService,
     private readonly audit: AuditService,
+    private readonly storage: StorageService,
   ) {}
 
   async list(q: UsersQueryDto) {
@@ -118,6 +120,107 @@ export class UsersService {
       await this.audit.log({ actorId: actor.id, action, entityType: 'user', entityId: userId, metadata: { from: user.status, status: dto.status }, ip: meta.ip }, tx);
     });
     return { id: userId, status: dto.status };
+  }
+
+  // ───────────────────────── Xoá vĩnh viễn tài khoản ─────────────────────────
+
+  /** Phạm vi xoá: lớp chỉ do giáo viên này phụ trách, học sinh chỉ học ở các lớp đó. */
+  private async deletionScope(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { profile: { select: { fullName: true } }, roles: { include: { role: true } }, teacher: { select: { id: true } }, student: { select: { id: true } } },
+    });
+    if (!user) throw new NotFoundException('Không tìm thấy tài khoản');
+    const teacherId = user.teacher?.id ?? null;
+    let soleClasses: { id: string; name: string; students: number }[] = [];
+    let sharedClasses = 0;
+    let classStudentIds: string[] = [];
+    if (teacherId) {
+      const links = await this.prisma.teacherClass.findMany({
+        where: { teacherId },
+        include: { class: { select: { id: true, name: true, _count: { select: { teachers: true, members: true } } } } },
+      });
+      soleClasses = links.filter((l) => l.class._count.teachers === 1).map((l) => ({ id: l.class.id, name: l.class.name, students: l.class._count.members }));
+      sharedClasses = links.length - soleClasses.length;
+      const soleIds = soleClasses.map((c) => c.id);
+      if (soleIds.length) {
+        // học sinh không còn học lớp nào khác ngoài các lớp sẽ bị xoá
+        const members = await this.prisma.classMember.findMany({ where: { classId: { in: soleIds } }, select: { studentId: true }, distinct: ['studentId'] });
+        const ids = members.map((m) => m.studentId);
+        const elsewhere = await this.prisma.classMember.findMany({ where: { studentId: { in: ids }, classId: { notIn: soleIds } }, select: { studentId: true }, distinct: ['studentId'] });
+        const keep = new Set(elsewhere.map((e) => e.studentId));
+        classStudentIds = ids.filter((id) => !keep.has(id));
+      }
+    }
+    const [assignments, questions, lessonPlans, practices, resources, files, submissions, attendance] = await Promise.all([
+      teacherId ? this.prisma.assignment.count({ where: { teacherId } }) : 0,
+      teacherId ? this.prisma.question.count({ where: { ownerTeacherId: teacherId } }) : 0,
+      teacherId ? this.prisma.lessonPlan.count({ where: { teacherId } }) : 0,
+      teacherId ? this.prisma.practiceExercise.count({ where: { ownerTeacherId: teacherId } }) : 0,
+      this.prisma.resource.count({ where: { ownerId: userId } }),
+      this.prisma.fileObject.count({ where: { ownerId: userId } }),
+      user.student ? this.prisma.submission.count({ where: { studentId: user.student.id } }) : 0,
+      user.student ? this.prisma.attendanceRecord.count({ where: { studentId: user.student.id } }) : 0,
+    ]);
+    return { user, teacherId, soleClasses, sharedClasses, classStudentIds, counts: { assignments, questions, lessonPlans, practices, resources, files, submissions, attendance } };
+  }
+
+  private async assertDeletable(actor: AuthUser, userId: string) {
+    if (actor.id === userId) throw new BadRequestException('Không thể tự xoá tài khoản của chính mình');
+    const s = await this.deletionScope(userId);
+    if (s.user.roles.some((r) => r.role.code === 'SYSTEM_ADMIN')) {
+      const admins = await this.prisma.user.count({ where: { id: { not: userId }, deletedAt: null, status: 'ACTIVE', roles: { some: { role: { code: 'SYSTEM_ADMIN' } } } } });
+      if (admins === 0) throw new BadRequestException('Đây là tài khoản quản trị cuối cùng — không thể xoá');
+    }
+    return s;
+  }
+
+  async deletionPreview(actor: AuthUser, userId: string) {
+    const s = await this.assertDeletable(actor, userId);
+    return {
+      id: s.user.id,
+      fullName: s.user.profile?.fullName ?? null,
+      login: s.user.email ?? s.user.username,
+      roles: s.user.roles.map((r) => r.role.code),
+      soleClasses: s.soleClasses,
+      sharedClasses: s.sharedClasses,
+      classOnlyStudents: s.classStudentIds.length,
+      counts: s.counts,
+    };
+  }
+
+  /**
+   * Xoá VĨNH VIỄN tài khoản và toàn bộ dữ liệu gắn với nó (CSDL tự xoá dây chuyền), kèm các file đã tải lên.
+   * Giáo viên: tuỳ chọn xoá luôn các lớp chỉ mình phụ trách và tài khoản học sinh chỉ học ở các lớp đó.
+   */
+  async deleteUser(actor: AuthUser, userId: string, dto: DeleteUserDto, meta: RequestMeta) {
+    const s = await this.assertDeletable(actor, userId);
+    const login = (s.user.email ?? s.user.username ?? '').toLowerCase();
+    if (!login || dto.confirm.trim().toLowerCase() !== login) throw new BadRequestException('Gõ đúng email / tên đăng nhập của tài khoản để xác nhận xoá');
+
+    const classIds = dto.deleteClasses ? s.soleClasses.map((c) => c.id) : [];
+    const students = dto.deleteClasses && dto.deleteStudents ? await this.prisma.student.findMany({ where: { id: { in: s.classStudentIds } }, select: { userId: true } }) : [];
+    const userIds = [userId, ...students.map((x) => x.userId)];
+    const files = await this.prisma.fileObject.findMany({ where: { ownerId: { in: userIds } }, select: { id: true } });
+
+    await this.prisma.$transaction(async (tx) => {
+      if (classIds.length) await tx.class.deleteMany({ where: { id: { in: classIds } } });
+      await tx.user.deleteMany({ where: { id: { in: userIds } } });
+      await this.audit.log(
+        {
+          actorId: actor.id,
+          action: 'user.delete',
+          entityType: 'user',
+          entityId: userId,
+          metadata: { login, roles: s.user.roles.map((r) => r.role.code), classes: classIds.length, students: students.length, ...s.counts, files: files.length },
+          ip: meta.ip,
+        },
+        tx,
+      );
+    });
+    // File trên đĩa: xoá sau khi CSDL đã xoá xong (lỗi đĩa không làm hỏng giao dịch)
+    for (const f of files) await this.storage.remove(f.id).catch(() => undefined);
+    return { deleted: userIds.length, classes: classIds.length, files: files.length };
   }
 
   /** Đổi email đăng nhập của chính mình (giáo viên/quản trị). Bắt buộc xác nhận mật khẩu hiện tại. */

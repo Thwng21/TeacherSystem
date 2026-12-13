@@ -1,16 +1,13 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Post, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
 import type { AuthResponse, RegisterResult, RegistrationInfo } from '@teacheros/shared';
 import type { CookieOptions, Request, Response } from 'express';
 import { AllowPendingPasswordChange, CurrentUser, Public, ReqMeta } from '../common/decorators';
 import type { AuthUser, RequestMeta } from '../common/types/auth-user';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { AuthService, IssuedSession } from './auth.service';
-import { ChangePasswordDto, ForgotPasswordDto, RegisterTeacherDto, ResetPasswordDto, StudentLoginDto, TeacherLoginDto } from './dto/auth.dto';
+import { ChangePasswordDto, ForgotPasswordDto, RegisterAdminDto, RegisterTeacherDto, ResetPasswordDto, StudentLoginDto, TeacherLoginDto } from './dto/auth.dto';
 import { REFRESH_COOKIE, REFRESH_COOKIE_PATH } from './token.service';
-
-const LOGIN_THROTTLE = { default: { limit: 5, ttl: 60_000 } };
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -43,7 +40,6 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle(LOGIN_THROTTLE)
   @Post('login/teacher')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Giáo viên / quản trị đăng nhập bằng email' })
@@ -52,12 +48,33 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle(LOGIN_THROTTLE)
   @Post('login/student')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Học sinh đăng nhập bằng mã học sinh' })
   async loginStudent(@Body() dto: StudentLoginDto, @ReqMeta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
     return this.respond(res, await this.auth.loginStudent(dto.studentCode, dto.password, meta));
+  }
+
+  @Public()
+  @Post('login/admin')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Cổng đăng nhập riêng của quản trị hệ thống' })
+  async loginAdmin(@Body() dto: TeacherLoginDto, @ReqMeta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
+    return this.respond(res, await this.auth.loginAdmin(dto.email, dto.password, meta));
+  }
+
+  @Public()
+  @Get('admin-registration')
+  @ApiOperation({ summary: 'Trang tạo quản trị có đang bật không (đã đặt ADMIN_SETUP_KEY)' })
+  adminRegistration(): { enabled: boolean } {
+    return { enabled: this.auth.adminRegistrationEnabled() };
+  }
+
+  @Public()
+  @Post('register/admin')
+  @ApiOperation({ summary: 'Tạo tài khoản quản trị (cần mã thiết lập ADMIN_SETUP_KEY)' })
+  async registerAdmin(@Body() dto: RegisterAdminDto, @ReqMeta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
+    return this.respond(res, await this.auth.registerAdmin(dto, meta));
   }
 
   @Public()
@@ -68,7 +85,6 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @Post('register/teacher')
   @ApiOperation({ summary: 'Giáo viên tự đăng ký. Tài khoản đầu tiên = quản trị (đăng nhập luôn); sau đó chờ quản trị duyệt.' })
   async registerTeacher(@Body() dto: RegisterTeacherDto, @ReqMeta() meta: RequestMeta, @Res({ passthrough: true }) res: Response): Promise<RegisterResult> {
@@ -80,7 +96,6 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Cấp access token mới từ cookie refresh (xoay vòng)' })
@@ -122,7 +137,6 @@ export class AuthController {
 
   @ApiBearerAuth()
   @AllowPendingPasswordChange()
-  @Throttle(LOGIN_THROTTLE)
   @Post('change-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Đổi mật khẩu (đăng xuất các thiết bị khác)' })
@@ -136,7 +150,6 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @Post('forgot-password')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: 'Gửi link đặt lại mật khẩu (giáo viên). Luôn trả 202.' })
@@ -146,7 +159,6 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle(LOGIN_THROTTLE)
   @Post('reset-password')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Đặt lại mật khẩu bằng token một lần' })

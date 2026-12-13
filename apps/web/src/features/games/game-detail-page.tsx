@@ -14,6 +14,7 @@ import { PageHeader, SectionRule, Table, Td, Th } from '@/components/ui/page';
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { useClasses } from '@/features/classes/api';
 import { ApiError, saveBlob } from '@/lib/api-client';
+import { csvRow } from '@/lib/csv';
 import { cn } from '@/lib/cn';
 import { dateTime, relativeTime } from '@/lib/format';
 import type { GameDetail, GameResults } from '@/types/teaching';
@@ -151,7 +152,7 @@ function exportCsv(title: string, r: GameResults) {
   for (const c of r.classes)
     for (const s of c.students)
       rows.push([c.className, String(s.studentNumber ?? ''), s.studentCode, s.fullName, s.bestScore === null ? '' : String(s.bestScore).replace('.', ','), String(s.attempts), s.lastPlayedAt ? dateTime(s.lastPlayedAt) : '']);
-  const csv = '﻿' + rows.map((r) => r.map((v) => `"${v.replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  const csv = '﻿' + rows.map((r) => csvRow(r)).join('\r\n');
   saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `ket-qua-${title.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 50)}.csv`);
 }
 

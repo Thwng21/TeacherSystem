@@ -32,19 +32,19 @@ export function PageHeader({
 /** Tiêu đề section: chữ hoa nhỏ + đường kẻ kéo dài, như đề mục trong sổ. */
 export function SectionRule({ title, aside, className, id }: { title: ReactNode; aside?: ReactNode; className?: string; id?: string }) {
   return (
-    <div className={cn('mb-3 flex items-center gap-3', className)}>
-      <h2 id={id} className="eyebrow shrink-0 !text-navy-800">
+    <div className={cn('mb-3 flex flex-wrap items-center gap-x-3 gap-y-1', className)}>
+      <h2 id={id} className="eyebrow min-w-0 !text-navy-800 sm:shrink-0">
         {title}
       </h2>
-      <span aria-hidden className="h-px flex-1 bg-ivory-300" />
-      {aside && <div className="shrink-0 text-[13px] text-subtle">{aside}</div>}
+      <span aria-hidden className="hidden h-px min-w-6 flex-1 bg-ivory-300 sm:block" />
+      {aside && <div className="ml-auto shrink-0 text-[13px] text-subtle">{aside}</div>}
     </div>
   );
 }
 
 export function Table({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0', className)}>
+    <div className={cn('relative -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0', className)}>
       <table className="w-full min-w-[640px] border-collapse text-left text-sm">{children}</table>
     </div>
   );

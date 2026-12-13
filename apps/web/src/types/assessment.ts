@@ -217,6 +217,7 @@ export interface PracticeBase {
   rubric: RubricCriterion[];
   rubricTotal: number;
   starterUrl: string | null;
+  kitKey: string | null;
   createdAt: string;
   updatedAt: string;
 }

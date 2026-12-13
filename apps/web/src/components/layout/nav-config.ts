@@ -16,6 +16,7 @@ import {
   Users,
   CalendarRange,
   Trophy,
+  Bell,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -58,6 +59,7 @@ export const TEACHER_NAV: NavGroup[] = [
       { label: 'Bài tập và kiểm tra', href: '/teacher/assignments', icon: FileQuestion, tint: 'coral', badge: 'Mới' },
       { label: 'Trò chơi học tập', href: '/teacher/games', icon: Gamepad2, tint: 'grape' },
       { label: 'Điểm danh', href: '/teacher/attendance', icon: ClipboardCheck, tint: 'leaf' },
+      { label: 'Thông báo', href: '/teacher/notifications', icon: Bell, tint: 'teal', badge: 'Mới' },
     ],
   },
   {
@@ -70,8 +72,8 @@ export const TEACHER_NAV: NavGroup[] = [
   {
     label: 'Đánh giá',
     items: [
-      { label: 'Phân tích', href: '/teacher/analytics', icon: BarChart3, phase: 5, tint: 'sky' },
-      { label: 'Trợ lý AI', href: '/teacher/ai', icon: Sparkles, phase: 5, tint: 'grape' },
+      { label: 'Phân tích', href: '/teacher/analytics', icon: BarChart3, tint: 'sky', badge: 'Mới' },
+      { label: 'Trợ lý AI', href: '/teacher/ai', icon: Sparkles, tint: 'grape', badge: 'Mới' },
     ],
   },
   { items: [{ label: 'Cài đặt', href: '/teacher/settings', icon: Settings, tint: 'ivory' }] },
@@ -88,6 +90,7 @@ export const STUDENT_NAV: NavGroup[] = [
       { label: 'Trò chơi học tập', href: '/student/games', icon: Gamepad2, tint: 'grape' },
       { label: 'Điểm danh', href: '/student/attendance', icon: ClipboardCheck, tint: 'leaf' },
       { label: 'Tài liệu', href: '/student/library', icon: FolderOpen, tint: 'amber' },
+      { label: 'Thông báo', href: '/student/notifications', icon: Bell, tint: 'teal' },
     ],
   },
   { items: [{ label: 'Tài khoản', href: '/student/settings', icon: Settings, tint: 'ivory' }] },

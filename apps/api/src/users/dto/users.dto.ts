@@ -108,3 +108,20 @@ export class UpdateMyProfileDto {
   @Matches(/^[0-9 +().-]{8,20}$/, { message: 'Số điện thoại không hợp lệ' })
   phone?: string;
 }
+
+export class DeleteUserDto {
+  @ApiProperty({ description: 'Email / ten dang nhap cua tai khoan, go lai de xac nhan' })
+  @IsString()
+  @MaxLength(255)
+  confirm: string;
+
+  @ApiPropertyOptional({ description: 'Giao vien: xoa luon cac lop chi do giao vien nay phu trach' })
+  @IsOptional()
+  @IsBoolean()
+  deleteClasses?: boolean;
+
+  @ApiPropertyOptional({ description: 'Kem deleteClasses: xoa luon tai khoan hoc sinh chi hoc o cac lop do' })
+  @IsOptional()
+  @IsBoolean()
+  deleteStudents?: boolean;
+}

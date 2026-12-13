@@ -111,8 +111,12 @@ export const GENDER_LABELS: Record<Gender, string> = {
 
 export * from './games';
 export * from './exam-import';
+export * from './assessment-import';
+export * from './ai';
 export * from './assessment';
 export * from './practice';
+export * from './practice-kits';
+export * from './practice-kit-library';
 export * from './exam-layout';
 export * from './word-mht';
 export * from './algo-sim';

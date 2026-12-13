@@ -54,7 +54,7 @@ const fold = (s: string) =>
     .replace(/đ/g, 'd');
 
 /** Chuẩn hóa đoạn văn, giữ mặt nạ nhấn mạnh khớp vị trí ký tự. */
-function clean(p: ExamParagraph): { text: string; mask: boolean[]; level: number | null } {
+export function cleanParagraph(p: ExamParagraph): { text: string; mask: boolean[]; level: number | null } {
   const raw = p.text.normalize('NFC');
   const out: string[] = [];
   const mask: boolean[] = [];
@@ -133,7 +133,7 @@ const isTrueWord = (s: string) => ['dung', 'd', 'true', 'đ'].includes(fold(s).r
 const isFalseWord = (s: string) => ['sai', 's', 'false'].includes(fold(s).replace(/[.\s]/g, ''));
 
 /** Bảng đáp án cuối đề → { số câu: chuỗi đáp án } */
-function parseKey(lines: string[]): Map<number, string> {
+export function parseKey(lines: string[]): Map<number, string> {
   const map = new Map<number, string>();
   const text = lines.join(' \n ');
   // "Câu 1: B", "1.B", "1-B", "1B", "1) B"
@@ -156,7 +156,7 @@ function parseKey(lines: string[]): Map<number, string> {
 
 export function parseExam(paragraphs: ExamParagraph[]): ExamImportResult {
   const warnings: string[] = [];
-  const lines = paragraphs.map(clean).filter((l) => l.text.length > 0);
+  const lines = paragraphs.map(cleanParagraph).filter((l) => l.text.length > 0);
 
   // 1) Tách phần bảng đáp án ở cuối đề (nếu có)
   let keyStart = -1;
@@ -373,7 +373,12 @@ export function parseExam(paragraphs: ExamParagraph[]): ExamImportResult {
 
 /** Tiện ích cho văn bản thuần (.txt hoặc nội dung dán): mỗi dòng một đoạn, *chữ* hoặc **chữ** = nhấn mạnh. */
 export function parseExamText(text: string): ExamImportResult {
-  const paras: ExamParagraph[] = text.split(/\r?\n/).map((line) => {
+  return parseExam(textToParagraphs(text));
+}
+
+/** Văn bản thuần → đoạn văn; **chữ** = nhấn mạnh (dùng như chữ in đậm trong Word). */
+export function textToParagraphs(text: string): ExamParagraph[] {
+  return text.split(/\r?\n/).map((line) => {
     let out = '';
     const mask: boolean[] = [];
     const re = /\*\*([^*]+)\*\*/g;
@@ -396,5 +401,4 @@ export function parseExamText(text: string): ExamImportResult {
     }
     return { text: out, mask };
   });
-  return parseExam(paras);
 }

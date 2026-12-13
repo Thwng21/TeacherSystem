@@ -3,9 +3,10 @@
 import { Fragment, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Bell, ChevronRight, LogOut, Menu as MenuIcon, Search, Settings, UserRound } from 'lucide-react';
+import { ChevronRight, LogOut, Menu as MenuIcon, Search, Settings, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { authApi } from '@/features/auth/auth-api';
+import { NotificationBell } from '@/features/notifications/notification-ui';
 import { useSession } from '@/features/auth/session-store';
 import { longDate } from '@/lib/format';
 import { Menu, MenuItem } from '@/components/ui/menu';
@@ -23,6 +24,9 @@ const SEGMENT_LABELS: Record<string, string> = {
   schedule: 'Thời khóa biểu',
   games: 'Trò chơi học tập',
   new: 'Tạo mới',
+  notifications: 'Thông báo',
+  analytics: 'Phân tích',
+  ai: 'Trợ lý AI',
   play: 'Chơi',
 };
 
@@ -84,22 +88,6 @@ function StudentSearch() {
   );
 }
 
-function Notifications() {
-  return (
-    <Menu label="Thông báo" trigger={<Bell aria-hidden className="size-[18px]" />}>
-      {() => (
-        <div className="w-72 px-4 py-3">
-          <p className="eyebrow mb-2">Thông báo</p>
-          <p className="text-sm text-ink">Chưa có thông báo.</p>
-          <p className="mt-1 text-[12px] text-subtle">
-            Nhắc tiết dạy, bài nộp mới và hạn nộp sẽ xuất hiện ở đây khi phân hệ Thông báo được triển khai (Phase 5).
-          </p>
-        </div>
-      )}
-    </Menu>
-  );
-}
-
 export function Topbar({ area }: { area: 'teacher' | 'student' | 'admin' }) {
   const { user } = useSession();
   const router = useRouter();
@@ -130,7 +118,7 @@ export function Topbar({ area }: { area: 'teacher' | 'student' | 'admin' }) {
         {longDate()}
       </time>
       {area === 'teacher' && <StudentSearch />}
-      <Notifications />
+      <NotificationBell area={area} />
       <Menu
         label="Tài khoản"
         trigger={

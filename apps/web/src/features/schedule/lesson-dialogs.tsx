@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ArrowRightLeft, CalendarCheck2, CalendarX2, Pencil, RotateCcw, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { ArrowRightLeft, CalendarCheck2, CalendarX2, Copy, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DEFAULT_BELL_SCHEDULE, TIMETABLE_STATUS_LABELS } from '@teacheros/shared';
 import { Badge } from '@/components/ui/badge';
@@ -39,8 +39,8 @@ function PeriodTimeFields({
   onChange: (v: { period: number; start: string; end: string }) => void;
 }) {
   return (
-    <div className="grid grid-cols-3 gap-3 sm:col-span-2">
-      <Field label="Tiết" required>
+    <div className="grid grid-cols-2 gap-3 sm:col-span-2 sm:grid-cols-3">
+      <Field label="Tiết" required className="col-span-2 sm:col-span-1">
         {(p) => (
           <Select
             {...p}
@@ -71,10 +71,33 @@ function PeriodTimeFields({
 
 // ───────────────────────── Tạo tiết dạy ─────────────────────────
 
-export function CreateLessonDialog({ open, onClose, initial }: { open: boolean; onClose: () => void; initial: { date: string; period: number } | null }) {
+/**
+ * Xếp tiết mới — hoặc SAO CHÉP một tiết có sẵn (`copyFrom`): mọi thông tin của tiết gốc được điền sẵn
+ * (lớp, môn, phòng, giờ, ghi chú, loại tiết), thầy cô chỉnh lại từng mục rồi lưu. Bản sao là tiết độc lập.
+ */
+export function CreateLessonDialog({
+  open,
+  onClose,
+  initial,
+  copyFrom = null,
+}: {
+  open: boolean;
+  onClose: () => void;
+  initial: { date: string; period: number } | null;
+  copyFrom?: TimetableLesson | null;
+}) {
   const classes = useClasses();
   const create = useCreateLesson();
-  const list = useMemo(() => (classes.data?.items ?? []).filter((c) => c.academicYear.isCurrent || (classes.data?.items ?? []).every((x) => !x.academicYear.isCurrent)), [classes.data]);
+  const list = useMemo(() => {
+    const all = classes.data?.items ?? [];
+    const cur = all.filter((c) => c.academicYear.isCurrent || all.every((x) => !x.academicYear.isCurrent));
+    // Tiết gốc thuộc lớp năm cũ vẫn chọn được khi sao chép
+    const src = copyFrom ? all.find((c) => c.id === copyFrom.class.id) : undefined;
+    return src && !cur.includes(src) ? [src, ...cur] : cur;
+  }, [classes.data, copyFrom]);
+  // Phòng: đúng lớp của tiết gốc → giữ phòng tiết gốc; đổi sang lớp khác → phòng mặc định của lớp đó
+  const copyRef = useRef<TimetableLesson | null>(null);
+  copyRef.current = open ? copyFrom : null;
 
   const [classId, setClassId] = useState('');
   const [date, setDate] = useState('');
@@ -89,22 +112,38 @@ export function CreateLessonDialog({ open, onClose, initial }: { open: boolean; 
 
   useEffect(() => {
     if (!open) return;
-    const p = initial?.period ?? 1;
+    const p = initial?.period ?? copyFrom?.period ?? 1;
     setDate(initial?.date ?? '');
-    setTime({ period: p, start: DEFAULT_BELL_SCHEDULE[p].start, end: DEFAULT_BELL_SCHEDULE[p].end });
-    setNote('');
+    setError(null);
     setUntil('');
+    if (copyFrom) {
+      // Cùng số tiết → giữ đúng giờ của tiết gốc (có thể đã chỉnh tay); khác tiết → giờ chuông của tiết mới
+      const same = p === copyFrom.period;
+      setTime({ period: p, start: same ? copyFrom.startTime : DEFAULT_BELL_SCHEDULE[p].start, end: same ? copyFrom.endTime : DEFAULT_BELL_SCHEDULE[p].end });
+      setClassId(copyFrom.class.id);
+      setSubject(copyFrom.subject || 'Tin học');
+      setRoom(copyFrom.room ?? '');
+      setNote(copyFrom.note ?? '');
+      setMakeup(copyFrom.status === 'MAKEUP');
+      setRepeat(false);
+      return;
+    }
+    setTime({ period: p, start: DEFAULT_BELL_SCHEDULE[p].start, end: DEFAULT_BELL_SCHEDULE[p].end });
+    setSubject('Tin học');
+    setNote('');
     setMakeup(false);
     setRepeat(true);
-    setError(null);
-  }, [open, initial]);
+  }, [open, initial, copyFrom]);
 
   useEffect(() => {
     if (open && !classId && list[0]) setClassId(list[0].id);
   }, [open, list, classId]);
 
   const klass = list.find((c) => c.id === classId);
-  useEffect(() => setRoom(klass?.room ?? ''), [klass]);
+  useEffect(() => {
+    const src = copyRef.current;
+    setRoom(src && klass?.id === src.class.id ? (src.room ?? '') : (klass?.room ?? ''));
+  }, [klass]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -126,7 +165,8 @@ export function CreateLessonDialog({ open, onClose, initial }: { open: boolean; 
         repeatUntil: !makeup && repeat && until ? until : undefined,
         status: makeup ? 'MAKEUP' : 'SCHEDULED',
       });
-      toast.success(r.created > 1 ? `Đã xếp ${r.created} tiết lặp hằng tuần cho lớp ${klass?.name}` : `Đã xếp tiết cho lớp ${klass?.name}`);
+      const verb = copyFrom ? 'sao chép' : 'xếp';
+      toast.success(r.created > 1 ? `Đã ${verb} ${r.created} tiết lặp hằng tuần cho lớp ${klass?.name}` : `Đã ${verb} tiết cho lớp ${klass?.name} — ${dowLong(date)} ${dmy(date)}, tiết ${time.period}`);
       if (r.skipped.length) toast.warning(`Bỏ qua ${r.skipped.length} tuần bị trùng lịch: ${r.skipped.map((s) => dmy(s.date)).slice(0, 4).join(', ')}${r.skipped.length > 4 ? '…' : ''}`);
       onClose();
     } catch (err) {
@@ -138,8 +178,14 @@ export function CreateLessonDialog({ open, onClose, initial }: { open: boolean; 
     <Dialog
       open={open}
       onClose={onClose}
-      title="Xếp tiết dạy"
-      description={date ? `${dowLong(date)}, ${dmy(date)}` : 'Chọn lớp, ngày và tiết. Có thể lặp lại mỗi tuần đến hết học kỳ.'}
+      title={copyFrom ? `Sao chép tiết — Lớp ${copyFrom.class.name}` : 'Xếp tiết dạy'}
+      description={
+        copyFrom
+          ? `Từ ${dowLong(copyFrom.date.slice(0, 10))} ${dmy(copyFrom.date.slice(0, 10))}, tiết ${copyFrom.period}. Thông tin đã điền sẵn — chỉnh lại từng mục nếu cần.`
+          : date
+            ? `${dowLong(date)}, ${dmy(date)}`
+            : 'Chọn lớp, ngày và tiết. Có thể lặp lại mỗi tuần đến hết học kỳ.'
+      }
       dismissible={!create.isPending}
       footer={
         <>
@@ -147,7 +193,8 @@ export function CreateLessonDialog({ open, onClose, initial }: { open: boolean; 
             Hủy
           </Button>
           <Button type="submit" form="create-lesson" loading={create.isPending}>
-            Lưu vào thời khóa biểu
+            {copyFrom ? <Copy aria-hidden className="size-4" /> : null}
+            {copyFrom ? 'Lưu bản sao' : 'Lưu vào thời khóa biểu'}
           </Button>
         </>
       }
@@ -192,7 +239,10 @@ export function CreateLessonDialog({ open, onClose, initial }: { open: boolean; 
                 <input type="checkbox" className="mt-0.5 size-4 accent-sky-600" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
                 <span>
                   <span className="font-medium text-ink">Lặp lại hằng tuần</span>
-                  <span className="block text-[12px] text-muted">Cùng thứ, cùng tiết mỗi tuần. Tuần nào trùng lịch sẽ được bỏ qua và báo lại.</span>
+                  <span className="block text-[12px] text-muted">
+                    Cùng thứ, cùng tiết mỗi tuần. Tuần nào trùng lịch sẽ được bỏ qua và báo lại.
+                    {copyFrom ? ' Mỗi tiết vẫn sửa riêng được sau khi lưu.' : ''}
+                  </span>
                 </span>
               </label>
               {repeat && (
@@ -220,19 +270,24 @@ export function CreateLessonDialog({ open, onClose, initial }: { open: boolean; 
 
 type Mode = 'view' | 'edit' | 'move' | 'delete';
 
-export function LessonDetailDialog({ lesson, onClose }: { lesson: TimetableLesson | null; onClose: () => void }) {
+export function LessonDetailDialog({ lesson, onClose, onCopy }: { lesson: TimetableLesson | null; onClose: () => void; onCopy?: (l: TimetableLesson) => void }) {
   const update = useUpdateLesson();
   const move = useRescheduleLesson();
   const remove = useDeleteLesson();
+  const classes = useClasses();
   const [mode, setMode] = useState<Mode>('view');
   const [error, setError] = useState<string | null>(null);
 
-  // form sửa
+  // form sửa chi tiết
   const [time, setTime] = useState({ period: 1, start: '', end: '' });
   const [room, setRoom] = useState('');
   const [note, setNote] = useState('');
   const [scope, setScope] = useState<'ONE' | 'FOLLOWING'>('ONE');
   const [moveDate, setMoveDate] = useState('');
+  const [editDate, setEditDate] = useState('');
+  const [editClass, setEditClass] = useState('');
+  const [editSubject, setEditSubject] = useState('');
+  const [editMakeup, setEditMakeup] = useState(false);
 
   useEffect(() => {
     if (!lesson) return;
@@ -243,7 +298,18 @@ export function LessonDetailDialog({ lesson, onClose }: { lesson: TimetableLesso
     setNote(lesson.note ?? '');
     setScope('ONE');
     setMoveDate(lesson.date.slice(0, 10));
+    setEditDate(lesson.date.slice(0, 10));
+    setEditClass(lesson.class.id);
+    setEditSubject(lesson.subject);
+    setEditMakeup(lesson.status === 'MAKEUP');
   }, [lesson]);
+
+  const classList = useMemo(() => {
+    const all = classes.data?.items ?? [];
+    const cur = all.filter((c) => c.academicYear.isCurrent || all.every((x) => !x.academicYear.isCurrent));
+    const src = lesson ? all.find((c) => c.id === lesson.class.id) : undefined;
+    return src && !cur.includes(src) ? [src, ...cur] : cur;
+  }, [classes.data, lesson]);
 
   if (!lesson) return <Dialog open={false} onClose={onClose} title="">{null}</Dialog>;
   const date = lesson.date.slice(0, 10);
@@ -264,13 +330,23 @@ export function LessonDetailDialog({ lesson, onClose }: { lesson: TimetableLesso
     e.preventDefault();
     setError(null);
     if (time.end <= time.start) return setError('Giờ kết thúc phải sau giờ bắt đầu');
+    if (scope === 'ONE' && !editDate) return setError('Chọn ngày dạy');
+    if (!editSubject.trim()) return setError('Nhập tên môn');
+    const one = scope === 'ONE';
+    // Loại tiết (chính khoá / dạy bù) chỉ đổi được khi tiết đang ở một trong hai trạng thái đó
+    const statusEditable = lesson.status === 'SCHEDULED' || lesson.status === 'MAKEUP';
+    const nextStatus = statusEditable ? (editMakeup ? 'MAKEUP' : 'SCHEDULED') : undefined;
     try {
       const r = await update.mutateAsync({
         id: lesson.id,
         scope,
         startTime: time.start,
         endTime: time.end,
-        period: scope === 'ONE' && time.period !== lesson.period ? time.period : undefined,
+        period: one && time.period !== lesson.period ? time.period : undefined,
+        date: one && editDate !== lesson.date.slice(0, 10) ? editDate : undefined,
+        classId: editClass && editClass !== lesson.class.id ? editClass : undefined,
+        subject: editSubject.trim() !== lesson.subject ? editSubject.trim() : undefined,
+        status: nextStatus && nextStatus !== lesson.status ? nextStatus : undefined,
         room: room.trim() || null,
         note: note.trim() || null,
       });
@@ -357,10 +433,20 @@ export function LessonDetailDialog({ lesson, onClose }: { lesson: TimetableLesso
                   </Button>
                 )}
                 <Button variant="secondary" onClick={() => setMode('edit')} disabled={busy} className="justify-start">
-                  <Pencil aria-hidden className="size-4" /> Sửa giờ, phòng, ghi chú
+                  <Pencil aria-hidden className="size-4" /> Sửa chi tiết tiết này
                 </Button>
+                {onCopy && (
+                  <Button variant="secondary" onClick={() => onCopy(lesson)} disabled={busy} className="justify-start">
+                    <Copy aria-hidden className="size-4 text-grape-600" /> Sao chép tiết này
+                  </Button>
+                )}
               </div>
             </div>
+          )}
+          {!canAct && onCopy && (
+            <Button variant="secondary" onClick={() => onCopy(lesson)} disabled={busy} className="justify-start">
+              <Copy aria-hidden className="size-4 text-grape-600" /> Sao chép tiết này
+            </Button>
           )}
 
           <div className="flex justify-end border-t border-ivory-200 pt-4">
@@ -373,10 +459,8 @@ export function LessonDetailDialog({ lesson, onClose }: { lesson: TimetableLesso
 
       {mode === 'edit' && (
         <form onSubmit={saveEdit} noValidate className="grid gap-4 sm:grid-cols-2">
-          <PeriodTimeFields period={time.period} start={time.start} end={time.end} onChange={setTime} />
-          <Field label="Phòng học">{(p) => <Input {...p} value={room} onChange={(e) => setRoom(e.target.value)} maxLength={40} />}</Field>
-          {lesson.seriesId ? (
-            <Field label="Áp dụng cho">
+          {lesson.seriesId && (
+            <Field label="Áp dụng cho" className="sm:col-span-2" hint={scope === 'ONE' ? 'Chỉ sửa riêng tiết này — các tuần khác giữ nguyên.' : 'Lớp, môn, giờ, phòng, ghi chú được cập nhật cho các tuần sau.'}>
               {(p) => (
                 <Select {...p} value={scope} onChange={(e) => setScope(e.target.value as 'ONE' | 'FOLLOWING')}>
                   <option value="ONE">Chỉ tiết này</option>
@@ -384,11 +468,37 @@ export function LessonDetailDialog({ lesson, onClose }: { lesson: TimetableLesso
                 </Select>
               )}
             </Field>
-          ) : (
-            <div />
           )}
+          <Field label="Lớp" required>
+            {(p) => (
+              <Select {...p} value={editClass} onChange={(e) => setEditClass(e.target.value)}>
+                {classList.length === 0 && <option value={lesson.class.id}>{lesson.class.name}</option>}
+                {classList.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} — Khối {c.gradeLevel}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Môn" required>
+            {(p) => <Input {...p} value={editSubject} onChange={(e) => setEditSubject(e.target.value)} maxLength={60} />}
+          </Field>
+          <Field label="Ngày dạy" required hint={scope === 'FOLLOWING' ? 'Đổi ngày chỉ áp dụng khi sửa riêng tiết này' : undefined}>
+            {(p) => <Input {...p} type="date" value={editDate} disabled={scope === 'FOLLOWING'} onChange={(e) => setEditDate(e.target.value)} />}
+          </Field>
+          <Field label="Loại tiết">
+            {(p) => (
+              <Select {...p} value={editMakeup ? 'MAKEUP' : 'SCHEDULED'} disabled={lesson.status !== 'SCHEDULED' && lesson.status !== 'MAKEUP'} onChange={(e) => setEditMakeup(e.target.value === 'MAKEUP')}>
+                <option value="SCHEDULED">Tiết chính khóa</option>
+                <option value="MAKEUP">Tiết dạy bù</option>
+              </Select>
+            )}
+          </Field>
+          <PeriodTimeFields period={time.period} start={time.start} end={time.end} onChange={setTime} />
+          <Field label="Phòng học" className="sm:col-span-2">{(p) => <Input {...p} value={room} onChange={(e) => setRoom(e.target.value)} maxLength={40} />}</Field>
           {scope === 'FOLLOWING' && time.period !== lesson.period && (
-            <p className="text-[12px] text-warning sm:col-span-2">Đổi số tiết chỉ áp dụng cho từng tiết; với “các tuần sau” chỉ giờ, phòng, ghi chú được cập nhật.</p>
+            <p className="text-[12px] text-warning sm:col-span-2">Đổi số tiết chỉ áp dụng cho từng tiết; với “các tuần sau” chỉ lớp, môn, giờ, phòng, ghi chú được cập nhật.</p>
           )}
           <Field label="Ghi chú" className="sm:col-span-2">
             {(p) => <Textarea {...p} rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />}

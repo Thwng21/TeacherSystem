@@ -1,7 +1,11 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
+  getPracticeKit,
   gradeRubric,
+  kitToPractice,
+  matchLessonSlug,
+  practiceKitsOfGrade,
   parseScratchProjectId,
   PRACTICE_FILE_EXTENSIONS,
   PRACTICE_MAX_FILE_MB,
@@ -12,9 +16,11 @@ import {
 } from '@teacheros/shared';
 import { AssignmentsService } from '../assignments/assignments.service';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AccessService } from '../common/access/access.service';
 import { AuthUser, isAdmin, RequestMeta } from '../common/types/auth-user';
 import { StorageService } from '../files/storage.service';
+import { todayInTimezone } from '../common/utils/text';
 import { PrismaService } from '../prisma/prisma.service';
 import { AssignPracticeDto, CreatePracticeDto, RubricGradeDto, SubmitPracticeDto, UpdatePracticeDto } from './dto/practice.dto';
 
@@ -46,6 +52,7 @@ export class PracticeService {
     private readonly audit: AuditService,
     private readonly storage: StorageService,
     private readonly assignments: AssignmentsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private async getOwned(user: AuthUser, id: string) {
@@ -82,6 +89,7 @@ export class PracticeService {
       rubric,
       rubricTotal: rubricTotal(rubric),
       starterUrl: p.starterUrl,
+      kitKey: p.kitKey,
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
     };
@@ -202,6 +210,106 @@ export class PracticeService {
     return this.get(user, copy.id);
   }
 
+  // ───────────────────────── Phiếu thực hành soạn sẵn ─────────────────────────
+
+  /** Bài thực hành của giáo viên ứng với phiếu `key` — tạo từ phiếu nếu chưa có (giao nhiều lớp dùng chung một bài). */
+  private async kitExercise(user: AuthUser, key: string) {
+    const k = getPracticeKit(key);
+    if (!k) throw new NotFoundException('Không có phiếu thực hành này');
+    if (!user.teacherId) throw new ForbiddenException('Chỉ giáo viên mới tạo được bài thực hành');
+    const existing = await this.prisma.practiceExercise.findFirst({ where: { ownerTeacherId: user.teacherId, kitKey: key, deletedAt: null }, orderBy: { createdAt: 'desc' } });
+    if (existing) return { exercise: existing, created: false };
+    const p = kitToPractice(k);
+    const exercise = await this.prisma.practiceExercise.create({
+      data: {
+        ownerTeacherId: user.teacherId,
+        kitKey: key,
+        title: p.title,
+        platform: p.platform,
+        level: p.level,
+        objectives: p.objectives,
+        steps: p.steps as unknown as Prisma.InputJsonValue,
+        rubric: p.rubric as unknown as Prisma.InputJsonValue,
+      },
+    });
+    return { exercise, created: true };
+  }
+
+  /** Mở (hoặc tạo) bài từ phiếu để xem/sửa trước khi giao. */
+  async fromKit(user: AuthUser, key: string, meta: RequestMeta) {
+    const { exercise, created } = await this.kitExercise(user, key);
+    if (created) await this.audit.log({ actorId: user.id, action: 'practice.create', entityType: 'practice', entityId: exercise.id, metadata: { kit: key }, ip: meta.ip });
+    return this.get(user, exercise.id);
+  }
+
+  /** Giao ngay phiếu cho lớp: tạo bài nếu chưa có rồi giao. */
+  async assignKit(user: AuthUser, key: string, dto: AssignPracticeDto, meta: RequestMeta) {
+    for (const classId of dto.classIds) await this.access.assertCanManageClass(user, classId);
+    const { exercise, created } = await this.kitExercise(user, key);
+    if (created) await this.audit.log({ actorId: user.id, action: 'practice.create', entityType: 'practice', entityId: exercise.id, metadata: { kit: key }, ip: meta.ip });
+    return this.assign(user, exercise.id, dto, meta);
+  }
+
+  /**
+   * Trạng thái thư viện phiếu của giáo viên: phiếu nào đã giao cho lớp nào, và gợi ý phiếu cho các tiết sắp tới
+   * (7 ngày tới trong thời khóa biểu): khớp theo bài trong phân phối chương trình → ghi chú tiết → bài kế tiếp của lớp.
+   */
+  async kitState(user: AuthUser) {
+    if (!user.teacherId) return { usage: [], upcoming: [] };
+    const exercises = await this.prisma.practiceExercise.findMany({
+      where: { ownerTeacherId: user.teacherId, deletedAt: null, kitKey: { not: null } },
+      include: { assignments: { where: { deletedAt: null, type: 'SCRATCH' }, include: { classes: { include: { class: { select: { id: true, name: true } } } } } } },
+    });
+    const usage = exercises.map((e) => ({
+      kitKey: e.kitKey as string,
+      practiceId: e.id,
+      title: e.title,
+      classes: e.assignments.flatMap((a) => a.classes.map((c) => ({ id: c.class.id, name: c.class.name, dueAt: c.dueAt }))),
+    }));
+    const assignedTo = (key: string, classId: string) => usage.some((u) => u.kitKey === key && u.classes.some((c) => c.id === classId));
+
+    const today = todayInTimezone();
+    const until = new Date(today.getTime() + 7 * 86_400_000);
+    const entries = await this.prisma.timetableEntry.findMany({
+      where: { teacherId: user.teacherId, date: { gte: today, lt: until }, status: { in: ['SCHEDULED', 'TAUGHT', 'MAKEUP'] }, class: { deletedAt: null } },
+      orderBy: [{ date: 'asc' }, { period: 'asc' }],
+      take: 60,
+      include: { class: { select: { id: true, name: true, gradeLevel: true } }, curriculumLesson: { select: { title: true } } },
+    });
+
+    const nextFor = (classId: string, grade: number) => {
+      const kits = practiceKitsOfGrade(grade);
+      let last = -1;
+      kits.forEach((k, i) => {
+        if (assignedTo(k.key, classId)) last = i;
+      });
+      return kits[last + 1]?.key ?? null;
+    };
+
+    const upcoming = entries.map((e) => {
+      const grade = e.class.gradeLevel;
+      let kitKey = matchLessonSlug(grade, e.curriculumLesson?.title);
+      let source: 'lesson' | 'note' | 'next' | null = kitKey ? 'lesson' : null;
+      if (!kitKey && (kitKey = matchLessonSlug(grade, e.note))) source = 'note';
+      if (!kitKey && (kitKey = nextFor(e.class.id, grade))) source = 'next';
+      return {
+        entryId: e.id,
+        date: e.date.toISOString().slice(0, 10),
+        period: e.period,
+        startTime: e.startTime,
+        endTime: e.endTime,
+        room: e.room,
+        note: e.note,
+        lessonTitle: e.curriculumLesson?.title ?? null,
+        class: e.class,
+        kitKey,
+        source,
+        assigned: kitKey ? assignedTo(kitKey, e.class.id) : false,
+      };
+    });
+    return { usage, upcoming };
+  }
+
   async remove(user: AuthUser, id: string, meta: RequestMeta) {
     await this.getOwned(user, id);
     const now = new Date();
@@ -243,6 +351,14 @@ export class PracticeService {
       }
       await tx.assignment.update({ where: { id: assignmentId }, data: { status: 'PUBLISHED' } });
       await this.audit.log({ actorId: user.id, action: 'practice.assign', entityType: 'practice', entityId: id, metadata: { classes: dto.classIds.length }, ip: meta.ip }, tx);
+    });
+    await this.notifications.notifyClasses(dto.classIds, {
+      type: 'ASSIGNMENT_NEW',
+      title: `Bài thực hành mới: ${p.title}`,
+      body: 'Làm theo từng bước rồi nộp sản phẩm cho thầy/cô nhé.',
+      link: `/student/scratch/${id}`,
+      senderId: user.id,
+      key: `practice:${id}:${dueAt?.toISOString() ?? ''}`,
     });
     return this.get(user, id);
   }

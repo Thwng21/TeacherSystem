@@ -18,6 +18,7 @@ import { cn } from '@/lib/cn';
 import { relativeTime } from '@/lib/format';
 import type { PracticeListItem } from '@/types/assessment';
 import { useCreatePractice, useDeletePractice, useDuplicatePractice, usePractices } from './api';
+import { KitLibrary } from './kit-library';
 
 export const LEVEL_COLOR: Record<number, string> = {
   1: 'bg-leaf-100 text-leaf-600',
@@ -79,11 +80,11 @@ export function PracticeListPage() {
       <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-7 text-ivory-50 sm:px-8">
         <div aria-hidden className="absolute -right-6 -top-8 hidden size-44 rounded-full bg-coral-600/20 sm:block" />
         <div className="relative max-w-2xl">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-sun-500">Lập trình trực quan · Scratch</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-sun-500">Word · Excel · PowerPoint · Scratch · Python</p>
           <h1 className="mt-2 font-serif text-[28px] font-semibold leading-9 sm:text-[32px]">Phòng thực hành</h1>
           <p className="mt-2 text-[14.5px] leading-6 text-ivory-50/80">
-            Bài thực hành chia theo từng bước kèm rubric chấm. Học sinh làm trên Scratch, đánh dấu từng bước, rồi nộp link dự án đã chia sẻ hoặc file .sb3. Thầy xem chạy thử ngay
-            trong trang, chấm theo rubric và trả bài.
+            Mỗi bài trong SGK đã có sẵn phiếu thực hành: nhiệm vụ từ dễ đến khó, từng bước làm, việc thầy cần chuẩn bị và rubric 10 điểm. Đến tiết, thầy chỉ cần bấm “Giao ngay” — học
+            sinh nhận thông báo, làm theo từng bước, nộp file hoặc link; thầy chấm theo rubric và trả bài.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" onClick={() => setNewOpen(true)} className="inline-flex items-center gap-2 rounded-sm bg-sun-500 px-4 py-2 text-[14px] font-semibold text-navy-900 shadow-sm hover:brightness-105">
@@ -96,27 +97,7 @@ export function PracticeListPage() {
         </div>
       </section>
 
-      <section className="mt-8">
-        <SectionRule title="Bài mẫu theo chương trình Tin học" aside={<span className="inline-flex items-center gap-1"><Sparkles aria-hidden className="size-3.5 text-amber-600" /> {PRACTICE_SAMPLES.length} bài</span>} />
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {PRACTICE_SAMPLES.map((s) => (
-            <li key={s.title} className="flex flex-col rounded-sm border border-ivory-300 bg-white p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <LevelBadge level={s.level} />
-                <Badge tone="navy">Lớp {s.gradeLevel}</Badge>
-              </div>
-              <p className="mt-2 font-serif text-[17px] font-semibold text-navy-900">{s.title}</p>
-              <p className="mt-1 flex-1 text-[12.5px] leading-5 text-muted">{s.objectives}</p>
-              <p className="mt-2 text-[12px] text-subtle">
-                {s.steps.length} bước · {s.rubric.length} tiêu chí chấm
-              </p>
-              <Button size="sm" variant="secondary" className="mt-3 self-start" loading={usingSample === s.title} onClick={() => fromSample(s)}>
-                <Copy aria-hidden className="size-3.5" /> Dùng bài mẫu
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <KitLibrary />
 
       <section className="mt-10">
         <SectionRule title="Bài thực hành của thầy" aside={q.data ? `${q.data.length} bài` : undefined} />
@@ -189,6 +170,28 @@ export function PracticeListPage() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="mt-10">
+        <SectionRule title="Bài Scratch mở rộng" aside={<span className="inline-flex items-center gap-1"><Sparkles aria-hidden className="size-3.5 text-amber-600" /> {PRACTICE_SAMPLES.length} bài</span>} />
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {PRACTICE_SAMPLES.map((s) => (
+            <li key={s.title} className="flex flex-col rounded-sm border border-ivory-300 bg-white p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <LevelBadge level={s.level} />
+                <Badge tone="navy">Lớp {s.gradeLevel}</Badge>
+              </div>
+              <p className="mt-2 font-serif text-[17px] font-semibold text-navy-900">{s.title}</p>
+              <p className="mt-1 flex-1 text-[12.5px] leading-5 text-muted">{s.objectives}</p>
+              <p className="mt-2 text-[12px] text-subtle">
+                {s.steps.length} bước · {s.rubric.length} tiêu chí chấm
+              </p>
+              <Button size="sm" variant="secondary" className="mt-3 self-start" loading={usingSample === s.title} onClick={() => fromSample(s)}>
+                <Copy aria-hidden className="size-3.5" /> Dùng bài mẫu
+              </Button>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <Dialog

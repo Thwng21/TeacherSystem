@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, P
 import { ApiBearerAuth, ApiOperation, ApiTags, PickType } from '@nestjs/swagger';
 import { CurrentUser, ReqMeta, Roles } from '../common/decorators';
 import type { AuthUser, RequestMeta } from '../common/types/auth-user';
-import { CreateEventDto, CreateLessonDto, DeleteLessonQueryDto, MoveLessonDto, RangeQueryDto, UpdateEventDto, UpdateLessonDto } from './dto/timetable.dto';
+import { BulkDeleteLessonsDto, BulkUpdateLessonsDto, CreateEventDto, CreateLessonDto, DeleteLessonQueryDto, MoveLessonDto, RangeQueryDto, UpdateEventDto, UpdateLessonDto } from './dto/timetable.dto';
 import { TimetableService } from './timetable.service';
 
 class RescheduleDto extends PickType(CreateLessonDto, ['date', 'period', 'startTime', 'endTime', 'room', 'note'] as const) {}
@@ -39,6 +39,21 @@ export class TimetableController {
   @ApiOperation({ summary: 'Tạo tiết dạy (một lần hoặc lặp hằng tuần)' })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateLessonDto, @ReqMeta() meta: RequestMeta) {
     return this.timetable.create(user, dto, meta);
+  }
+
+  @Patch('bulk')
+  @Roles('TEACHER')
+  @ApiOperation({ summary: 'Sua nhieu tiet cung luc (mau o, mau ten lop, trang thai, gio, phong, ghi chu)' })
+  bulkUpdate(@CurrentUser() user: AuthUser, @Body() dto: BulkUpdateLessonsDto, @ReqMeta() meta: RequestMeta) {
+    return this.timetable.bulkUpdate(user, dto, meta);
+  }
+
+  @Post('bulk-delete')
+  @HttpCode(200)
+  @Roles('TEACHER')
+  @ApiOperation({ summary: 'Xoa nhieu tiet da chon' })
+  bulkDelete(@CurrentUser() user: AuthUser, @Body() dto: BulkDeleteLessonsDto, @ReqMeta() meta: RequestMeta) {
+    return this.timetable.bulkRemove(user, dto, meta);
   }
 
   @Patch(':id')

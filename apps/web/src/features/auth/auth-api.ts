@@ -11,6 +11,14 @@ export const authApi = {
   loginTeacher: async (email: string, password: string) =>
     applySession(await api<AuthResponse>('/auth/login/teacher', { method: 'POST', body: { email, password } })),
 
+  loginAdmin: async (email: string, password: string) =>
+    applySession(await api<AuthResponse>('/auth/login/admin', { method: 'POST', body: { email, password } })),
+
+  adminRegistration: () => api<{ enabled: boolean }>('/auth/admin-registration'),
+
+  registerAdmin: async (body: { fullName: string; email: string; password: string; setupKey: string }) =>
+    applySession(await api<AuthResponse>('/auth/register/admin', { method: 'POST', body })),
+
   loginStudent: async (studentCode: string, password: string) =>
     applySession(await api<AuthResponse>('/auth/login/student', { method: 'POST', body: { studentCode, password } })),
 

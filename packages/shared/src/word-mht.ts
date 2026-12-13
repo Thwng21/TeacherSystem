@@ -86,7 +86,7 @@ export function buildWordMht(opts: { title: string; bodyHtml: string; images: Mh
 <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]-->
 <style>v\\:* {behavior:url(#default#VML);} o\\:* {behavior:url(#default#VML);} w\\:* {behavior:url(#default#VML);}
 @page Section1 {size:${A4_PT.w}pt ${A4_PT.h}pt; margin:${pt(MARGIN.top)} ${pt(MARGIN.right)} ${pt(MARGIN.bottom)} ${pt(MARGIN.left)}; mso-header-margin:20pt; mso-footer-margin:20pt; ${header} mso-paper-source:0;}
-div.Section1 {page:Section1;} body {font-family:"Times New Roman";} table {border-collapse:collapse;} p {margin:0 0 3pt 0;}</style></head>
+div.Section1 {page:Section1;} body {font-family:"Times New Roman";} table {border-collapse:collapse;} p {margin:0 0 3pt 0; line-height:135%;} td {line-height:135%;}</style></head>
 <body lang=VI><div class=Section1>${body}</div></body></html>`;
 
   return `MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary="${BOUNDARY}"; type="text/html"\r\n\r\nThis is a multi-part message in MIME format.\r\n\r\n${part(MAIN, 'text/html', utf8(main), true)}${parts.join('')}--${BOUNDARY}--\r\n`;

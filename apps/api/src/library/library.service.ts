@@ -3,6 +3,7 @@ import { Prisma, ResourceType } from '@prisma/client';
 import { getLibLesson, LIB_FILE_EXTENSIONS, LIB_MAX_FILE_MB } from '@teacheros/shared';
 import { extname } from 'node:path';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AccessService } from '../common/access/access.service';
 import { AuthUser, isAdmin, RequestMeta } from '../common/types/auth-user';
 import { StorageService } from '../files/storage.service';
@@ -43,6 +44,7 @@ export class LibraryService {
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly storage: StorageService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private shape(r: ResourceRow) {
@@ -147,6 +149,15 @@ export class LibraryService {
     await this.prisma.resourceShare.createMany({ data: ids.map((classId) => ({ resourceId, classId })), skipDuplicates: true });
     await this.prisma.resource.update({ where: { id: resourceId }, data: { visibility: 'CLASSES' } });
     await this.audit.log({ actorId: user.id, action: 'library.share', entityType: 'resource', entityId: resourceId, metadata: { classes: ids.length }, ip: meta.ip });
+    const r = await this.prisma.resource.findUnique({ where: { id: resourceId }, select: { title: true } });
+    await this.notifications.notifyClasses(ids, {
+      type: 'TEACHER_ANNOUNCEMENT',
+      title: `Tài liệu mới: ${r?.title ?? ''}`,
+      body: 'Thầy/cô vừa chia sẻ tài liệu cho lớp em.',
+      link: `/student/library/${resourceId}`,
+      senderId: user.id,
+      key: `share:${resourceId}`,
+    });
   }
 
   /** Giao một bài trong danh mục cho lớp (tạo bản ghi “bài được giao” nếu chưa có). */

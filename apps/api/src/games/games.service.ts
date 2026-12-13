@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Prisma } from '@prisma/client';
 import { gameItemCount, gradeGame, validateGameData, type GameData, type GameResult, type GameTemplate } from '@teacheros/shared';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AccessService } from '../common/access/access.service';
 import { AuthUser, isAdmin, RequestMeta } from '../common/types/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
@@ -21,6 +22,7 @@ export class GamesService {
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private assertData(template: GameTemplate, data: unknown): void {
@@ -173,6 +175,15 @@ export class GamesService {
       }
       await tx.assignment.update({ where: { id }, data: { status: 'PUBLISHED', publishedAt: new Date() } });
       await this.audit.log({ actorId: user.id, action: 'game.assign', entityType: 'assignment', entityId: id, metadata: { classes: dto.classIds.length }, ip: meta.ip }, tx);
+    });
+    const g = await this.prisma.assignment.findUnique({ where: { id }, select: { title: true } });
+    await this.notifications.notifyClasses(dto.classIds, {
+      type: 'ASSIGNMENT_NEW',
+      title: `Trò chơi mới: ${g?.title ?? ''}`,
+      body: 'Vào chơi để ôn bài và ghi điểm cao nhé!',
+      link: `/student/games/${id}`,
+      senderId: user.id,
+      key: `game:${id}:${dueAt?.toISOString() ?? ''}`,
     });
     return this.get(user, id);
   }

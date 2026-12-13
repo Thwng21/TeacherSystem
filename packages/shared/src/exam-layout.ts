@@ -323,12 +323,46 @@ export function examVersion(questions: AssessmentQuestion[], index: number, seed
   );
 }
 
-/** Cách xếp phương án: 4 cột nếu ngắn, 2 cột nếu vừa, 1 cột nếu dài. */
-export function optionColumns(options: string[], hasImages = false): 1 | 2 | 4 {
+// Độ rộng ký tự của Times New Roman (phần nghìn em) — để ước lượng phương án có vừa một cột hay không.
+const TIMES_UPPER = [722, 667, 667, 722, 611, 556, 722, 722, 333, 389, 722, 611, 889, 722, 722, 556, 722, 667, 556, 611, 722, 722, 944, 722, 722, 611];
+const TIMES_LOWER = [444, 500, 444, 500, 444, 333, 500, 500, 278, 278, 500, 278, 778, 500, 500, 500, 500, 333, 389, 278, 500, 500, 722, 500, 500, 444];
+const TIMES_PUNCT: Record<string, number> = {
+  ' ': 250, '.': 250, ',': 250, ':': 278, ';': 278, '(': 333, ')': 333, '[': 333, ']': 333, '{': 480, '}': 480,
+  '=': 564, '+': 564, '<': 564, '>': 564, '-': 333, '–': 500, '—': 1000, '/': 278, '\\': 278, '"': 408, "'": 180,
+  '%': 833, '&': 778, '*': 500, '_': 500, '#': 500, '$': 500, '@': 921, '!': 333, '?': 444, '^': 469, '|': 200, '…': 1000,
+};
+
+/** Độ rộng ước lượng của chuỗi (đơn vị em) khi in bằng Times New Roman. */
+export function textWidthEm(text: string): number {
+  // Bỏ dấu tiếng Việt: chữ có dấu rộng bằng chữ gốc
+  const base = text.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
+  let w = 0;
+  for (const ch of base) {
+    const c = ch.charCodeAt(0);
+    if (c >= 65 && c <= 90) w += TIMES_UPPER[c - 65];
+    else if (c >= 97 && c <= 122) w += TIMES_LOWER[c - 97];
+    else if (c >= 48 && c <= 57) w += 500;
+    else if (ch in TIMES_PUNCT) w += TIMES_PUNCT[ch];
+    else if (c > 0x2e80) w += 1000; // chữ CJK, biểu tượng rộng
+    else w += 500;
+  }
+  return w / 1000;
+}
+
+/**
+ * Cách xếp phương án: 4 cột nếu mọi phương án vừa 1/4 dòng, 2 cột nếu vừa nửa dòng, còn lại 1 cột.
+ * Tính theo độ rộng thật (chữ in hoa, số, ký hiệu rộng hơn chữ thường) và cỡ chữ của đề,
+ * để công thức như "=AVERAGE(F2:F40)" không bị đẩy xuống dòng dưới chữ "A.".
+ * Vùng chữ A4 ≈ 178 mm ≈ 504 pt; mỗi ô trừ 15 pt lề và ~1,3 em cho "A. ".
+ */
+export function optionColumns(options: string[], hasImages = false, fontSize = 13): 1 | 2 | 4 {
   if (hasImages) return options.length > 2 ? 4 : 2;
-  const max = Math.max(0, ...options.map((o) => o.length));
-  if (max <= 18) return 4;
-  if (max <= 40) return 2;
+  const fits = (cols: number) => {
+    const budget = (504 / cols - 15) / fontSize - 1.3; // em còn lại cho nội dung
+    return options.every((o) => !o.includes('\n') && textWidthEm(o.trim()) <= budget * 0.95);
+  };
+  if (fits(4)) return 4;
+  if (fits(2)) return 2;
   return 1;
 }
 

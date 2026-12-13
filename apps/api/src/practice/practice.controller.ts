@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, Param, type PipeTransform, ParseUUIDPipe, Patch, Post, Put, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PRACTICE_MAX_FILE_MB } from '@teacheros/shared';
@@ -7,6 +7,14 @@ import { CurrentUser, ReqMeta, Roles } from '../common/decorators';
 import type { AuthUser, RequestMeta } from '../common/types/auth-user';
 import { AssignPracticeDto, CreatePracticeDto, ProgressDto, RubricGradeDto, SubmitPracticeDto, UpdatePracticeDto } from './dto/practice.dto';
 import { PracticeService } from './practice.service';
+
+@Injectable()
+class KitKeyPipe implements PipeTransform<string, string> {
+  transform(value: string) {
+    if (typeof value !== 'string' || !/^[a-z0-9-]{3,80}$/.test(value)) throw new BadRequestException('Mã phiếu không hợp lệ');
+    return value;
+  }
+}
 
 @ApiTags('Practice')
 @ApiBearerAuth()
@@ -19,6 +27,26 @@ export class PracticeController {
   @ApiOperation({ summary: 'Bài thực hành của giáo viên' })
   list(@CurrentUser() user: AuthUser) {
     return this.svc.list(user);
+  }
+
+  @Get('kits/state')
+  @ApiOperation({ summary: 'Phiếu soạn sẵn đã giao cho lớp nào + gợi ý phiếu cho các tiết 7 ngày tới' })
+  kitState(@CurrentUser() user: AuthUser) {
+    return this.svc.kitState(user);
+  }
+
+  @Post('kits/:key')
+  @Roles('TEACHER')
+  @ApiOperation({ summary: 'Mở (tạo nếu chưa có) bài thực hành từ phiếu soạn sẵn' })
+  fromKit(@CurrentUser() user: AuthUser, @Param('key', KitKeyPipe) key: string, @ReqMeta() meta: RequestMeta) {
+    return this.svc.fromKit(user, key, meta);
+  }
+
+  @Post('kits/:key/assign')
+  @Roles('TEACHER')
+  @ApiOperation({ summary: 'Giao ngay phiếu soạn sẵn cho lớp' })
+  assignKit(@CurrentUser() user: AuthUser, @Param('key', KitKeyPipe) key: string, @Body() dto: AssignPracticeDto, @ReqMeta() meta: RequestMeta) {
+    return this.svc.assignKit(user, key, dto, meta);
   }
 
   @Post()

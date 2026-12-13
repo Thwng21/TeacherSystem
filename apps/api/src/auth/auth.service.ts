@@ -10,7 +10,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { RoleCode } from '@prisma/client';
 import type { AuthResponse, RegistrationInfo, SessionUser } from '@teacheros/shared';
 import { AuditService } from '../audit/audit.service';
@@ -29,7 +29,15 @@ export interface IssuedSession extends AuthResponse {
   refreshExpiresAt: Date;
 }
 
-type LoginKind = 'teacher' | 'student';
+type LoginKind = 'teacher' | 'student' | 'admin';
+
+const ALLOWED_ROLES: Record<LoginKind, RoleCode[]> = { teacher: ['TEACHER'], student: ['STUDENT'], admin: ['SYSTEM_ADMIN'] };
+
+/** So sánh chuỗi bí mật không lộ thời gian (băm trước để cùng độ dài). */
+function secretEquals(a: string, b: string): boolean {
+  const h = (s: string) => createHash('sha256').update(s, 'utf8').digest();
+  return timingSafeEqual(h(a), h(b));
+}
 
 @Injectable()
 export class AuthService {
@@ -54,13 +62,76 @@ export class AuthService {
     return this.login('student', { username: studentCode.toUpperCase() }, password, meta);
   }
 
+  /** Cổng đăng nhập riêng của quản trị: chỉ tài khoản có vai trò SYSTEM_ADMIN. */
+  loginAdmin(email: string, password: string, meta: RequestMeta): Promise<IssuedSession> {
+    return this.login('admin', { email: email.toLowerCase() }, password, meta);
+  }
+
+  // ───────────────────────── Tạo tài khoản quản trị ─────────────────────────
+
+  adminRegistrationEnabled(): boolean {
+    return !!this.config.adminSetupKey;
+  }
+
+  /**
+   * Tạo tài khoản quản trị — bắt buộc đúng ADMIN_SETUP_KEY (chỉ người giữ máy chủ biết).
+   * Email đã có tài khoản: phải nhập đúng mật khẩu của tài khoản đó → được thêm vai trò quản trị (và kích hoạt nếu đang chờ duyệt).
+   */
+  async registerAdmin(dto: { fullName: string; email: string; password: string; setupKey: string }, meta: RequestMeta): Promise<IssuedSession> {
+    const key = this.config.adminSetupKey;
+    if (!key) throw new ForbiddenException('Chức năng tạo quản trị đang tắt. Đặt ADMIN_SETUP_KEY trong apps/api/.env rồi khởi động lại máy chủ.');
+    if (!secretEquals(dto.setupKey, key)) {
+      await this.audit.log({ actorId: null, action: 'auth.admin_register_denied', entityType: 'user', metadata: { email: dto.email.toLowerCase() }, ip: meta.ip });
+      throw new UnauthorizedException('Mã thiết lập không đúng');
+    }
+    const email = dto.email.toLowerCase();
+    const adminRole = await this.prisma.role.findUnique({ where: { code: 'SYSTEM_ADMIN' } });
+    if (!adminRole) throw new ServiceUnavailableException('Hệ thống chưa được khởi tạo. Chạy "npm run db:seed" trước.');
+
+    const existing = await this.prisma.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' }, deletedAt: null }, include: { roles: true } });
+    let userId: string;
+    let upgraded = false;
+    if (existing) {
+      if (!(await this.passwords.verify(existing.passwordHash, dto.password))) {
+        throw new ConflictException('Email này đã có tài khoản. Nhập đúng mật khẩu của tài khoản đó để cấp quyền quản trị, hoặc dùng email khác.');
+      }
+      if (existing.status === 'INACTIVE' || existing.status === 'LOCKED') throw new ForbiddenException('Tài khoản này đang bị khoá hoặc ngừng kích hoạt. Liên hệ quản trị khác để mở lại.');
+      await this.prisma.user.update({
+        where: { id: existing.id },
+        data: {
+          status: existing.status === 'PENDING' ? 'ACTIVE' : existing.status,
+          failedLoginCount: 0,
+          lockedUntil: null,
+          ...(existing.roles.some((r) => r.roleId === adminRole.id) ? {} : { roles: { create: { roleId: adminRole.id } } }),
+        },
+      });
+      userId = existing.id;
+      upgraded = true;
+    } else {
+      const user = await this.prisma.user.create({
+        data: {
+          email,
+          passwordHash: await this.passwords.hash(dto.password),
+          status: 'ACTIVE',
+          passwordChangedAt: new Date(),
+          profile: { create: { fullName: dto.fullName, title: 'Quản trị hệ thống' } },
+          roles: { create: { roleId: adminRole.id } },
+        },
+      });
+      userId = user.id;
+    }
+    await this.audit.log({ actorId: userId, action: 'auth.admin_register', entityType: 'user', entityId: userId, metadata: { upgraded }, ip: meta.ip });
+    await this.prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
+    return this.issueSession(userId, meta);
+  }
+
   private async login(
     kind: LoginKind,
     where: { email: string } | { username: string },
     password: string,
     meta: RequestMeta,
   ): Promise<IssuedSession> {
-    const allowed: RoleCode[] = kind === 'teacher' ? ['TEACHER', 'SYSTEM_ADMIN'] : ['STUDENT'];
+    const allowed = ALLOWED_ROLES[kind];
     const user = await this.prisma.user.findFirst({
       where: { ...where, deletedAt: null },
       include: { roles: { include: { role: true } } },
@@ -301,6 +372,9 @@ export class AuthService {
       select: { id: true, email: true },
     });
     if (!user?.email) return;
+    // Chống gửi thư liên tục: mỗi tài khoản tối đa 1 thư / 2 phút (im lặng, không báo lỗi).
+    const recent = await this.prisma.passwordResetToken.findFirst({ where: { userId: user.id, createdAt: { gt: new Date(Date.now() - 2 * 60_000) } }, select: { id: true } });
+    if (recent) return;
 
     const { token, hash } = this.tokens.generateOpaqueToken();
     await this.prisma.$transaction([
@@ -322,8 +396,10 @@ export class AuthService {
     }
     const passwordHash = await this.passwords.hash(newPassword);
     const now = new Date();
+    // Đánh dấu đã dùng một cách nguyên tử: hai yêu cầu đồng thời với cùng token chỉ một yêu cầu thành công.
+    const consumed = await this.prisma.passwordResetToken.updateMany({ where: { id: record.id, usedAt: null, expiresAt: { gt: now } }, data: { usedAt: now } });
+    if (consumed.count !== 1) throw new HttpException('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn', HttpStatus.BAD_REQUEST);
     await this.prisma.$transaction([
-      this.prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: now } }),
       this.prisma.user.update({
         where: { id: record.userId },
         data: { passwordHash, passwordChangedAt: now, mustChangePassword: false, failedLoginCount: 0, lockedUntil: null },

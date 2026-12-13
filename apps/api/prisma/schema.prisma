@@ -10,7 +10,9 @@
 // =============================================================================
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  // Gom include/select lồng nhau thành 1 truy vấn JOIN (DB ở Singapore: mỗi lượt đi-về ~45ms)
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
@@ -524,6 +526,10 @@ model TimetableEntry {
   endTime            String          @db.VarChar(5)
   status             TimetableStatus @default(SCHEDULED)
   note               String?
+  /// Màu ô tiết do giáo viên chọn (#RRGGBB); NULL = màu tự động theo lớp
+  color              String?         @db.VarChar(7)
+  /// Màu chữ tên lớp trong ô (#RRGGBB); NULL = mặc định
+  labelColor         String?         @db.VarChar(7)
   curriculumLessonId String?         @db.Uuid
   lessonPlanId       String?         @db.Uuid
   rescheduledFromId  String?         @unique @db.Uuid
@@ -1156,6 +1162,8 @@ model PracticeExercise {
   /// [{criterion, points, description}]
   rubric             Json      @default("[]")
   starterUrl         String? // link dự án Scratch mẫu
+  /// khoá phiếu thực hành soạn sẵn (PRACTICE_KITS.key) khi bài được tạo từ thư viện
+  kitKey             String?   @db.VarChar(80)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
   deletedAt          DateTime?
@@ -1165,6 +1173,7 @@ model PracticeExercise {
   assignments      Assignment[]
 
   @@index([ownerTeacherId, level])
+  @@index([ownerTeacherId, kitKey])
   @@map("practice_exercises")
 }
 

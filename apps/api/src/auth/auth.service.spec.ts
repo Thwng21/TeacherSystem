@@ -21,7 +21,7 @@ function makePrisma() {
   const prisma = {
     user: { findFirst: jest.fn(), update: jest.fn(), findUniqueOrThrow: jest.fn() },
     refreshToken: { create: jest.fn(), findUnique: jest.fn(), updateMany: jest.fn(), update: jest.fn() },
-    passwordResetToken: { findUnique: jest.fn(), updateMany: jest.fn(), create: jest.fn(), update: jest.fn() },
+    passwordResetToken: { findFirst: jest.fn(), findUnique: jest.fn(), updateMany: jest.fn(), create: jest.fn(), update: jest.fn() },
     $transaction: jest.fn(),
   };
   prisma.$transaction.mockImplementation(async (arg: unknown) =>
@@ -146,5 +146,62 @@ describe('AuthService', () => {
     await expect(service.resetPassword('t'.repeat(64), 'MoiMoi123', meta)).rejects.toBeInstanceOf(HttpException);
     prisma.passwordResetToken.findUnique.mockResolvedValue({ id: 'p', userId: 'u1', usedAt: null, expiresAt: new Date(Date.now() - 1000) });
     await expect(service.resetPassword('t'.repeat(64), 'MoiMoi123', meta)).rejects.toBeInstanceOf(HttpException);
+  });
+
+  it('forgot-password sends at most one email per account every 2 minutes, silently', async () => {
+    prisma.user.findFirst.mockResolvedValue({ id: 'u1', email: 'thay@example.edu.vn' });
+    prisma.passwordResetToken.findFirst.mockResolvedValue({ id: 'recent' });
+    await service.forgotPassword('thay@example.edu.vn', meta);
+    expect(mail.sendPasswordReset).not.toHaveBeenCalled();
+    prisma.passwordResetToken.findFirst.mockResolvedValue(null);
+    await service.forgotPassword('thay@example.edu.vn', meta);
+    expect(mail.sendPasswordReset).toHaveBeenCalledTimes(1);
+  });
+
+  describe('admin portal', () => {
+    const keyed = loadConfig({ NODE_ENV: 'test', DATABASE_URL: 'postgresql://x:y@localhost:5432/z', JWT_ACCESS_SECRET: 'x'.repeat(40), ADMIN_SETUP_KEY: 'k'.repeat(24) });
+    const admin = () => {
+      const p = makePrisma() as ReturnType<typeof makePrisma> & { role: { findUnique: jest.Mock }; user: { create: jest.Mock } };
+      p.role = { findUnique: jest.fn().mockResolvedValue({ id: 'r-admin' }) };
+      p.user.create = jest.fn().mockResolvedValue({ id: 'new' });
+      const svc = new AuthService(p as never, passwords, tokens, audit as never, mail as never, keyed);
+      jest.spyOn(svc, 'getSessionUser').mockResolvedValue({ id: 'u1' } as never);
+      return { p, svc };
+    };
+    const dto = { fullName: 'Quan Tri', email: 'Admin@Example.edu.vn', password: 'MatKhau123', setupKey: 'k'.repeat(24) };
+
+    it('admin login accepts only SYSTEM_ADMIN; teacher login rejects admin-only accounts', async () => {
+      prisma.user.findFirst.mockResolvedValue(teacherUser());
+      await expect(service.loginAdmin('thay@example.edu.vn', 'MatKhau123', meta)).rejects.toBeInstanceOf(UnauthorizedException);
+      prisma.user.findFirst.mockResolvedValue(teacherUser({ roles: [{ role: { code: 'SYSTEM_ADMIN' } }] }));
+      await expect(service.loginTeacher('thay@example.edu.vn', 'MatKhau123', meta)).rejects.toBeInstanceOf(UnauthorizedException);
+      await expect(service.loginAdmin('thay@example.edu.vn', 'MatKhau123', meta)).resolves.toMatchObject({ refreshToken: expect.any(String) });
+    });
+
+    it('is disabled without ADMIN_SETUP_KEY and rejects a wrong key', async () => {
+      expect(service.adminRegistrationEnabled()).toBe(false);
+      await expect(service.registerAdmin(dto, meta)).rejects.toBeInstanceOf(ForbiddenException);
+      const { p, svc } = admin();
+      await expect(svc.registerAdmin({ ...dto, setupKey: 'sai' }, meta)).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(p.user.create).not.toHaveBeenCalled();
+    });
+
+    it('creates an admin-only account with the right key', async () => {
+      const { p, svc } = admin();
+      p.user.findFirst.mockResolvedValue(null);
+      await svc.registerAdmin(dto, meta);
+      expect(p.user.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ email: 'admin@example.edu.vn', status: 'ACTIVE', roles: { create: { roleId: 'r-admin' } } }) }),
+      );
+    });
+
+    it('upgrades an existing account only with its correct password', async () => {
+      const { p, svc } = admin();
+      p.user.findFirst.mockResolvedValue({ ...teacherUser({ status: 'PENDING' }), roles: [{ roleId: 'r-teacher' }] });
+      await expect(svc.registerAdmin({ ...dto, password: 'SaiMatKhau1' }, meta)).rejects.toThrow('Email này đã có tài khoản');
+      expect(p.user.update).not.toHaveBeenCalled();
+      await svc.registerAdmin(dto, meta);
+      expect(p.user.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'ACTIVE', roles: { create: { roleId: 'r-admin' } } }) }));
+    });
   });
 });

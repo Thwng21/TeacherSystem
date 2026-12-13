@@ -1,6 +1,5 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AcademicYearsModule } from './academic-years/academic-years.module';
 import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './audit/audit.module';
@@ -23,6 +22,9 @@ import { FilesModule } from './files/files.module';
 import { PracticeModule } from './practice/practice.module';
 import { LibraryModule } from './library/library.module';
 import { OralCheckModule } from './oral-check/oral-check.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { AnalyticsModule } from './analytics/analytics.module';
+import { AiModule } from './ai/ai.module';
 import { HealthController } from './health/health.controller';
 import { PrismaModule } from './prisma/prisma.module';
 import { SchoolsModule } from './schools/schools.module';
@@ -36,7 +38,6 @@ import { UsersModule } from './users/users.module';
     PrismaModule,
     CommonModule,
     AuditModule,
-    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
     AuthModule,
     UsersModule,
     SchoolsModule,
@@ -56,11 +57,13 @@ import { UsersModule } from './users/users.module';
     PracticeModule,
     LibraryModule,
     OralCheckModule,
+    NotificationsModule,
+    AnalyticsModule,
+    AiModule,
   ],
   controllers: [HealthController],
   providers: [
     // Thứ tự quan trọng: giới hạn tần suất → xác thực → phân quyền vai trò
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

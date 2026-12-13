@@ -1,7 +1,7 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { parseExam, parseExamText } from '@teacheros/shared';
+import { parseAssessment, parseAssessmentText, parseExam, parseExamText } from '@teacheros/shared';
 import { readDocxParagraphs } from './docx-reader';
 import { CurrentUser, ReqMeta, Roles } from '../common/decorators';
 import type { AuthUser, RequestMeta } from '../common/types/auth-user';
@@ -35,12 +35,20 @@ export class GamesController {
   @ApiConsumes('multipart/form-data')
   @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024, files: 1 } }))
-  async importExam(@UploadedFile() file: Express.Multer.File | undefined) {
+  async importExam(@UploadedFile() file: Express.Multer.File | undefined, @Query('kind') kind?: string) {
     if (!file) throw new BadRequestException('Chưa chọn file đề');
     const name = file.originalname.toLowerCase();
+    // kind=assessment: đủ 6 dạng câu của bài kiểm tra; mặc định: câu hỏi cho trò chơi
+    const forTest = kind === 'assessment';
     try {
-      if (name.endsWith('.docx')) return parseExam(await readDocxParagraphs(file.buffer));
-      if (name.endsWith('.txt') || name.endsWith('.md')) return parseExamText(file.buffer.toString('utf8'));
+      if (name.endsWith('.docx')) {
+        const paras = await readDocxParagraphs(file.buffer);
+        return forTest ? parseAssessment(paras) : parseExam(paras);
+      }
+      if (name.endsWith('.txt') || name.endsWith('.md')) {
+        const text = file.buffer.toString('utf8');
+        return forTest ? parseAssessmentText(text) : parseExamText(text);
+      }
     } catch (e) {
       throw new BadRequestException(e instanceof Error ? e.message : 'Không đọc được file');
     }

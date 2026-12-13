@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ExamImportResult, GameData, GameTemplate } from '@teacheros/shared';
+import type { AssessmentImportResult, ExamImportResult, GameData, GameTemplate } from '@teacheros/shared';
 import { api } from '@/lib/api-client';
 import type { GameDetail, GameListItem, GameResults, StudentGameDetail, StudentGameItem, SubmitGameResponse } from '@/types/teaching';
 
@@ -38,6 +38,17 @@ export function useImportExamFile() {
       const form = new FormData();
       form.append('file', file);
       return api<ExamImportResult>('/games/import', { method: 'POST', form });
+    },
+  });
+}
+
+/** Đọc file đề cho BÀI KIỂM TRA: đủ 6 dạng câu (trắc nghiệm, nhiều đáp án, Đúng/Sai, trả lời ngắn, điền khuyết, tự luận). */
+export function useImportAssessmentFile() {
+  return useMutation({
+    mutationFn: (file: File) => {
+      const form = new FormData();
+      form.append('file', file);
+      return api<AssessmentImportResult>('/games/import?kind=assessment', { method: 'POST', form });
     },
   });
 }

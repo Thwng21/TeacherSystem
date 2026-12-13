@@ -83,6 +83,44 @@ export function usePublishPractice(id: string, classId: string) {
   });
 }
 
+// ───────── Phiếu thực hành soạn sẵn ─────────
+export interface KitUsage {
+  kitKey: string;
+  practiceId: string;
+  title: string;
+  classes: { id: string; name: string; dueAt: string | null }[];
+}
+export interface UpcomingPeriod {
+  entryId: string;
+  date: string;
+  period: number;
+  startTime: string;
+  endTime: string;
+  room: string | null;
+  note: string | null;
+  lessonTitle: string | null;
+  class: { id: string; name: string; gradeLevel: number };
+  kitKey: string | null;
+  source: 'lesson' | 'note' | 'next' | null;
+  assigned: boolean;
+}
+
+export const useKitState = () =>
+  useQuery({ queryKey: [...prKeys.all, 'kits'], queryFn: () => api<{ usage: KitUsage[]; upcoming: UpcomingPeriod[] }>('/practice/kits/state') });
+
+export function useOpenKit() {
+  const done = useInvalidate();
+  return useMutation({ mutationFn: (key: string) => api<PracticeDetail>(`/practice/kits/${key}`, { method: 'POST' }), onSuccess: done });
+}
+export function useAssignKit() {
+  const done = useInvalidate();
+  return useMutation({
+    mutationFn: ({ key, ...body }: { key: string; classIds: string[]; dueAt?: string; allowLate?: boolean }) =>
+      api<PracticeDetail>(`/practice/kits/${key}/assign`, { method: 'POST', body }),
+    onSuccess: done,
+  });
+}
+
 // ───────── Học sinh ─────────
 export const useStudentPractices = () => useQuery({ queryKey: prKeys.student, queryFn: () => api<StudentPracticeItem[]>('/student/practice') });
 export const useStudentPractice = (id: string) => useQuery({ queryKey: prKeys.studentDetail(id), queryFn: () => api<StudentPracticeDetail>(`/student/practice/${id}`) });

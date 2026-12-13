@@ -73,11 +73,19 @@ function fmtNum(n: number, fmt: string) {
   }
 }
 
+/** Chống "zip bomb": từ chối phần XML giải nén quá lớn (JSZip lưu kích thước gốc trong _data). */
+const MAX_XML_BYTES = 40 * 1024 * 1024;
+function assertSize(f: JSZip.JSZipObject): void {
+  const size = (f as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize;
+  if (typeof size === 'number' && size > MAX_XML_BYTES) throw new Error('File Word quá lớn để đọc');
+}
+
 async function readNumbering(zip: JSZip) {
   const f = zip.file('word/numbering.xml');
   const abstract = new Map<string, Map<number, Lvl>>();
   const nums = new Map<string, string>();
   if (!f) return { abstract, nums };
+  assertSize(f);
   const xml = await f.async('string');
   for (const am of xml.matchAll(/<w:abstractNum\b[^>]*w:abstractNumId="(\d+)"[^>]*>([\s\S]*?)<\/w:abstractNum>/g)) {
     const lvls = new Map<number, Lvl>();
@@ -106,6 +114,7 @@ export async function readDocxParagraphs(buffer: Buffer): Promise<ExamParagraph[
   }
   const doc = zip.file('word/document.xml');
   if (!doc) throw new Error('Không phải file Word hợp lệ (.docx)');
+  assertSize(doc);
   const xml = await doc.async('string');
   const numbering = await readNumbering(zip);
   const counters = new Map<string, number[]>();

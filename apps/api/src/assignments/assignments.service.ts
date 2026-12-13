@@ -20,6 +20,7 @@ import {
 } from '@teacheros/shared';
 import * as ExcelJS from 'exceljs';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AccessService } from '../common/access/access.service';
 import { AuthUser, isAdmin, RequestMeta } from '../common/types/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
@@ -64,6 +65,7 @@ export class AssignmentsService {
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ───────────────────────── Tiện ích chung ─────────────────────────
@@ -123,6 +125,22 @@ export class AssignmentsService {
         tx,
       );
     });
+    if (publish && grades.length) {
+      const a = await this.prisma.assignment.findUnique({ where: { id: assignmentId }, select: { title: true, type: true, practiceId: true } });
+      const subs = await this.prisma.submission.findMany({
+        where: { id: { in: grades.map((g) => g.submissionId) } },
+        select: { student: { select: { userId: true } } },
+      });
+      await this.notifications.notify({
+        type: 'GRADE_PUBLISHED',
+        title: `Đã có điểm: ${a?.title ?? 'bài kiểm tra'}`,
+        body: 'Thầy/cô đã trả bài. Em vào xem điểm và lời nhận xét nhé.',
+        link: a?.type === 'SCRATCH' && a.practiceId ? `/student/scratch/${a.practiceId}` : '/student/grades',
+        senderId: user.id,
+        userIds: subs.map((s) => s.student.userId),
+        key: `grade:${ac.id}:${now.toISOString().slice(0, 13)}`,
+      });
+    }
     return { published: publish ? grades.length : 0, pendingManual: pending };
   }
 
@@ -323,6 +341,17 @@ export class AssignmentsService {
       await tx.assignment.update({ where: { id }, data: { status: 'PUBLISHED', publishedAt: a.publishedAt ?? new Date() } });
       await this.audit.log({ actorId: user.id, action: 'assignment.assign', entityType: 'assignment', entityId: id, metadata: { classes: dto.classIds.length }, ip: meta.ip }, tx);
     });
+    if (online) {
+      const due = dueAt ? ` Hạn nộp: ${dueAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })}.` : '';
+      await this.notifications.notifyClasses(dto.classIds, {
+        type: 'ASSIGNMENT_NEW',
+        title: `Bài mới: ${a.title}`,
+        body: `${a.timeLimitMinutes ? `Thời gian làm bài ${a.timeLimitMinutes} phút.` : 'Thầy/cô vừa giao bài cho lớp em.'}${due}`,
+        link: `/student/assignments/${id}`,
+        senderId: user.id,
+        key: `assign:${id}:${dueAt?.toISOString() ?? ''}`,
+      });
+    }
     return this.get(user, id);
   }
 
@@ -636,6 +665,8 @@ export class AssignmentsService {
       kind: (ac.assignment.assessmentKind as AssessmentKind | null) ?? 'TX',
       totalPoints: Number(ac.assignment.totalPoints),
       dueAt: ac.dueAt,
+      /** Ngày dùng để sắp thứ tự thời gian (hạn nộp, không có thì ngày giao) */
+      date: ac.dueAt ?? ac.createdAt,
     }));
     const rows = students.map((st) => {
       const scores = columns.map((c) => {

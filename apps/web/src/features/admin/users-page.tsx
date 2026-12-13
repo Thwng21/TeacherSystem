@@ -18,6 +18,7 @@ import { ApiError } from '@/lib/api-client';
 import { relativeTime } from '@/lib/format';
 import type { AdminUser } from '@/types/api';
 import { useAdminUsers, useCreateTeacher, useSchools, useSetUserStatus } from './api';
+import { DeleteUserDialog } from './delete-user-dialog';
 
 const teacherSchema = z.object({
   fullName: z.string().trim().min(2, 'Họ tên quá ngắn').max(120),
@@ -34,7 +35,14 @@ function CreateTeacherDialog({ open, onClose }: { open: boolean; onClose: () => 
   const form = useForm<TeacherValues>({ resolver: zodResolver(teacherSchema) });
   const { errors } = form.formState;
   useEffect(() => {
-    if (open) form.reset({ fullName: '', email: '', password: '', schoolId: schools.data?.[0]?.id ?? '', makeAdmin: false });
+    if (open)
+      form.reset({
+        fullName: '',
+        email: '',
+        password: '',
+        schoolId: schools.data?.[0]?.id ?? '',
+        makeAdmin: false,
+      });
   }, [open, schools.data, form]);
 
   const onSubmit = form.handleSubmit(async (v) => {
@@ -104,7 +112,11 @@ export function UsersPage() {
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const [toggle, setToggle] = useState<AdminUser | null>(null);
-  const [review, setReview] = useState<{ user: AdminUser; approve: boolean } | null>(null);
+  const [removing, setRemoving] = useState<AdminUser | null>(null);
+  const [review, setReview] = useState<{
+    user: AdminUser;
+    approve: boolean;
+  } | null>(null);
   const setUserStatus = useSetUserStatus();
 
   useEffect(() => {
@@ -115,7 +127,12 @@ export function UsersPage() {
     return () => clearTimeout(t);
   }, [term]);
 
-  const q = useAdminUsers({ page, role: role || undefined, status: status || undefined, search: search || undefined });
+  const q = useAdminUsers({
+    page,
+    role: role || undefined,
+    status: status || undefined,
+    search: search || undefined,
+  });
 
   return (
     <div>
@@ -134,13 +151,13 @@ export function UsersPage() {
           <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-subtle" />
           <Input aria-label="Tìm tài khoản" placeholder="Email, mã học sinh, họ tên" value={term} onChange={(e) => setTerm(e.target.value)} className="pl-8" />
         </div>
-        <Select aria-label="Vai trò" value={role} onChange={(e) => (setRole(e.target.value), setPage(1))} className="w-44">
+        <Select aria-label="Vai trò" value={role} onChange={(e) => (setRole(e.target.value), setPage(1))} className="w-full! sm:w-44!">
           <option value="">Mọi vai trò</option>
           <option value="SYSTEM_ADMIN">Quản trị</option>
           <option value="TEACHER">Giáo viên</option>
           <option value="STUDENT">Học sinh</option>
         </Select>
-        <Select aria-label="Trạng thái" value={status} onChange={(e) => (setStatus(e.target.value), setPage(1))} className="w-44">
+        <Select aria-label="Trạng thái" value={status} onChange={(e) => (setStatus(e.target.value), setPage(1))} className="w-full! sm:w-44!">
           <option value="">Mọi trạng thái</option>
           <option value="PENDING">Chờ duyệt</option>
           <option value="ACTIVE">Đang hoạt động</option>
@@ -197,21 +214,28 @@ export function UsersPage() {
                       <span suppressHydrationWarning>{relativeTime(u.lastLoginAt)}</span>
                     </Td>
                     <Td align="right">
-                      {u.id !== me?.id && u.status === 'PENDING' && (
-                        <span className="inline-flex gap-3">
-                          <Button variant="link" size="sm" onClick={() => setReview({ user: u, approve: true })}>
-                            Duyệt
+                      <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                        {u.id !== me?.id && u.status === 'PENDING' && (
+                          <span className="inline-flex gap-3">
+                            <Button variant="link" size="sm" onClick={() => setReview({ user: u, approve: true })}>
+                              Duyệt
+                            </Button>
+                            <Button variant="link" size="sm" className="text-critical" onClick={() => setReview({ user: u, approve: false })}>
+                              Từ chối
+                            </Button>
+                          </span>
+                        )}
+                        {u.id !== me?.id && u.status !== 'PENDING' && (
+                          <Button variant="link" size="sm" onClick={() => setToggle(u)}>
+                            {u.status === 'ACTIVE' ? 'Ngừng kích hoạt' : 'Kích hoạt'}
                           </Button>
-                          <Button variant="link" size="sm" className="text-critical" onClick={() => setReview({ user: u, approve: false })}>
-                            Từ chối
+                        )}
+                        {u.id !== me?.id && (
+                          <Button variant="link" size="sm" className="text-critical" onClick={() => setRemoving(u)}>
+                            Xoá
                           </Button>
-                        </span>
-                      )}
-                      {u.id !== me?.id && u.status !== 'PENDING' && (
-                        <Button variant="link" size="sm" onClick={() => setToggle(u)}>
-                          {u.status === 'ACTIVE' ? 'Ngừng kích hoạt' : 'Kích hoạt'}
-                        </Button>
-                      )}
+                        )}
+                      </span>
                     </Td>
                   </tr>
                 ))}
@@ -222,6 +246,7 @@ export function UsersPage() {
         )}
       </div>
       <CreateTeacherDialog open={creating} onClose={() => setCreating(false)} />
+      <DeleteUserDialog user={removing} onClose={() => setRemoving(null)} />
       <ConfirmDialog
         open={!!review}
         onClose={() => setReview(null)}
@@ -238,7 +263,10 @@ export function UsersPage() {
         onConfirm={async () => {
           if (!review) return;
           try {
-            await setUserStatus.mutateAsync({ id: review.user.id, status: review.approve ? 'ACTIVE' : 'INACTIVE' });
+            await setUserStatus.mutateAsync({
+              id: review.user.id,
+              status: review.approve ? 'ACTIVE' : 'INACTIVE',
+            });
             toast.success(review.approve ? 'Đã duyệt tài khoản' : 'Đã từ chối đăng ký');
             setReview(null);
           } catch (err) {
@@ -262,7 +290,10 @@ export function UsersPage() {
         onConfirm={async () => {
           if (!toggle) return;
           try {
-            await setUserStatus.mutateAsync({ id: toggle.id, status: toggle.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' });
+            await setUserStatus.mutateAsync({
+              id: toggle.id,
+              status: toggle.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
+            });
             toast.success('Đã cập nhật trạng thái tài khoản');
             setToggle(null);
           } catch (err) {

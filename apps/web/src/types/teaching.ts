@@ -15,6 +15,10 @@ export interface TimetableLesson {
   status: TimetableStatus;
   note: string | null;
   seriesId: string | null;
+  /** Màu ô do giáo viên chọn (#rrggbb); null = màu theo lớp */
+  color: string | null;
+  /** Màu chữ tên lớp; null = mặc định */
+  labelColor: string | null;
   class: { id: string; name: string; gradeLevel: number; room: string | null };
   term: { id: string; name: string } | null;
   rescheduledFrom: { id: string; date: string; period: number } | null;

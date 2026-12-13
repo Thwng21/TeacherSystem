@@ -23,11 +23,18 @@ export const PRACTICE_LEVEL_LABELS: Record<number, string> = {
   5: 'Sáng tạo',
 };
 
-export const PRACTICE_PLATFORMS = ['Scratch', 'Python', 'Khác'] as const;
+export const PRACTICE_PLATFORMS = ['Scratch', 'Python', 'Word', 'Excel', 'PowerPoint', 'Trình duyệt web', 'Sơ đồ tư duy', 'HTML/CSS', 'Phiếu học tập', 'Khác'] as const;
 
 /** Dung lượng tối đa của file dự án nộp lên */
 export const PRACTICE_MAX_FILE_MB = 20;
-export const PRACTICE_FILE_EXTENSIONS = ['.sb3', '.sb2', '.py', '.png', '.jpg', '.jpeg', '.pdf', '.zip'] as const;
+export const PRACTICE_FILE_EXTENSIONS = [
+  '.sb3', '.sb2', '.py', '.png', '.jpg', '.jpeg', '.pdf', '.zip',
+  '.docx', '.doc', '.xlsx', '.xls', '.pptx', '.ppt', '.odt', '.ods', '.odp',
+  '.html', '.htm', '.css', '.sql', '.txt', '.csv', '.xmind', '.mmap',
+] as const;
+
+/** Bài thực hành làm trên Scratch? (để hiện chạy thử dự án, link Scratch) */
+export const isScratchPlatform = (platform: string | null | undefined) => !platform || /scratch/i.test(platform);
 
 /** Lấy mã dự án từ link Scratch: https://scratch.mit.edu/projects/123456789/ (cả /editor, /fullscreen, /embed). */
 export function parseScratchProjectId(url: string | null | undefined): string | null {

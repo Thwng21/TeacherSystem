@@ -12,6 +12,7 @@ import { PageHeader, SectionRule } from '@/components/ui/page';
 import { EmptyState, ErrorState, ListSkeleton, Skeleton } from '@/components/ui/states';
 import { addDays, dmy, dowLong, todayYmd } from '@/features/schedule/week-utils';
 import { saveBlob } from '@/lib/api-client';
+import { csvRow } from '@/lib/csv';
 import { cn } from '@/lib/cn';
 import {
   STATUS_INFO,
@@ -494,7 +495,7 @@ function SummaryPanel({ classId }: { classId: string }) {
       s.counts.UNEXCUSED_ABSENT,
       s.rate ?? '',
     ]);
-    const csv = [head, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const csv = [head, ...rows].map((r) => csvRow(r)).join('\r\n');
     saveBlob(new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }), `diem-danh-${d.class.name}-${from}-${to}.csv`);
   };
 

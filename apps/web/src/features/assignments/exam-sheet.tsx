@@ -31,7 +31,6 @@ const S = {
   bordered: { border: '1px solid #000', padding: '3pt 5pt', verticalAlign: 'top' } as CSSProperties,
   center: { textAlign: 'center' } as CSSProperties,
   p: { margin: '0 0 3pt 0' } as CSSProperties,
-  line: { borderBottom: '1px dotted #000', height: '8mm', margin: 0 } as CSSProperties,
   pageBreak: { pageBreakBefore: 'always', breakBefore: 'page' } as CSSProperties,
 };
 
@@ -59,7 +58,14 @@ function Header({ layout, code, totalPoints }: { layout: PaperLayout; code: numb
           <td style={{ ...S.cell, ...S.center, width: '42%' }}>
             {layout.agency && <p style={{ ...S.p, textTransform: 'uppercase' }}>{layout.agency}</p>}
             <p style={{ ...S.p, fontWeight: 'bold', textTransform: 'uppercase' }}>{layout.school || '…………………………'}</p>
-            <p style={{ ...S.p, lineHeight: 0.6 }}>────────</p>
+            {/* Gạch ngang ngắn dưới tên trường: viền trên của một ô bảng — Word và trình duyệt vẽ giống nhau */}
+            <table {...{ align: 'center' }} style={{ borderCollapse: 'collapse', width: '36%', margin: '1pt auto 0' }}>
+              <tbody>
+                <tr>
+                  <td style={{ borderTop: '1px solid #000', padding: 0, height: '2pt', fontSize: '2pt', lineHeight: '2pt' }}>&nbsp;</td>
+                </tr>
+              </tbody>
+            </table>
             {code !== null && (
               <table style={{ borderCollapse: 'collapse', margin: '4pt auto 0' }}>
                 <tbody>
@@ -300,7 +306,7 @@ function AnswerSheet({ questions, layout, withEssay }: { questions: AssessmentQu
                       .join('  ')
                   : '……………………………………………………………………………………'}
               </p>
-              {q.type === 'SHORT_ANSWER' && layout.shortLines > 1 && <Lines n={layout.shortLines - 1} />}
+              {q.type === 'SHORT_ANSWER' && layout.shortLines > 1 && <DotLines n={layout.shortLines - 1} dots={35} />}
             </Fragment>
           ))}
         </>
@@ -323,19 +329,52 @@ function AnswerSheet({ questions, layout, withEssay }: { questions: AssessmentQu
 function EssaySpace({ points, layout }: { points: number; layout: PaperLayout }) {
   const n = layout.essayLines > 0 ? layout.essayLines : Math.max(1, Math.round(points * layout.linesPerPoint));
   if (layout.essayStyle === 'none' || (layout.essayLines === 0 && layout.linesPerPoint === 0)) return null;
-  if (layout.essayStyle === 'box') return <div style={{ border: '1px solid #000', height: `${n * 8}mm`, margin: '3pt 0' }} />;
+  if (layout.essayStyle === 'box')
+    return (
+      // Bảng một ô (không dùng div có chiều cao): Word bỏ qua chiều cao của div
+      <table style={{ ...S.table, margin: '3pt 0' }}>
+        <tbody>
+          <tr style={{ height: `${n * 8}mm` }}>
+            <td style={{ border: '1px solid #000', height: `${n * 8}mm`, padding: 0 }}>&nbsp;</td>
+          </tr>
+        </tbody>
+      </table>
+    );
   return <Lines n={n} />;
 }
 
-function Lines({ n }: { n: number }) {
+const DOT = '…';
+/**
+ * Dòng chấm "……" thêm cho câu trả lời ngắn: cùng kiểu và cùng khoảng cách với dòng chấm đầu tiên
+ * (mỗi dòng đúng một dòng chữ) — đoạn văn có chữ nên Word giữ nguyên, không gộp.
+ */
+function DotLines({ n, dots, indent }: { n: number; dots: number; indent?: string }) {
   return (
     <>
       {Array.from({ length: n }, (_, i) => (
-        <p key={i} style={S.line}>
-          {' '}
+        <p key={i} style={{ ...S.p, paddingLeft: indent, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+          {DOT.repeat(dots)}
         </p>
       ))}
     </>
+  );
+}
+
+/**
+ * Dòng kẻ chấm để viết. Dùng bảng (mỗi dòng một hàng cao 8mm, viền dưới chấm):
+ * Word gộp các đoạn trống cùng viền thành một khối và bỏ qua chiều cao đoạn → dòng kẻ bằng đoạn văn biến mất khi mở bằng Word.
+ */
+function Lines({ n }: { n: number }) {
+  return (
+    <table style={S.table}>
+      <tbody>
+        {Array.from({ length: n }, (_, i) => (
+          <tr key={i} style={{ height: '8mm' }}>
+            <td style={{ borderBottom: '1px dotted #000', height: '8mm', padding: 0, verticalAlign: 'bottom' }}>&nbsp;</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -363,7 +402,7 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
   switch (q.type) {
     case 'SINGLE_CHOICE':
     case 'MULTIPLE_CHOICE': {
-      const cols = optionColumns(q.options, !!q.optionImages?.some(Boolean));
+      const cols = optionColumns(q.options, !!q.optionImages?.some(Boolean), layout.fontSize);
       const rows: number[][] = [];
       for (let i = 0; i < q.options.length; i += cols) rows.push(Array.from({ length: Math.min(cols, q.options.length - i) }, (_, k) => i + k));
       return (
@@ -375,7 +414,10 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
                 <tr key={i}>
                   {r.map((k) => (
                     <td key={k} style={{ ...S.cell, width: `${100 / cols}%`, paddingLeft: '12pt' }}>
-                      <b>{L(k)}.</b> {q.options[k]}
+                      {/* Dấu cách không ngắt: chữ "A." luôn dính với nội dung phương án */}
+                      <b>{L(k)}.</b>
+                      {' '}
+                      {q.options[k]}
                       {q.optionImages?.[k] && (
                         <>
                           <br />
@@ -429,7 +471,7 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
           {layout.answerLinesShort && !(layout.answerSheet !== 'none' && layout.sheetAllParts) && (
             <>
               <p style={{ ...S.p, paddingLeft: '12pt' }}>Trả lời: ………………………………………………………………………</p>
-              {layout.shortLines > 1 && <Lines n={layout.shortLines - 1} />}
+              {layout.shortLines > 1 && <DotLines n={layout.shortLines - 1} dots={31} indent="12pt" />}
             </>
           )}
         </div>
@@ -581,18 +623,22 @@ function KeyPage({ versions, layout, totalPoints, title }: { versions: { code: n
         );
       })}
       {layout.showSignatures && (
-        <table style={{ ...S.table, marginTop: '16pt' }}>
-          <tbody>
-            <tr>
-              {layout.signers.map((s, i) => (
-                <td key={i} style={{ ...S.cell, ...S.center, width: '33%', fontWeight: 'bold' }}>
-                  {s}
-                  <p style={{ ...S.p, fontWeight: 'normal', fontStyle: 'italic', fontSize: '0.85em' }}>(Ký, ghi rõ họ tên)</p>
-                </td>
-              ))}
-            </tr>
-          </tbody>
-        </table>
+        <>
+          {/* Word bỏ qua lề trên của bảng → chừa khoảng bằng một đoạn trống */}
+          <p style={{ ...S.p, marginTop: '10pt' }}>&nbsp;</p>
+          <table style={S.table}>
+            <tbody>
+              <tr>
+                {layout.signers.map((s, i) => (
+                  <td key={i} style={{ ...S.cell, ...S.center, width: '33%' }}>
+                    <p style={{ ...S.p, fontWeight: 'bold' }}>{s}</p>
+                    <p style={{ ...S.p, fontStyle: 'italic', fontSize: '0.85em' }}>(Ký, ghi rõ họ tên)</p>
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </>
       )}
     </div>
   );

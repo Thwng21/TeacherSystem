@@ -66,6 +66,14 @@ export class RegisterTeacherDto {
   password: string;
 }
 
+export class RegisterAdminDto extends RegisterTeacherDto {
+  @ApiProperty({ description: 'Mã thiết lập ADMIN_SETUP_KEY trong apps/api/.env' })
+  @IsString()
+  @MinLength(1, { message: 'Nhập mã thiết lập' })
+  @MaxLength(200)
+  setupKey: string;
+}
+
 export class ForgotPasswordDto {
   @ApiProperty()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))

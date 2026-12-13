@@ -40,6 +40,36 @@ export function useSetUserStatus() {
   });
 }
 
+export type DeletionPreview = {
+  id: string;
+  fullName: string | null;
+  login: string | null;
+  roles: string[];
+  soleClasses: { id: string; name: string; students: number }[];
+  sharedClasses: number;
+  classOnlyStudents: number;
+  counts: { assignments: number; questions: number; lessonPlans: number; practices: number; resources: number; files: number; submissions: number; attendance: number };
+};
+
+export function useDeletionPreview(id: string | null) {
+  return useQuery({
+    queryKey: ['admin', 'deletion-preview', id],
+    queryFn: () => api<DeletionPreview>(`/users/${id}/deletion-preview`),
+    enabled: !!id,
+    retry: false,
+    gcTime: 0,
+  });
+}
+
+export function useDeleteUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; confirm: string; deleteClasses: boolean; deleteStudents: boolean }) =>
+      api<{ deleted: number; classes: number; files: number }>(`/users/${id}`, { method: 'DELETE', body }),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
 export function useCreateSchool() {
   const qc = useQueryClient();
   return useMutation({

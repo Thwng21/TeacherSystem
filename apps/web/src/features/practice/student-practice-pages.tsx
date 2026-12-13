@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, CheckCircle2, Circle, Clock, Download, ExternalLink, MessageSquareQuote, Puzzle, Send, Target, Trophy, Upload } from 'lucide-react';
 import { toast } from 'sonner';
-import { parseScratchProjectId, PRACTICE_FILE_EXTENSIONS, PRACTICE_MAX_FILE_MB, scratchEmbedUrl } from '@teacheros/shared';
+import { isScratchPlatform, parseScratchProjectId, PRACTICE_FILE_EXTENSIONS, PRACTICE_MAX_FILE_MB, scratchEmbedUrl } from '@teacheros/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonClass } from '@/components/ui/button';
 import { Field, Input, Textarea } from '@/components/ui/field';
@@ -26,7 +26,7 @@ export function StudentPracticeListPage() {
         <div aria-hidden className="absolute -right-8 -top-10 size-40 rounded-full bg-coral-600/25" />
         <p className="relative text-[12px] font-semibold uppercase tracking-[0.14em] text-sun-500">Lập trình sáng tạo</p>
         <h1 className="relative mt-2 font-serif text-[28px] font-semibold leading-9">Thực hành</h1>
-        <p className="relative mt-1.5 max-w-xl text-[14.5px] text-ivory-50/80">Làm theo từng bước trên Scratch, đánh dấu bước đã xong rồi nộp link dự án hoặc file .sb3 cho thầy cô.</p>
+        <p className="relative mt-1.5 max-w-xl text-[14.5px] text-ivory-50/80">Làm theo từng nhiệm vụ, đánh dấu phần đã xong rồi nộp sản phẩm (file Word, Excel, PowerPoint, Scratch, ảnh… hoặc link) cho thầy cô.</p>
       </section>
       {q.isError && <ErrorState className="mt-6" error={q.error} onRetry={() => q.refetch()} />}
       {q.isPending && <ListSkeleton rows={4} />}
@@ -80,6 +80,18 @@ export function StudentPracticeListPage() {
   );
 }
 
+function FileInput({ fileRef, setFile }: { fileRef: React.RefObject<HTMLInputElement | null>; setFile: (f: File | null) => void }) {
+  return (
+    <input
+      ref={fileRef}
+      type="file"
+      accept={PRACTICE_FILE_EXTENSIONS.join(',')}
+      onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+      className="block w-full text-sm file:mr-3 file:rounded-xs file:border-0 file:bg-navy-900 file:px-3 file:py-2 file:text-ivory-50"
+    />
+  );
+}
+
 function SubmitForm({ d, id }: { d: StudentPracticeDetail; id: string }) {
   const submit = useSubmitPractice(id);
   const [url, setUrl] = useState(d.submission?.projectUrl ?? '');
@@ -87,10 +99,11 @@ function SubmitForm({ d, id }: { d: StudentPracticeDetail; id: string }) {
   const [file, setFile] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const pid = parseScratchProjectId(url);
+  const scratch = isScratchPlatform(d.platform);
 
   const go = async (e: FormEvent) => {
     e.preventDefault();
-    if (!url.trim() && !file && !d.submission?.fileName) return toast.error('Dán link dự án hoặc chọn file để nộp');
+    if (!url.trim() && !file && !d.submission?.fileName) return toast.error(scratch ? 'Dán link dự án hoặc chọn file để nộp' : 'Chọn file sản phẩm (hoặc dán link) để nộp');
     if (file && file.size > PRACTICE_MAX_FILE_MB * 1024 * 1024) return toast.error(`File tối đa ${PRACTICE_MAX_FILE_MB} MB`);
     try {
       await submit.mutateAsync({ projectUrl: url.trim(), note: note.trim(), file });
@@ -104,24 +117,31 @@ function SubmitForm({ d, id }: { d: StudentPracticeDetail; id: string }) {
 
   return (
     <form onSubmit={go} className="space-y-4 rounded-sm border border-ivory-300 bg-white p-4">
-      <Field label="Link dự án Scratch đã chia sẻ" hint="Trên Scratch bấm “Chia sẻ”, rồi sao chép địa chỉ trang dự án (dạng scratch.mit.edu/projects/123…).">
-        {(p) => <Input {...p} value={url} placeholder="https://scratch.mit.edu/projects/…" onChange={(e) => setUrl(e.target.value)} />}
+      {!scratch && (
+        <div>
+          <p className="mb-1.5 text-[13px] font-medium">File sản phẩm</p>
+          <FileInput fileRef={fileRef} setFile={setFile} />
+          <p className="mt-1 text-[12px] text-subtle">
+            Word, Excel, PowerPoint, ảnh, PDF, Python, HTML… Tối đa {PRACTICE_MAX_FILE_MB} MB.
+            {d.submission?.fileName && !file && ` Đã nộp: ${d.submission.fileName}.`}
+          </p>
+        </div>
+      )}
+      <Field
+        label={scratch ? 'Link dự án Scratch đã chia sẻ' : 'Link (nếu có)'}
+        hint={scratch ? 'Trên Scratch bấm “Chia sẻ”, rồi sao chép địa chỉ trang dự án (dạng scratch.mit.edu/projects/123…).' : 'Ví dụ link Google Docs/Slides/Canva đã bật chia sẻ cho thầy cô.'}
+      >
+        {(p) => <Input {...p} value={url} placeholder={scratch ? 'https://scratch.mit.edu/projects/…' : 'https://…'} onChange={(e) => setUrl(e.target.value)} />}
       </Field>
-      {url.trim() && !pid && <p className="-mt-2 text-[12px] text-warning">Link này không phải dự án Scratch — thầy cô vẫn mở được, nhưng không chạy thử ngay trong trang.</p>}
-      <div>
+      {scratch && url.trim() && !pid && <p className="-mt-2 text-[12px] text-warning">Link này không phải dự án Scratch — thầy cô vẫn mở được, nhưng không chạy thử ngay trong trang.</p>}
+      {scratch && <div>
         <p className="mb-1.5 text-[13px] font-medium">Hoặc / kèm file dự án</p>
-        <input
-          ref={fileRef}
-          type="file"
-          accept={PRACTICE_FILE_EXTENSIONS.join(',')}
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          className="block w-full text-sm file:mr-3 file:rounded-xs file:border-0 file:bg-navy-900 file:px-3 file:py-2 file:text-ivory-50"
-        />
+        <FileInput fileRef={fileRef} setFile={setFile} />
         <p className="mt-1 text-[12px] text-subtle">
           Scratch: Tệp → Lưu về máy tính (.sb3). Tối đa {PRACTICE_MAX_FILE_MB} MB.
           {d.submission?.fileName && !file && ` Đã nộp: ${d.submission.fileName}.`}
         </p>
-      </div>
+      </div>}
       <Field label="Lời nhắn cho thầy cô">
         {(p) => <Textarea {...p} rows={2} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder="Em đã làm thêm…" />}
       </Field>
@@ -180,9 +200,11 @@ export function StudentPracticePage({ id }: { id: string }) {
               <ExternalLink aria-hidden className="size-3.5" /> Mở dự án mẫu
             </a>
           )}
-          <a href="https://scratch.mit.edu/projects/editor/" target="_blank" rel="noreferrer" className={buttonClass('secondary', 'sm')}>
-            <ExternalLink aria-hidden className="size-3.5" /> Mở Scratch
-          </a>
+          {isScratchPlatform(d.platform) && (
+            <a href="https://scratch.mit.edu/projects/editor/" target="_blank" rel="noreferrer" className={buttonClass('secondary', 'sm')}>
+              <ExternalLink aria-hidden className="size-3.5" /> Mở Scratch
+            </a>
+          )}
         </div>
       </header>
 
@@ -230,7 +252,7 @@ export function StudentPracticePage({ id }: { id: string }) {
                     {on ? <CheckCircle2 aria-hidden className="mt-0.5 size-5 shrink-0 text-leaf-600" /> : <Circle aria-hidden className="mt-0.5 size-5 shrink-0 text-subtle" />}
                     <span className="min-w-0">
                       <span className={cn('block font-medium', on && 'text-leaf-600')}>
-                        Bước {i + 1}: {st.title}
+                        {/^(Nhiệm vụ|Bước|Nộp bài)/i.test(st.title) ? st.title : `Bước ${i + 1}: ${st.title}`}
                       </span>
                       {st.instruction && <span className="mt-0.5 block whitespace-pre-wrap text-[13.5px] leading-5 text-muted">{st.instruction}</span>}
                     </span>

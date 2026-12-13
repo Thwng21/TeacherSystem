@@ -68,6 +68,27 @@ export interface UpdateLessonInput {
   status?: TimetableStatus;
   curriculumLessonId?: string | null;
   lessonPlanId?: string | null;
+  color?: string | null;
+  labelColor?: string | null;
+}
+
+export type BulkLessonInput = Pick<UpdateLessonInput, 'startTime' | 'endTime' | 'subject' | 'room' | 'note' | 'status' | 'color' | 'labelColor'>;
+
+export function useBulkUpdateLessons() {
+  const done = useInvalidate();
+  return useMutation({
+    mutationFn: (body: BulkLessonInput & { ids: string[] }) =>
+      api<{ updated: number; skipped: number; skippedStatus: number }>('/timetable/bulk', { method: 'PATCH', body }),
+    onSuccess: done,
+  });
+}
+
+export function useBulkDeleteLessons() {
+  const done = useInvalidate();
+  return useMutation({
+    mutationFn: (ids: string[]) => api<{ deleted: number }>('/timetable/bulk-delete', { method: 'POST', body: { ids } }),
+    onSuccess: done,
+  });
 }
 
 export function useUpdateLesson() {

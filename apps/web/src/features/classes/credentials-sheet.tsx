@@ -8,9 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Table, Td, Th } from '@/components/ui/page';
 import { saveBlob } from '@/lib/api-client';
+import { csvCell } from '@/lib/csv';
 
 function toCsv(rows: StudentCredential[]): Blob {
-  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  const esc = csvCell;
   const lines = [['Lớp', 'Mã học sinh', 'Họ và tên', 'Mật khẩu tạm'].map(esc).join(',')];
   for (const r of rows) lines.push([r.className ?? '', r.studentCode, r.fullName, r.temporaryPassword].map(esc).join(','));
   // BOM để Excel đọc đúng tiếng Việt

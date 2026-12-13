@@ -90,7 +90,7 @@ html, body { margin: 0; padding: 0; background: #fff; }
 `;
 
 /** Trang chỉ chứa tờ đề — dùng chung cho In (khung ẩn) và Tải PDF (máy chủ dựng PDF từ đúng trang này). */
-function frameDocument(inner: string, title: string) {
+export function frameDocument(inner: string, title: string) {
   const safeTitle = title.replace(/[<>&]/g, '');
   return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>${safeTitle}</title><style>${FRAME_PRINT_CSS}</style></head><body><div class="sheet">${inner}</div></body></html>`;
 }
@@ -157,6 +157,42 @@ async function collectImages(root: HTMLElement): Promise<MhtImage[]> {
     }),
   );
   return out.filter((x) => x !== null);
+}
+
+/** Dựng file Word (.doc MHTML) từ bản sao tờ đề đang xem trước. */
+export async function buildExamWord(clone: HTMLElement, layout: PaperLayout, title: string): Promise<string> {
+  // Chữ chìm và logo không đi theo HTML vào Word được → vẽ thành một ảnh phủ trang, đặt ở đầu trang Word
+  clone.querySelectorAll('.exam-watermark, .exam-logo').forEach((w) => w.remove());
+  // Khung lề in (bảng thead/tfoot) chỉ dùng cho trình duyệt — Word có lề trang riêng
+  clone.querySelectorAll<HTMLElement>('table.print-frame').forEach((t) => {
+    const cell = t.querySelector(':scope > tbody > tr > td');
+    t.replaceWith(...Array.from(cell?.childNodes ?? []));
+  });
+  // Bỏ khung "tờ giấy" của bản xem trước, giữ ngắt trang giữa các mã đề
+  clone.querySelectorAll<HTMLElement>('.exam-paper').forEach((p, i) => {
+    p.removeAttribute('class');
+    p.setAttribute('style', i > 0 ? 'page-break-before:always' : '');
+  });
+  // Word chép "page-break-before" của một khối div xuống TỪNG đoạn văn bên trong → mỗi đoạn một trang.
+  // Thay bằng dấu ngắt trang thật của Word đặt ngay trước khối (chỉ một lần, bỏ trùng khi khối lồng nhau).
+  clone.querySelectorAll<HTMLElement>('div[style*="page-break-before"], div[style*="break-before"]').forEach((el) => {
+    el.setAttribute('data-word-break', '');
+    el.style.removeProperty('page-break-before');
+    el.style.removeProperty('break-before');
+  });
+  const firstBlock = (el: Element): Element => (el.parentElement && el.parentElement !== clone && el.parentElement.firstElementChild === el ? firstBlock(el.parentElement) : el);
+  const breakBefore = new Set<Element>();
+  clone.querySelectorAll('[data-word-break]').forEach((el) => breakBefore.add(firstBlock(el)));
+  breakBefore.forEach((el) => {
+    // Word chỉ nhận ngắt trang gắn với một đoạn văn (thẻ <br> đứng trước bảng bị bỏ qua) → đoạn trống cỡ 1pt
+    const p = clone.ownerDocument.createElement('p');
+    p.setAttribute('style', 'page-break-before:always;margin:0;font-size:1pt;line-height:1pt');
+    p.innerHTML = '&nbsp;';
+    el.before(p);
+  });
+  clone.querySelectorAll('[data-word-break]').forEach((el) => el.removeAttribute('data-word-break'));
+  const [images, overlay] = await Promise.all([collectImages(clone), renderOverlay(layout).catch(() => null)]);
+  return buildWordMht({ title, bodyHtml: clone.innerHTML, images, overlay: overlay ? { bytes: overlay } : null });
 }
 
 /** In trong một khung ẩn chỉ chứa tờ đề, đợi ảnh (logo, ảnh câu hỏi) tải xong rồi mới mở hộp thoại in. */
@@ -485,20 +521,7 @@ export function PrintExamPage({ id }: { id: string }) {
     if (!clone) return;
     setBusy('word');
     try {
-      // Chữ chìm và logo không đi theo HTML vào Word được → vẽ thành một ảnh phủ trang, đặt ở đầu trang Word
-      clone.querySelectorAll('.exam-watermark, .exam-logo').forEach((w) => w.remove());
-      // Khung lề in (bảng thead/tfoot) chỉ dùng cho trình duyệt — Word có lề trang riêng
-      clone.querySelectorAll<HTMLElement>('table.print-frame').forEach((t) => {
-        const cell = t.querySelector(':scope > tbody > tr > td');
-        t.replaceWith(...Array.from(cell?.childNodes ?? []));
-      });
-      // Bỏ khung "tờ giấy" của bản xem trước, giữ ngắt trang giữa các mã đề
-      clone.querySelectorAll<HTMLElement>('.exam-paper').forEach((p, i) => {
-        p.removeAttribute('class');
-        p.setAttribute('style', i > 0 ? 'page-break-before:always' : '');
-      });
-      const [images, overlay] = await Promise.all([collectImages(clone), renderOverlay(layout).catch(() => null)]);
-      const doc = buildWordMht({ title: a.title, bodyHtml: clone.innerHTML, images, overlay: overlay ? { bytes: overlay } : null });
+      const doc = await buildExamWord(clone, layout, a.title);
       saveBlob(new Blob([doc], { type: 'application/msword' }), fileName(a.title, 'doc'));
       toast.success('Đã tải file Word — ảnh, chữ chìm và logo đã nằm sẵn trong file');
     } catch (e) {

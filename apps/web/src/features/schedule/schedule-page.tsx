@@ -1,7 +1,26 @@
 'use client';
 
-import { Fragment, useCallback, useMemo, useState } from 'react';
-import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, List, Plus, Printer, Sun, Sunset } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  CalendarDays,
+  CalendarPlus,
+  CheckSquare,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardPaste,
+  Copy,
+  List,
+  Palette,
+  PenLine,
+  Plus,
+  Printer,
+  Sun,
+  Sunset,
+  Trash2,
+  Type,
+  X,
+} from 'lucide-react';
+import { toast } from 'sonner';
 import { DEFAULT_BELL_SCHEDULE, TIMETABLE_STATUS_LABELS } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page';
@@ -10,6 +29,7 @@ import { cn } from '@/lib/cn';
 import type { CalendarEventItem, TimetableLesson } from '@/types/teaching';
 import { Dialog } from '@/components/ui/dialog';
 import { useTimetable } from './api';
+import { BulkColorDialog, BulkDeleteDialog, BulkEditDialog, lessonSwatch } from './bulk-dialogs';
 import { CreateLessonDialog, EventDetailDialog, EventDialog, eventColor, LessonDetailDialog } from './lesson-dialogs';
 import { MoveDialog, type PendingMove } from './move-dialog';
 import { useDragMove, type DragItem } from './use-drag';
@@ -17,28 +37,56 @@ import { addDays, AFTERNOON, classColor, dayMonth, dmy, dowLong, dowShort, hhmm,
 
 // ───────────────────────── Ô tiết dạy & sự kiện ─────────────────────────
 
-function LessonChip({ lesson, onOpen, dense = false }: { lesson: TimetableLesson; onOpen: () => void; dense?: boolean }) {
-  const c = classColor(lesson.class.id);
+function LessonChip({
+  lesson,
+  onOpen,
+  dense = false,
+  selected,
+}: {
+  lesson: TimetableLesson;
+  onOpen: (e: React.MouseEvent) => void;
+  dense?: boolean;
+  /** undefined = không ở chế độ chọn nhiều */
+  selected?: boolean;
+}) {
+  const sw = lessonSwatch(lesson);
   const off = lesson.status === 'CANCELLED' || lesson.status === 'RESCHEDULED';
+  const selecting = selected !== undefined;
   return (
     <button
       type="button"
       onClick={onOpen}
+      aria-pressed={selecting ? selected : undefined}
       title={`Lớp ${lesson.class.name} · ${lesson.startTime}–${lesson.endTime}${lesson.room ? ` · ${lesson.room}` : ''} · ${TIMETABLE_STATUS_LABELS[lesson.status]}`}
       className={cn(
         'relative flex h-full min-h-0 w-full min-w-0 flex-col items-start overflow-hidden rounded-[4px] border-l-[3px] text-left transition-shadow hover:shadow-paper focus-visible:shadow-paper',
         dense ? 'px-1 py-0.5' : 'px-1 py-0.5 md:px-2 md:py-1.5',
-        c.bg,
-        c.border,
-        off && 'opacity-55',
+        sw.className,
+        off && !selected && 'opacity-55',
+        selected && 'ring-2 ring-inset ring-navy-900',
+        selecting && !selected && 'opacity-70 hover:opacity-100',
       )}
+      style={sw.style}
     >
+      {selecting && (
+        <span
+          aria-hidden
+          className={cn(
+            'absolute right-0.5 top-0.5 z-[1] grid size-3.5 place-items-center rounded-full border text-[9px] leading-none md:size-4 md:text-[10px] print:hidden',
+            selected ? 'border-navy-900 bg-navy-900 text-white' : 'border-navy-300 bg-white/90',
+          )}
+        >
+          {selected ? '✓' : ''}
+        </span>
+      )}
       <span
         className={cn(
           'w-full truncate font-semibold text-navy-900',
           dense ? 'text-[10.5px] leading-[13px]' : 'text-[10.5px] leading-[13px] md:font-serif md:text-[15px] md:leading-5',
           off && 'line-through',
+          selecting && 'pr-3.5 md:pr-4',
         )}
+        style={sw.labelStyle}
       >
         {lesson.class.name}
       </span>
@@ -56,6 +104,7 @@ function LessonChip({ lesson, onOpen, dense = false }: { lesson: TimetableLesson
             aria-hidden
             className={cn(
               'absolute right-0.5 top-0.5 size-1.5 rounded-full md:hidden',
+              selecting && 'hidden',
               lesson.status === 'TAUGHT' ? 'bg-positive' : lesson.status === 'MAKEUP' ? 'bg-warning' : 'bg-critical',
             )}
           />
@@ -115,16 +164,85 @@ export function SchedulePage() {
   const days = weekDays(monday, 7);
   const q = useTimetable(days[0], days[6]);
 
-  const [creating, setCreating] = useState<{ date: string; period: number } | null>(null);
+  const [creating, setCreating] = useState<{
+    date: string;
+    period: number;
+  } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [opened, setOpened] = useState<TimetableLesson | null>(null);
   const [eventDate, setEventDate] = useState<string | null>(null);
   const [eventOpen, setEventOpen] = useState(false);
   const [openedEvent, setOpenedEvent] = useState<CalendarEventItem | null>(null);
   const [eventPeriod, setEventPeriod] = useState<number | null>(null);
-  const [cellMenu, setCellMenu] = useState<{ date: string; period: number } | null>(null);
+  const [cellMenu, setCellMenu] = useState<{
+    date: string;
+    period: number;
+  } | null>(null);
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
   const [showAfternoon, setShowAfternoon] = useState(true);
+  /** Tiết đang được sao chép (chế độ "dán"): bấm ô trống để dán — mở hộp chỉnh chi tiết đã điền sẵn */
+  const [clip, setClip] = useState<TimetableLesson | null>(null);
+  const [copySrc, setCopySrc] = useState<TimetableLesson | null>(null);
+  /** Chế độ chọn nhiều tiết (giữ lựa chọn khi chuyển tuần) */
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<Map<string, TimetableLesson>>(() => new Map());
+  const [bulkColor, setBulkColor] = useState<'color' | 'labelColor' | null>(null);
+  const [bulkEdit, setBulkEdit] = useState(false);
+  const [bulkDelete, setBulkDelete] = useState(false);
+  const pickedIds = [...picked.keys()];
+  const pickedList = [...picked.values()];
+
+  const togglePick = (l: TimetableLesson) =>
+    setPicked((m) => {
+      const n = new Map(m);
+      if (n.has(l.id)) n.delete(l.id);
+      else n.set(l.id, l);
+      return n;
+    });
+  const pickMany = (ls: TimetableLesson[]) =>
+    setPicked((m) => {
+      const n = new Map(m);
+      const allIn = ls.length > 0 && ls.every((l) => n.has(l.id));
+      for (const l of ls) {
+        if (allIn) n.delete(l.id);
+        else n.set(l.id, l);
+      }
+      return n;
+    });
+  const stopSelecting = () => {
+    setSelecting(false);
+    setPicked(new Map());
+  };
+  /** Sau khi sửa/xoá: bỏ chọn nhưng vẫn ở chế độ chọn để làm tiếp */
+  const bulkDone = () => {
+    setBulkColor(null);
+    setBulkEdit(false);
+    setBulkDelete(false);
+    setPicked(new Map());
+  };
+  /** Bấm vào tiết: đang chọn nhiều → chọn/bỏ; Shift/Ctrl + bấm → vào chế độ chọn nhiều */
+  const onLessonClick = (l: TimetableLesson) => (e: React.MouseEvent) => {
+    if (selecting || e.shiftKey || e.ctrlKey || e.metaKey) {
+      if (!selecting) setSelecting(true);
+      togglePick(l);
+      return;
+    }
+    setOpened(l);
+  };
+
+  useEffect(() => {
+    if (!selecting) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !bulkColor && !bulkEdit && !bulkDelete && stopSelecting();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selecting, bulkColor, bulkEdit, bulkDelete]);
+
+  useEffect(() => {
+    if (!clip) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !createOpen && setClip(null);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [clip, createOpen]);
 
   const lessons = useMemo(() => q.data?.lessons ?? [], [q.data]);
   const events = useMemo(() => q.data?.events ?? [], [q.data]);
@@ -171,9 +289,17 @@ export function SchedulePage() {
     setMonday(startOfWeek(today));
     setMobileDay(today);
   };
-  const openCreate = (date: string, period: number) => {
+  const openCreate = (date: string, period: number, from: TimetableLesson | null = null) => {
+    setCopySrc(from);
     setCreating({ date, period });
     setCreateOpen(true);
+  };
+  /** Ô trống: đang sao chép → dán; không thì xếp tiết mới */
+  const fillCell = (date: string, period: number) => openCreate(date, period, clip);
+  const startCopy = (l: TimetableLesson) => {
+    setOpened(null);
+    setClip(l);
+    toast.info(`Đã sao chép lớp ${l.class.name}. Bấm vào ô trống để dán.`);
   };
   const openEvent = (date: string, period: number | null = null) => {
     setEventDate(date);
@@ -181,18 +307,28 @@ export function SchedulePage() {
     setEventOpen(true);
   };
   /** Bấm ô trống: máy tính chọn ngay nửa trên/dưới; điện thoại hiện hộp chọn */
-  const onEmptyCell = (date: string, period: number) => setCellMenu({ date, period });
+  const onEmptyCell = (date: string, period: number) => (clip ? fillCell(date, period) : setCellMenu({ date, period }));
 
-  // ── Kéo thả ──
+  // ── Kéo thả (giữ Ctrl/Alt khi thả = sao chép) ──
   const { drag, onPointerDown, guardClick, ghost } = useDragMove<TimetableLesson | CalendarEventItem>(
     useCallback(
-      (item: DragItem<TimetableLesson | CalendarEventItem>, target: string) => {
+      (item: DragItem<TimetableLesson | CalendarEventItem>, target: string, { copy }: { copy: boolean }) => {
         const [date, slot] = target.split('#');
         if (item.kind === 'lesson') {
           const lesson = item.data as TimetableLesson;
           if (slot === 'ev') return;
           const period = Number(slot);
+          if (copy) {
+            setCopySrc(lesson);
+            setCreating({ date, period });
+            setCreateOpen(true);
+            return;
+          }
           if (lesson.date.slice(0, 10) === date && lesson.period === period) return;
+          if (lesson.status === 'TAUGHT') {
+            toast.warning('Tiết đã dạy không chuyển được. Giữ Ctrl (hoặc Alt) khi thả để sao chép.');
+            return;
+          }
           const occupant = (cell.get(target) ?? []).find((l) => l.id !== lesson.id && l.status !== 'RESCHEDULED') ?? null;
           setPendingMove({ kind: 'lesson', lesson, date, period, occupant });
         } else {
@@ -204,12 +340,29 @@ export function SchedulePage() {
       [cell],
     ),
   );
-  const canDragLesson = (l: TimetableLesson) => l.status !== 'TAUGHT' && l.status !== 'RESCHEDULED';
+  // Tiết đã dạy vẫn kéo được để sao chép (Ctrl); tiết đã đổi đi thì không
+  const canDragLesson = (l: TimetableLesson) => !selecting && l.status !== 'RESCHEDULED';
   const dragLesson = (l: TimetableLesson) =>
     canDragLesson(l)
-      ? { onPointerDown: onPointerDown({ kind: 'lesson', data: l, label: `Lớp ${l.class.name}`, color: '#1e2b4a' }), onClickCapture: guardClick }
+      ? {
+          onPointerDown: onPointerDown({
+            kind: 'lesson',
+            data: l,
+            label: `Lớp ${l.class.name}`,
+            color: '#1e2b4a',
+          }),
+          onClickCapture: guardClick,
+        }
       : {};
-  const dragEvent = (ev: CalendarEventItem) => ({ onPointerDown: onPointerDown({ kind: 'event', data: ev, label: ev.title, color: eventColor(ev) }), onClickCapture: guardClick });
+  const dragEvent = (ev: CalendarEventItem) => ({
+    onPointerDown: onPointerDown({
+      kind: 'event',
+      data: ev,
+      label: ev.title,
+      color: eventColor(ev),
+    }),
+    onClickCapture: guardClick,
+  });
   const dropCls = (key: string) => (drag?.over === key ? 'ring-2 ring-inset ring-sky-600 bg-sky-100/70' : drag ? 'bg-ivory-50/40' : '');
 
   return (
@@ -223,6 +376,9 @@ export function SchedulePage() {
         description="Bấm vào ô trống để xếp tiết, bấm vào tiết để đánh dấu đã dạy, nghỉ, đổi tiết. Sự kiện có giờ tự hiện trong ô các tiết trùng giờ, với màu thầy chọn."
         actions={
           <>
+            <Button variant={selecting ? 'primary' : 'secondary'} onClick={() => (selecting ? stopSelecting() : setSelecting(true))} aria-pressed={selecting}>
+              <CheckSquare aria-hidden className="size-4" /> {selecting ? 'Thoát chọn nhiều' : 'Chọn nhiều tiết'}
+            </Button>
             <Button variant="secondary" onClick={() => window.print()}>
               <Printer aria-hidden className="size-4" /> In tuần
             </Button>
@@ -300,6 +456,103 @@ export function SchedulePage() {
 
       {q.isError && <ErrorState className="mt-4" error={q.error} onRetry={() => q.refetch()} />}
 
+      {/* Thanh chế độ dán khi đang sao chép một tiết */}
+      {clip && (
+        <div
+          role="status"
+          className="sticky top-2 z-20 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-sm border border-grape-600/30 bg-grape-100 px-3 py-2 text-[13px] shadow-paper print:hidden"
+        >
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-grape-600 text-white">
+            <Copy aria-hidden className="size-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="break-words font-semibold text-grape-600">
+              Đang sao chép: Lớp {clip.class.name} · Tiết {clip.period} · {clip.startTime}–{clip.endTime}
+              {clip.room ? ` · ${clip.room}` : ''}
+            </div>
+            <div className="text-muted">
+              Bấm vào <b>ô trống</b> (có thể sang tuần khác) để dán. Mỗi lần dán đều mở hộp chỉnh chi tiết — sửa lớp, ngày, tiết, giờ, phòng, ghi chú trước khi lưu.
+            </div>
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => setClip(null)} className="shrink-0">
+            <X aria-hidden className="size-4" /> Xong
+          </Button>
+        </div>
+      )}
+
+      {/* Thanh chọn nhiều tiết */}
+      {selecting && (
+        <div
+          role="region"
+          aria-label="Thao tác với các tiết đã chọn"
+          className="sticky top-2 z-20 mt-4 rounded-sm border border-navy-300 bg-white px-3 py-2.5 text-[13px] shadow-paper print:hidden"
+        >
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-navy-900 font-semibold text-white tabular">{picked.size}</span>
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold text-navy-900">{picked.size ? `Đã chọn ${picked.size} tiết` : 'Bấm vào các tiết để chọn'}</div>
+              <div className="text-[12px] text-muted">
+                Chọn được ở nhiều tuần. Mẹo: giữ <kbd className="rounded-xs border border-ivory-300 bg-ivory-50 px-1 text-[11px]">Shift</kbd> rồi bấm một tiết để vào nhanh chế độ
+                này.
+              </div>
+            </div>
+            <Button variant="ghost" size="sm" onClick={stopSelecting} className="shrink-0">
+              <X aria-hidden className="size-4" /> Xong
+            </Button>
+          </div>
+
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-[12px] font-medium text-subtle">Chọn nhanh:</span>
+            <button
+              type="button"
+              onClick={() => pickMany(lessons.filter((l) => l.status !== 'RESCHEDULED'))}
+              className="rounded-full border border-ivory-300 px-2.5 py-1 text-[12px] font-medium hover:border-navy-300 hover:bg-ivory-100"
+            >
+              Cả tuần này
+            </button>
+            {legend.map((c) => {
+              const ls = active.filter((l) => l.class.id === c.id);
+              const all = ls.every((l) => picked.has(l.id));
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => pickMany(ls)}
+                  aria-pressed={all}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium',
+                    all ? 'border-navy-900 bg-navy-900 text-white' : 'border-ivory-300 hover:border-navy-300 hover:bg-ivory-100',
+                  )}
+                >
+                  <span aria-hidden className={cn('size-2 rounded-full', classColor(c.id).dot)} /> {c.name}
+                  <span className={cn('tabular', all ? 'text-white/80' : 'text-subtle')}>{ls.length}</span>
+                </button>
+              );
+            })}
+            {picked.size > 0 && (
+              <button type="button" onClick={() => setPicked(new Map())} className="ml-1 text-[12px] text-navy-700 hover:underline">
+                Bỏ chọn tất cả
+              </button>
+            )}
+          </div>
+
+          <div className="mt-2.5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+            <Button size="sm" variant="secondary" disabled={!picked.size} onClick={() => setBulkColor('color')}>
+              <Palette aria-hidden className="size-4 text-grape-600" /> Đổi màu ô
+            </Button>
+            <Button size="sm" variant="secondary" disabled={!picked.size} onClick={() => setBulkColor('labelColor')}>
+              <Type aria-hidden className="size-4 text-coral-600" /> Màu tên lớp
+            </Button>
+            <Button size="sm" variant="secondary" disabled={!picked.size} onClick={() => setBulkEdit(true)}>
+              <PenLine aria-hidden className="size-4 text-sky-600" /> Sửa thông tin
+            </Button>
+            <Button size="sm" variant="danger" disabled={!picked.size} onClick={() => setBulkDelete(true)}>
+              <Trash2 aria-hidden className="size-4" /> Xoá
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* ───────── Điện thoại: xem từng ngày ───────── */}
       {mobileView === 'day' && (
         <div className="mt-5 md:hidden print:hidden">
@@ -361,7 +614,7 @@ export function SchedulePage() {
                       <div className="flex min-w-0 flex-col gap-1">
                         {ls.map((l) => (
                           <div key={l.id} className="h-11">
-                            <LessonChip lesson={l} onOpen={() => setOpened(l)} />
+                            <LessonChip lesson={l} onOpen={onLessonClick(l)} selected={selecting ? picked.has(l.id) : undefined} />
                           </div>
                         ))}
                         {evs.map((ev) => (
@@ -373,10 +626,24 @@ export function SchedulePage() {
                     ) : (
                       <button
                         type="button"
-                        onClick={() => openCreate(mobileDay, p)}
-                        className="flex min-h-11 items-center gap-1.5 rounded-xs border border-dashed border-ivory-300 px-3 text-[13px] text-subtle hover:border-navy-300 hover:text-ink"
+                        onClick={() => fillCell(mobileDay, p)}
+                        className={cn(
+                          'flex min-h-11 min-w-0 items-center gap-1.5 rounded-xs border border-dashed px-3 text-[13px]',
+                          clip ? 'border-grape-600/50 bg-grape-100/60 font-medium text-grape-600' : 'border-ivory-300 text-subtle hover:border-navy-300 hover:text-ink',
+                        )}
                       >
-                        <Plus aria-hidden className="size-3.5" /> Xếp tiết {p}
+                        {clip ? (
+                          <>
+                            <ClipboardPaste aria-hidden className="size-3.5 shrink-0" />{' '}
+                            <span className="truncate">
+                              Dán lớp {clip.class.name} vào tiết {p}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Plus aria-hidden className="size-3.5" /> Xếp tiết {p}
+                          </>
+                        )}
                       </button>
                     )}
                   </li>
@@ -411,7 +678,9 @@ export function SchedulePage() {
                   d === today ? 'bg-sun-100' : i === 6 ? 'bg-coral-100/60' : 'bg-ivory-100',
                 )}
               >
-                <div className={cn('text-[10px] font-semibold uppercase md:text-[12px] md:tracking-wide', d === today ? 'text-amber-600' : i === 6 ? 'text-coral-600' : 'text-subtle')}>
+                <div
+                  className={cn('text-[10px] font-semibold uppercase md:text-[12px] md:tracking-wide', d === today ? 'text-amber-600' : i === 6 ? 'text-coral-600' : 'text-subtle')}
+                >
                   <span className="md:hidden print:hidden">{dowShort(d)}</span>
                   <span className="hidden md:inline print:inline">{dowLong(d)}</span>
                 </div>
@@ -427,7 +696,11 @@ export function SchedulePage() {
               <span className="[writing-mode:vertical-rl] md:[writing-mode:horizontal-tb]">Sự kiện</span>
             </div>
             {days.map((d) => (
-              <div key={`ev-${d}`} data-drop={`${d}#ev`} className={cn('min-h-8 space-y-0.5 border-b border-r border-ivory-300 p-0.5 last:border-r-0 md:min-h-9 md:p-1', dropCls(`${d}#ev`))}>
+              <div
+                key={`ev-${d}`}
+                data-drop={`${d}#ev`}
+                className={cn('min-h-8 space-y-0.5 border-b border-r border-ivory-300 p-0.5 last:border-r-0 md:min-h-9 md:p-1', dropCls(`${d}#ev`))}
+              >
                 {(allDayOn.get(d) ?? []).map((ev) => (
                   <div key={ev.id} className="h-5 cursor-grab touch-manipulation select-none [-webkit-touch-callout:none] md:h-6" {...dragEvent(ev)}>
                     <EventChip ev={ev} onOpen={() => setOpenedEvent(ev)} />
@@ -445,21 +718,38 @@ export function SchedulePage() {
             ))}
 
             {[
-              { label: 'Buổi sáng', icon: Sun, periods: MORNING, hidden: false },
-              { label: 'Buổi chiều', icon: Sunset, periods: AFTERNOON, hidden: !showAfternoon },
+              {
+                label: 'Buổi sáng',
+                icon: Sun,
+                periods: MORNING,
+                hidden: false,
+              },
+              {
+                label: 'Buổi chiều',
+                icon: Sunset,
+                periods: AFTERNOON,
+                hidden: !showAfternoon,
+              },
             ].map((block) => (
               <Fragment key={block.label}>
                 <div className={cn('border-b border-r border-ivory-300 bg-chalk-900 py-0.5 text-center', block.hidden && 'hidden print:block')}>
                   <block.icon aria-hidden className="mx-auto size-3 text-sun-500 md:size-3.5" />
                 </div>
-                <div className={cn('chalkboard col-span-7 border-b border-ivory-300 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-ivory-50/90 md:px-3 md:text-[11px]', block.hidden && 'hidden print:block')}>
+                <div
+                  className={cn(
+                    'chalkboard col-span-7 border-b border-ivory-300 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-ivory-50/90 md:px-3 md:text-[11px]',
+                    block.hidden && 'hidden print:block',
+                  )}
+                >
                   {block.label}
                 </div>
                 {block.periods.map((p) => (
                   <Fragment key={p}>
                     <div className={cn('flex flex-col items-center justify-center border-b border-r border-ivory-300 bg-ivory-50', block.hidden && 'hidden print:flex')}>
                       <span className="hidden text-[10px] font-semibold uppercase text-subtle md:block">Tiết</span>
-                      <span className="tabular font-serif text-[12px] font-semibold leading-4 text-navy-900 md:text-[20px] md:leading-6 print:!text-[13px] print:!leading-4">{p}</span>
+                      <span className="tabular font-serif text-[12px] font-semibold leading-4 text-navy-900 md:text-[20px] md:leading-6 print:!text-[13px] print:!leading-4">
+                        {p}
+                      </span>
                       <span className="tabular hidden text-[9px] leading-3 text-subtle md:block print:block">{DEFAULT_BELL_SCHEDULE[p]?.start}</span>
                     </div>
                     {days.map((d, i) => {
@@ -482,12 +772,8 @@ export function SchedulePage() {
                           ) : items ? (
                             <div className="flex h-full flex-col gap-0.5 md:gap-1">
                               {ls.map((l) => (
-                                <div
-                                  key={l.id}
-                                  className={cn('min-h-0 flex-1 select-none [-webkit-touch-callout:none]', canDragLesson(l) && 'cursor-grab')}
-                                  {...dragLesson(l)}
-                                >
-                                  <LessonChip lesson={l} dense={items > 1} onOpen={() => setOpened(l)} />
+                                <div key={l.id} className={cn('min-h-0 flex-1 select-none [-webkit-touch-callout:none]', canDragLesson(l) && 'cursor-grab')} {...dragLesson(l)}>
+                                  <LessonChip lesson={l} dense={items > 1} onOpen={onLessonClick(l)} selected={selecting ? picked.has(l.id) : undefined} />
                                 </div>
                               ))}
                               {evs.map((ev) => (
@@ -496,6 +782,17 @@ export function SchedulePage() {
                                 </div>
                               ))}
                             </div>
+                          ) : clip ? (
+                            <button
+                              type="button"
+                              onClick={() => fillCell(d, p)}
+                              aria-label={`Dán lớp ${clip.class.name} vào tiết ${p}, ${dowLong(d)} ${dayMonth(d)}`}
+                              title={`Dán lớp ${clip.class.name} vào ô này`}
+                              className="flex size-full min-w-0 items-center justify-center gap-1 rounded-xs border border-dashed border-grape-600/40 text-[11.5px] font-medium text-grape-600/70 transition-colors hover:border-grape-600 hover:bg-grape-100 hover:text-grape-600 print:hidden"
+                            >
+                              <ClipboardPaste aria-hidden className="size-3.5 shrink-0" />
+                              <span className="hidden truncate md:inline">Dán</span>
+                            </button>
                           ) : (
                             <>
                               {/* Điện thoại: chạm → hộp chọn */}
@@ -543,8 +840,11 @@ export function SchedulePage() {
             </span>
           ))}
           <span className="text-subtle print:hidden">
-            <span className="md:hidden">Chạm vào thứ để xem chi tiết ngày. Nhấn giữ một tiết rồi kéo để chuyển.</span>
-            <span className="hidden md:inline">Kéo thả tiết hoặc sự kiện sang ô khác để chuyển (có xác nhận).</span>
+            <span className="md:hidden">Chạm vào thứ để xem chi tiết ngày. Nhấn giữ một tiết rồi kéo để chuyển. Sao chép: mở tiết → “Sao chép tiết này”.</span>
+            <span className="hidden md:inline">
+              Kéo thả để chuyển tiết. Giữ <kbd className="rounded-xs border border-ivory-300 bg-white px-1 text-[11px]">Ctrl</kbd> khi thả để <b>sao chép</b>, hoặc mở tiết → “Sao
+              chép tiết này”.
+            </span>
           </span>
           <button type="button" onClick={() => setShowAfternoon((v) => !v)} className="ml-auto text-navy-700 hover:underline print:hidden">
             {showAfternoon ? 'Ẩn buổi chiều' : 'Hiện buổi chiều'}
@@ -552,10 +852,13 @@ export function SchedulePage() {
         </div>
       </div>
 
-      <CreateLessonDialog open={createOpen} onClose={() => setCreateOpen(false)} initial={creating} />
-      <LessonDetailDialog lesson={opened} onClose={() => setOpened(null)} />
+      <CreateLessonDialog open={createOpen} onClose={() => setCreateOpen(false)} initial={creating} copyFrom={copySrc} />
+      <LessonDetailDialog lesson={opened} onClose={() => setOpened(null)} onCopy={startCopy} />
       <EventDialog open={eventOpen} onClose={() => setEventOpen(false)} date={eventDate} period={eventPeriod} />
       <MoveDialog pending={pendingMove} onClose={() => setPendingMove(null)} />
+      <BulkColorDialog field={bulkColor} lessons={pickedList} ids={pickedIds} onClose={() => setBulkColor(null)} onDone={bulkDone} />
+      <BulkEditDialog open={bulkEdit} ids={pickedIds} onClose={() => setBulkEdit(false)} onDone={bulkDone} />
+      <BulkDeleteDialog open={bulkDelete} ids={pickedIds} taught={pickedList.filter((l) => l.status === 'TAUGHT').length} onClose={() => setBulkDelete(false)} onDone={bulkDone} />
       {ghost}
       <Dialog open={!!cellMenu} onClose={() => setCellMenu(null)} size="sm" title={cellMenu ? `Tiết ${cellMenu.period} · ${dowLong(cellMenu.date)}, ${dmy(cellMenu.date)}` : ''}>
         {cellMenu && (
