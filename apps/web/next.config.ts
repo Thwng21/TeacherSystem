@@ -4,9 +4,11 @@ import type { NextConfig } from 'next';
  * Next.js KHÔNG chứa nghiệp vụ. `rewrites` chỉ proxy /api/v1/* sang NestJS để trình duyệt
  * làm việc với một origin duy nhất (cookie refresh httpOnly là first-party).
  */
-const API_INTERNAL_URL = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
-
 const dev = process.env.NODE_ENV !== 'production';
+
+/** API đã deploy (Render). Đặt API_INTERNAL_URL để trỏ sang máy chủ khác; chạy dev mặc định là API trên máy. */
+const DEPLOYED_API = 'https://teachersystem.onrender.com';
+const API_INTERNAL_URL = (process.env.API_INTERNAL_URL || (dev ? 'http://localhost:4000' : DEPLOYED_API)).replace(/\/+$/, '');
 
 /**
  * Content-Security-Policy: chỉ tải mã/ảnh/kết nối từ chính trang web; khung nhúng duy nhất được phép là Scratch.

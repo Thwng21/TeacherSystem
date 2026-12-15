@@ -8,8 +8,10 @@ import { AppConfig } from './config/app-config';
 /** Cấu hình dùng chung cho main.ts và e2e test để môi trường test giống thật. */
 export function setupApp(app: INestApplication, config: AppConfig): void {
   const express = app as NestExpressApplication;
-  // "1", "2"… = số hop proxy tin cậy (Express chỉ hiểu dạng số); còn lại là danh sách IP/subnet như "loopback".
-  express.set('trust proxy', /^\d+$/.test(config.trustProxy) ? Number(config.trustProxy) : config.trustProxy);
+  // "1", "2"… = số hop proxy tin cậy; "true"/"false" = tin mọi proxy / không tin; còn lại là danh sách IP/subnet như "loopback".
+  // (Chuỗi "true" đưa thẳng cho Express sẽ bị hiểu là địa chỉ IP và làm sập máy chủ.)
+  const tp = config.trustProxy.trim().toLowerCase();
+  express.set('trust proxy', /^\d+$/.test(tp) ? Number(tp) : tp === 'true' ? true : tp === 'false' ? false : config.trustProxy);
   express.disable('x-powered-by');
   // Xuất PDF gửi kèm HTML tờ đề (vài trăm KB) — nới giới hạn JSON mặc định 100 KB
   express.useBodyParser('json', { limit: '4mb' });
