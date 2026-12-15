@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowRightLeft, CalendarCheck2, CalendarX2, Copy, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { DEFAULT_BELL_SCHEDULE, TIMETABLE_STATUS_LABELS } from '@teacheros/shared';
+import { bellOf, bellSessions, periodCount, TIMETABLE_STATUS_LABELS } from '@teacheros/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -12,9 +12,9 @@ import { useClasses } from '@/features/classes/api';
 import { ApiError } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import type { CalendarEventItem, CalendarEventType, TimetableLesson } from '@/types/teaching';
-import { useCreateEvent, useCreateLesson, useDeleteEvent, useDeleteLesson, useRescheduleLesson, useUpdateEvent, useUpdateLesson } from './api';
+import { useBellSchedule, useCreateEvent, useCreateLesson, useDeleteEvent, useDeleteLesson, useRescheduleLesson, useUpdateEvent, useUpdateLesson } from './api';
 import { LessonLinks } from './lesson-links';
-import { classColor, dmy, dowLong, hhmm, PERIODS, ymdOf } from './week-utils';
+import { classColor, dmy, dowLong, hhmm, ymdOf } from './week-utils';
 
 const errMsg = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
@@ -38,24 +38,32 @@ function PeriodTimeFields({
   end: string;
   onChange: (v: { period: number; start: string; end: string }) => void;
 }) {
+  const bell = useBellSchedule();
+  const sessions = bellSessions(bell);
+  const inBell = sessions.some((s) => s.periods.includes(period));
   return (
     <div className="grid grid-cols-2 gap-3 sm:col-span-2 sm:grid-cols-3">
-      <Field label="Tiết" required className="col-span-2 sm:col-span-1">
+      <Field label={bell.unit} required className="col-span-2 sm:col-span-1">
         {(p) => (
           <Select
             {...p}
             value={period}
             onChange={(e) => {
               const n = Number(e.target.value);
-              const bell = DEFAULT_BELL_SCHEDULE[n];
-              onChange({ period: n, start: bell.start, end: bell.end });
+              const b = bellOf(bell, n);
+              onChange({ period: n, start: b?.start ?? start, end: b?.end ?? end });
             }}
           >
-            {PERIODS.map((n) => (
-              <option key={n} value={n}>
-                Tiết {n} {n <= 5 ? '(sáng)' : '(chiều)'}
-              </option>
+            {sessions.map((s) => (
+              <optgroup key={s.index} label={s.label}>
+                {s.periods.map((n) => (
+                  <option key={n} value={n}>
+                    {bell.unit} {n} · {bellOf(bell, n)?.start}
+                  </option>
+                ))}
+              </optgroup>
             ))}
+            {!inBell && <option value={period}>{bell.unit} {period} (ngoài khung giờ)</option>}
           </Select>
         )}
       </Field>
@@ -98,6 +106,10 @@ export function CreateLessonDialog({
   // Phòng: đúng lớp của tiết gốc → giữ phòng tiết gốc; đổi sang lớp khác → phòng mặc định của lớp đó
   const copyRef = useRef<TimetableLesson | null>(null);
   copyRef.current = open ? copyFrom : null;
+  // Khung giờ của thầy: đọc qua ref để không đặt lại form khi khung giờ tải xong giữa chừng
+  const bell = useBellSchedule();
+  const bellRef = useRef(bell);
+  bellRef.current = bell;
 
   const [classId, setClassId] = useState('');
   const [date, setDate] = useState('');
@@ -119,7 +131,8 @@ export function CreateLessonDialog({
     if (copyFrom) {
       // Cùng số tiết → giữ đúng giờ của tiết gốc (có thể đã chỉnh tay); khác tiết → giờ chuông của tiết mới
       const same = p === copyFrom.period;
-      setTime({ period: p, start: same ? copyFrom.startTime : DEFAULT_BELL_SCHEDULE[p].start, end: same ? copyFrom.endTime : DEFAULT_BELL_SCHEDULE[p].end });
+      const b = bellOf(bellRef.current, p);
+      setTime({ period: p, start: same || !b ? copyFrom.startTime : b.start, end: same || !b ? copyFrom.endTime : b.end });
       setClassId(copyFrom.class.id);
       setSubject(copyFrom.subject || 'Tin học');
       setRoom(copyFrom.room ?? '');
@@ -128,7 +141,8 @@ export function CreateLessonDialog({
       setRepeat(false);
       return;
     }
-    setTime({ period: p, start: DEFAULT_BELL_SCHEDULE[p].start, end: DEFAULT_BELL_SCHEDULE[p].end });
+    const b = bellOf(bellRef.current, p) ?? bellRef.current.times[0];
+    setTime({ period: p, start: b.start, end: b.end });
     setSubject('Tin học');
     setNote('');
     setMakeup(false);
@@ -622,6 +636,8 @@ export function EventDialog({ open, onClose, date, period }: { open: boolean; on
   const [color, setColor] = useState(EVENT_TYPES.MEETING.color);
   const [colorTouched, setColorTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const bell = useBellSchedule();
+  const bellTimes = bell.times.slice(0, periodCount(bell)).map((b, i) => [i + 1, b] as const);
 
   useEffect(() => {
     if (!open) return;
@@ -646,8 +662,11 @@ export function EventDialog({ open, onClose, date, period }: { open: boolean; on
     if (!title.trim()) return setError('Nhập tên sự kiện');
     if (!day) return setError('Chọn ngày');
     if (mode === 'PERIOD' && pTo < pFrom) return setError('Tiết kết thúc phải từ tiết bắt đầu trở đi');
-    const s = allDay ? '00:00' : mode === 'PERIOD' ? DEFAULT_BELL_SCHEDULE[pFrom].start : start;
-    const en = allDay ? '23:59' : mode === 'PERIOD' ? DEFAULT_BELL_SCHEDULE[pTo].end : end;
+    const bf = bellOf(bell, pFrom);
+    const bt = bellOf(bell, pTo);
+    if (mode === 'PERIOD' && (!bf || !bt)) return setError('Tiết đã chọn không có trong khung giờ');
+    const s = allDay ? '00:00' : mode === 'PERIOD' ? bf!.start : start;
+    const en = allDay ? '23:59' : mode === 'PERIOD' ? bt!.end : end;
     if (en <= s) return setError('Giờ kết thúc phải sau giờ bắt đầu');
     try {
       await create.mutateAsync({
@@ -735,9 +754,9 @@ export function EventDialog({ open, onClose, date, period }: { open: boolean; on
                     if (pTo < v) setPTo(v);
                   }}
                 >
-                  {Object.entries(DEFAULT_BELL_SCHEDULE).map(([k, b]) => (
+                  {bellTimes.map(([k, b]) => (
                     <option key={k} value={k}>
-                      Tiết {k} ({b.start})
+                      {bell.unit} {k} ({b.start})
                     </option>
                   ))}
                 </Select>
@@ -746,11 +765,11 @@ export function EventDialog({ open, onClose, date, period }: { open: boolean; on
             <Field label="Đến hết tiết">
               {(p) => (
                 <Select {...p} value={pTo} onChange={(e) => setPTo(Number(e.target.value))}>
-                  {Object.entries(DEFAULT_BELL_SCHEDULE)
-                    .filter(([k]) => Number(k) >= pFrom)
+                  {bellTimes
+                    .filter(([k]) => k >= pFrom)
                     .map(([k, b]) => (
                       <option key={k} value={k}>
-                        Tiết {k} ({b.end})
+                        {bell.unit} {k} ({b.end})
                       </option>
                     ))}
                 </Select>

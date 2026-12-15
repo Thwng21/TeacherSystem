@@ -4,6 +4,7 @@ import {
   BookOpenText,
   CalendarDays,
   ClipboardCheck,
+  FilePenLine,
   FileQuestion,
   FolderOpen,
   Gamepad2,
@@ -49,6 +50,7 @@ export const TEACHER_NAV: NavGroup[] = [
       { label: 'Thời khóa biểu', href: '/teacher/schedule', icon: CalendarDays, tint: 'sky' },
       { label: 'Phân phối chương trình', href: '/teacher/curriculum', icon: BookMarked, tint: 'teal' },
       { label: 'Giáo án', href: '/teacher/lesson-plans', icon: BookOpenText, tint: 'leaf' },
+      { label: 'Tạo đề', href: '/teacher/exams', icon: FilePenLine, tint: 'rose', badge: 'Mới' },
     ],
   },
   {

@@ -20,6 +20,23 @@ export function QuestionHead({ index, type, points, extra }: { index: number; ty
   );
 }
 
+/** Tên phần, hiện ở câu đầu tiên của mỗi phần (đề tạo từ mẫu). */
+export function QuestionContext({ list, index, tag: Tag = 'div' }: { list: { section?: string }[]; index: number; tag?: 'div' | 'li' }) {
+  const title = list[index]?.section?.trim();
+  if (!title || (index > 0 && list[index - 1]?.section?.trim() === title)) return null;
+  return (
+    <Tag className="list-none pt-2">
+      <h3 className="border-b-2 border-navy-900 pb-1 font-serif text-[17px] font-semibold text-navy-900">{title}</h3>
+    </Tag>
+  );
+}
+
+/** Đoạn dẫn dùng chung in trước câu: hướng dẫn, bài đọc, hội thoại… */
+export function QuestionIntro({ text }: { text?: string }) {
+  if (!text?.trim()) return null;
+  return <div className="mb-3 whitespace-pre-wrap break-words rounded-xs border-l-4 border-sky-600 bg-sky-100/40 px-3 py-2 text-[14.5px] leading-7 text-ink">{text}</div>;
+}
+
 /** Học sinh trả lời một câu. */
 export function AnswerInput({ q, value, onChange, disabled }: { q: PublicQuestion; value: QuestionAnswer | undefined; onChange: (v: QuestionAnswer) => void; disabled?: boolean }) {
   switch (q.type) {

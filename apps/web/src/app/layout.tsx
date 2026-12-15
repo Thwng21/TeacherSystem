@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Be_Vietnam_Pro, Source_Serif_4 } from 'next/font/google';
+import { AppSplash } from '@/components/layout/app-splash';
 import { Providers } from './providers';
 import './globals.css';
 
@@ -23,12 +24,13 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = { themeColor: '#12213a' };
+export const viewport: Viewport = { themeColor: '#1a37a8' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="vi" className={`${sans.variable} ${serif.variable}`}>
       <body>
+        <AppSplash />
         <Providers>{children}</Providers>
       </body>
     </html>

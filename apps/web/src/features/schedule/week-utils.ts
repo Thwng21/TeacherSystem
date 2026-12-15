@@ -80,6 +80,3 @@ export function classColor(classId: string): ClassColor {
   return CLASS_COLORS[h % CLASS_COLORS.length];
 }
 
-export const PERIODS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
-export const MORNING = [1, 2, 3, 4, 5];
-export const AFTERNOON = [6, 7, 8, 9, 10];

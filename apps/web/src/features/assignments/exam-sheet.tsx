@@ -6,16 +6,24 @@ import { Fragment, type CSSProperties, type ReactNode } from 'react';
 import {
   answerKeyText,
   blankText,
-  examParts,
-  examVersion,
+  examGroups,
+  printVersions,
+  lettersOnly,
   optionColumns,
   parseBlanks,
+  partOf,
   questionImageUrl,
+  questionNumbers,
   type AssessmentQuestion,
+  type ExamGroup,
   type PaperLayout,
+  type PartKey,
 } from '@teacheros/shared';
+import { HskAnswerCard } from './hsk-answer-card';
 
 const L = (i: number) => String.fromCharCode(65 + i);
+/** Đáp án dạng chữ cố định (TRUE/FALSE/NOT GIVEN, √/×, i–viii) ghi nguyên chữ trong bảng đáp án. */
+const FIXED_KEY = /^(true|false|not given|yes|no|√|×|x{0,1}(i{1,3}|iv|v|vi{1,3}|ix|x))$/i;
 const pt = (n: number) => n.toLocaleString('vi-VN', { minimumFractionDigits: n % 1 ? undefined : 1, maximumFractionDigits: 2 });
 
 const S = {
@@ -56,8 +64,14 @@ function Header({ layout, code, totalPoints }: { layout: PaperLayout; code: numb
       <tbody>
         <tr>
           <td style={{ ...S.cell, ...S.center, width: '42%' }}>
-            {layout.agency && <p style={{ ...S.p, textTransform: 'uppercase' }}>{layout.agency}</p>}
-            <p style={{ ...S.p, fontWeight: 'bold', textTransform: 'uppercase' }}>{layout.school || '…………………………'}</p>
+            {layout.agency && (
+              <p data-edit="L:agency" style={{ ...S.p, textTransform: 'uppercase' }}>
+                {layout.agency}
+              </p>
+            )}
+            <p data-edit="L:school" style={{ ...S.p, fontWeight: 'bold', textTransform: 'uppercase' }}>
+              {layout.school || '…………………………'}
+            </p>
             {/* Gạch ngang ngắn dưới tên trường: viền trên của một ô bảng — Word và trình duyệt vẽ giống nhau */}
             <table {...{ align: 'center' }} style={{ borderCollapse: 'collapse', width: '36%', margin: '1pt auto 0' }}>
               <tbody>
@@ -77,17 +91,34 @@ function Header({ layout, code, totalPoints }: { layout: PaperLayout; code: numb
             )}
           </td>
           <td style={{ ...S.cell, ...S.center }}>
-            <p style={{ ...S.p, fontWeight: 'bold', textTransform: 'uppercase' }}>{layout.examName}</p>
-            <p style={{ ...S.p, fontWeight: 'bold' }}>
-              Môn: {layout.subject}
-              {layout.gradeLabel ? ` – ${layout.gradeLabel}` : ''}
+            <p data-edit="L:examName" style={{ ...S.p, fontWeight: 'bold', textTransform: 'uppercase' }}>
+              {layout.examName}
             </p>
-            {layout.schoolYear && <p style={S.p}>Năm học: {layout.schoolYear}</p>}
+            <p style={{ ...S.p, fontWeight: 'bold' }}>
+              Môn: <span data-edit="L:subject">{layout.subject}</span>
+              {layout.gradeLabel ? (
+                <>
+                  {' – '}
+                  <span data-edit="L:gradeLabel">{layout.gradeLabel}</span>
+                </>
+              ) : (
+                ''
+              )}
+            </p>
+            {layout.schoolYear && (
+              <p style={S.p}>
+                Năm học: <span data-edit="L:schoolYear">{layout.schoolYear}</span>
+              </p>
+            )}
             <p style={S.p}>
-              Thời gian làm bài: {layout.duration}
+              Thời gian làm bài: <span data-edit="L:duration">{layout.duration}</span>
               {totalPoints !== 10 ? ` · Thang điểm ${totalPoints}` : ''}
             </p>
-            {layout.note && <p style={{ ...S.p, fontStyle: 'italic' }}>{layout.note}</p>}
+            {layout.note && (
+              <p data-edit="L:note" style={{ ...S.p, fontStyle: 'italic' }}>
+                {layout.note}
+              </p>
+            )}
           </td>
         </tr>
       </tbody>
@@ -173,10 +204,21 @@ function StudentBox({ layout, withScore = true, withProctors = true }: { layout:
   );
 }
 
-/** Đánh số câu theo thứ tự in (phần I, II, III… liên tiếp). */
-function numbered(questions: AssessmentQuestion[]) {
-  let no = 0;
-  return examParts(questions).map((p) => ({ ...p, items: p.questions.map((q) => ({ q, no: ++no })) }));
+/** Các câu theo dạng phần (trắc nghiệm / Đúng–Sai / trả lời ngắn / tự luận), mang số thứ tự in. */
+function numbered(questions: AssessmentQuestion[], layout: PaperLayout) {
+  const nums = questionNumbers(questions, layout.restartNumbering, layout.startNumber);
+  const items = examGroups(questions).flatMap((g) => g.questions.map((q) => ({ q, no: nums.get(q.id) ?? 0 })));
+  return (key: PartKey) => items.filter((x) => partOf(x.q.type) === key);
+}
+
+/** Nhãn số câu: "Câu 3", "Question 3" hoặc chỉ "3". */
+const qLabel = (layout: PaperLayout, no: number) => (layout.numberLabel ? `${layout.numberLabel} ${no}` : `${no}`);
+
+/** Dạng phần chung của một phần in (để biết phần nào làm trên phiếu trả lời). */
+function groupKind(g: ExamGroup): PartKey | null {
+  if (g.kind) return g.kind;
+  const kinds = new Set(g.questions.map((q) => partOf(q.type)));
+  return kinds.size === 1 ? [...kinds][0] : null;
 }
 
 /**
@@ -200,15 +242,20 @@ export function byColumns<T>(items: T[], cols: number): (T | null)[][] {
 
 /** Phiếu trả lời: trắc nghiệm (ô trống hoặc khoanh tròn), Đúng/Sai, trả lời ngắn; tự luận khi in tờ riêng. */
 function AnswerSheet({ questions, layout, withEssay }: { questions: AssessmentQuestion[]; layout: PaperLayout; withEssay: boolean }) {
-  const parts = numbered(questions);
-  const choice = parts.find((p) => p.key === 'CHOICE')?.items ?? [];
-  const tf = layout.sheetAllParts ? (parts.find((p) => p.key === 'TRUE_FALSE')?.items ?? []) : [];
-  const short = layout.sheetAllParts ? (parts.find((p) => p.key === 'SHORT')?.items ?? []) : [];
-  const essay = withEssay ? (parts.find((p) => p.key === 'ESSAY')?.items ?? []) : [];
+  const of = numbered(questions, layout);
+  const choice = of('CHOICE');
+  const tf = layout.sheetAllParts ? of('TRUE_FALSE') : [];
+  const short = layout.sheetAllParts ? of('SHORT') : [];
+  const essay = withEssay ? of('ESSAY') : [];
   if (!choice.length && !tf.length && !short.length && !essay.length) return null;
   const bubbles = layout.bubbleStyle === 'bubbles';
   const chunk = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
   const tfCols = Math.max(0, ...tf.map((x) => (x.q.type === 'TRUE_FALSE' ? x.q.statements.length : 0)));
+  // Số vòng tròn mỗi câu; câu nhiều phương án (A–F…) cần ô rộng hơn → bớt số cột để phiếu luôn vừa khổ giấy
+  const optCount = (q: AssessmentQuestion) => (q.type === 'SINGLE_CHOICE' || q.type === 'MULTIPLE_CHOICE' ? q.options.length : 4);
+  const maxOpts = Math.max(0, ...choice.map((x) => optCount(x.q)));
+  const sheetCols = maxOpts <= 4 ? 4 : maxOpts <= 6 ? 3 : 2;
+  const bubbleGap = maxOpts <= 4 ? '3pt' : '1.5pt';
   return (
     <div style={{ marginTop: '8pt' }}>
       <p style={{ ...S.p, ...S.center, fontWeight: 'bold' }}>PHIẾU TRẢ LỜI</p>
@@ -218,20 +265,20 @@ function AnswerSheet({ questions, layout, withEssay }: { questions: AssessmentQu
             Trắc nghiệm nhiều lựa chọn <i style={{ fontWeight: 'normal' }}>{bubbles ? '(khoanh tròn hoặc tô kín chữ cái đúng)' : '(ghi chữ cái đáp án đúng vào ô)'}</i>
           </p>
           {bubbles ? (
-            <table style={S.table}>
+            <table style={{ ...S.table, tableLayout: 'fixed' }}>
               <tbody>
-                {byColumns(choice, 4).map((row, ri) => (
+                {byColumns(choice, sheetCols).map((row, ri) => (
                   <tr key={ri}>
                     {row.map((cell, ci) =>
                       cell ? (
-                        <td key={cell.no} style={{ ...S.bordered, width: '25%', whiteSpace: 'nowrap' }}>
-                          <b>{cell.no}.</b>{' '}
-                          <span style={{ fontFamily: BUBBLE_FONT, fontSize: '1.15em', letterSpacing: '3pt' }}>
-                            {Array.from({ length: cell.q.type === 'SINGLE_CHOICE' || cell.q.type === 'MULTIPLE_CHOICE' ? cell.q.options.length : 4 }, (_, k) => CIRCLED(k)).join(' ')}
+                        <td key={cell.no} style={{ ...S.bordered, width: `${100 / sheetCols}%`, overflowWrap: 'anywhere' }}>
+                          <b style={{ whiteSpace: 'nowrap' }}>{cell.no}.</b>{' '}
+                          <span style={{ fontFamily: BUBBLE_FONT, fontSize: '1.15em', letterSpacing: bubbleGap }}>
+                            {Array.from({ length: optCount(cell.q) }, (_, k) => CIRCLED(k)).join(' ')}
                           </span>
                         </td>
                       ) : (
-                        <td key={`e${ci}`} style={{ ...S.bordered, width: '25%' }} />
+                        <td key={`e${ci}`} style={{ ...S.bordered, width: `${100 / sheetCols}%` }} />
                       ),
                     )}
                   </tr>
@@ -299,7 +346,7 @@ function AnswerSheet({ questions, layout, withEssay }: { questions: AssessmentQu
           {short.map(({ q, no }) => (
             <Fragment key={no}>
               <p style={S.p}>
-                <b>Câu {no}:</b>{' '}
+                <b>{qLabel(layout, no)}:</b>{' '}
                 {q.type === 'FILL_BLANK'
                   ? parseBlanks(q.text)
                       .answers.map((_, k) => `(${k + 1}) ……………………`)
@@ -316,7 +363,7 @@ function AnswerSheet({ questions, layout, withEssay }: { questions: AssessmentQu
           <p style={{ ...S.p, fontWeight: 'bold', marginTop: '6pt' }}>Bài làm phần tự luận</p>
           {essay.map(({ q, no }) => (
             <div key={no}>
-              <p style={{ ...S.p, fontWeight: 'bold' }}>Câu {no}.</p>
+              <p style={{ ...S.p, fontWeight: 'bold' }}>{qLabel(layout, no)}.</p>
               <EssaySpace points={q.points} layout={layout} />
             </div>
           ))}
@@ -387,8 +434,8 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
       {/* Ảnh cạnh chữ: đặt trước đoạn văn, thả trôi trái/phải để chữ và phương án chạy bên cạnh */}
       {beside && <PrintImg id={img.id} pct={Math.min(img.width ?? 40, 60)} float={align === 'right' ? 'right' : 'left'} />}
       <p style={{ ...S.p, marginTop: '5pt', whiteSpace: 'pre-wrap' }}>
-        <b>Câu {no}</b>
-        {q.type === 'ESSAY' || q.type === 'TRUE_FALSE' ? <b> ({pt(q.points)} điểm)</b> : null}. {q.type === 'FILL_BLANK' ? q.prompt || 'Điền vào chỗ trống:' : q.prompt}
+        <b>{qLabel(layout, no)}</b>
+        {layout.showPoints && (q.type === 'ESSAY' || q.type === 'TRUE_FALSE') ? <b> ({pt(q.points)} điểm)</b> : null}. <span data-edit={`Q:${q.id}:prompt`}>{q.type === 'FILL_BLANK' ? q.prompt || 'Điền vào chỗ trống:' : q.prompt}</span>
         {q.type === 'MULTIPLE_CHOICE' && <i> (Có thể có nhiều đáp án đúng)</i>}
       </p>
       {img && !beside && (
@@ -402,6 +449,14 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
   switch (q.type) {
     case 'SINGLE_CHOICE':
     case 'MULTIPLE_CHOICE': {
+      // Phương án chỉ là chữ cái (câu nghe, chọn tranh): in gọn (A) (B) (C) trên một dòng
+      if (lettersOnly(q.options) && !q.optionImages?.some(Boolean))
+        return (
+          <div style={{ pageBreakInside: 'avoid' }}>
+            {head}
+            <p style={{ ...S.p, paddingLeft: '12pt', letterSpacing: '1pt' }}>{q.options.map((_, k) => `(${L(k)})`).join('    ')}</p>
+          </div>
+        );
       const cols = optionColumns(q.options, !!q.optionImages?.some(Boolean), layout.fontSize);
       const rows: number[][] = [];
       for (let i = 0; i < q.options.length; i += cols) rows.push(Array.from({ length: Math.min(cols, q.options.length - i) }, (_, k) => i + k));
@@ -417,7 +472,7 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
                       {/* Dấu cách không ngắt: chữ "A." luôn dính với nội dung phương án */}
                       <b>{L(k)}.</b>
                       {' '}
-                      {q.options[k]}
+                      <span data-edit={`Q:${q.id}:opt:${k}`} data-text={q.options[k]}>{q.options[k]}</span>
                       {q.optionImages?.[k] && (
                         <>
                           <br />
@@ -448,7 +503,9 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
               {q.statements.map((s, i) => (
                 <tr key={i}>
                   <td style={{ ...S.bordered, ...S.center }}>{String.fromCharCode(97 + i)})</td>
-                  <td style={S.bordered}>{s.text}</td>
+                  <td data-edit={`Q:${q.id}:stmt:${i}`} data-text={s.text} style={S.bordered}>
+                    {s.text}
+                  </td>
                   <td style={S.bordered} />
                   <td style={S.bordered} />
                 </tr>
@@ -461,10 +518,19 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
       return (
         <div style={{ pageBreakInside: 'avoid' }}>
           {head}
-          <p style={{ ...S.p, paddingLeft: '12pt', whiteSpace: 'pre-wrap' }}>{blankText(q.text)}</p>
+          <p data-edit={`Q:${q.id}:text`} style={{ ...S.p, paddingLeft: '12pt', whiteSpace: 'pre-wrap' }}>
+            {blankText(q.text)}
+          </p>
         </div>
       );
     case 'SHORT_ANSWER':
+      if (layout.paperStyle === 'worksheet')
+        return (
+          <div style={{ pageBreakInside: 'avoid' }}>
+            {head}
+            {layout.answerLinesShort && !HAS_BLANK.test(q.prompt) && <Lines n={layout.shortLines} />}
+          </div>
+        );
       return (
         <div style={{ pageBreakInside: 'avoid' }}>
           {head}
@@ -487,35 +553,68 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
 }
 
 function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQuestion[]; layout: PaperLayout; totalPoints: number }) {
-  const parts = examParts(questions);
+  const groups = examGroups(questions);
+  const nums = questionNumbers(questions, layout.restartNumbering, layout.startNumber);
   const raw = questions.reduce((t, q) => t + q.points, 0);
   const scale = (p: number) => (raw > 0 && Math.abs(raw - totalPoints) > 0.001 ? Math.round((p / raw) * totalPoints * 100) / 100 : p);
-  let no = 0;
-  const onSheet = (key: string) => layout.answerSheet !== 'none' && (key === 'CHOICE' || (layout.sheetAllParts && (key === 'TRUE_FALSE' || key === 'SHORT')) || (key === 'ESSAY' && layout.answerSheet === 'separate'));
+  const onSheet = (key: PartKey | null) =>
+    !!key && layout.answerSheet !== 'none' && (key === 'CHOICE' || (layout.sheetAllParts && (key === 'TRUE_FALSE' || key === 'SHORT')) || (key === 'ESSAY' && layout.answerSheet === 'separate'));
   const sheetHint = layout.answerSheet === 'separate' ? 'Học sinh làm bài trên phiếu trả lời.' : 'Học sinh ghi đáp án vào khung trả lời ở đầu đề.';
   return (
     <>
       {layout.answerSheet === 'top' && <AnswerSheet questions={questions} layout={layout} withEssay={false} />}
-      {parts.map((p) => (
-        <div key={p.key} style={{ marginTop: '9pt' }}>
-          <p style={{ ...S.p, fontWeight: 'bold' }}>
-            {parts.length > 1 ? `PHẦN ${p.roman}. ` : ''}
-            {p.title} ({pt(scale(p.points))} điểm)
-          </p>
-          {(onSheet(p.key) || p.hint) && <p style={{ ...S.p, fontStyle: 'italic' }}>{onSheet(p.key) ? sheetHint : p.hint}</p>}
-          {p.questions.map((q) => {
-            no += 1;
-            return (
+      {groups.map((g, gi) => {
+        // Đề thường: "PHẦN I. TRẮC NGHIỆM… (3,0 điểm)"; đề theo mẫu: in đúng tên phần, có/không kèm điểm
+        const title = g.kind ? `${groups.length > 1 ? `PHẦN ${g.roman}. ` : ''}${g.title}` : g.title;
+        if (layout.paperStyle === 'worksheet')
+          return (
+            <div key={g.id}>
+              {title && <WorksheetBar title={g.kind ? `DẠNG ${gi + 1}: ${g.title}` : title} count={g.questions.length} i={gi} edit={g.kind ? undefined : `S:${g.questions[0].id}`} />}
+              {g.questions.map((q) => (
+                <Fragment key={q.id}>
+                  {q.intro?.trim() && <WorksheetIntro text={q.intro.trim()} edit={`Q:${q.id}:intro`} />}
+                  <div data-edit={`Q:${q.id}`}>
+                    <QuestionBlock q={q} no={nums.get(q.id) ?? 0} layout={layout} />
+                  </div>
+                  {q.image?.wrap && <div style={{ clear: 'both' }} />}
+                </Fragment>
+              ))}
+            </div>
+          );
+        const kind = groupKind(g);
+        // Đề theo mẫu đã có lời dẫn riêng: chỉ nhắc làm trên phiếu khi phần không có đoạn dẫn
+        const hint = g.kind ? (onSheet(kind) ? sheetHint : g.hint) : onSheet(kind) && !g.questions[0]?.intro?.trim() ? sheetHint : '';
+        return (
+          <div key={g.id} style={{ marginTop: '9pt' }}>
+            {title && (
+              <p style={{ ...S.p, fontWeight: 'bold' }}>
+                {g.kind ? title : <span data-edit={`S:${g.questions[0].id}`}>{title}</span>}
+                {layout.showPoints ? ` (${pt(scale(g.points))} điểm)` : ''}
+              </p>
+            )}
+            {hint && <p style={{ ...S.p, fontStyle: 'italic' }}>{hint}</p>}
+            {g.questions.map((q) => (
               <Fragment key={q.id}>
-                <QuestionBlock q={q} no={no} layout={layout} />
+                {q.intro?.trim() && (
+                  <p data-edit={`Q:${q.id}:intro`} style={{ ...S.p, marginTop: '6pt', whiteSpace: 'pre-wrap' }}>
+                    {q.intro.trim()}
+                  </p>
+                )}
+                <div data-edit={`Q:${q.id}`}>
+                  <QuestionBlock q={q} no={nums.get(q.id) ?? 0} layout={layout} />
+                </div>
                 {q.image?.wrap && <div style={{ clear: 'both' }} />}
               </Fragment>
-            );
-          })}
-        </div>
-      ))}
-      <p style={{ ...S.p, ...S.center, marginTop: '12pt', fontWeight: 'bold' }}>{layout.endText}</p>
-      {(layout.infoSbd || layout.showProctors || layout.scoreStyle !== 'none') && (
+            ))}
+          </div>
+        );
+      })}
+      {layout.endText && (
+        <p style={{ ...S.p, ...S.center, marginTop: '12pt', fontWeight: 'bold' }}>
+          <span data-edit="L:endText">{layout.endText}</span>
+        </p>
+      )}
+      {layout.numberLabel !== '' && (layout.infoSbd || layout.showProctors || layout.scoreStyle !== 'none') && (
         <p style={{ ...S.p, ...S.center, fontStyle: 'italic', fontSize: '0.85em' }}>(Giáo viên coi kiểm tra không giải thích gì thêm)</p>
       )}
     </>
@@ -551,41 +650,39 @@ function KeyPage({ versions, layout, totalPoints, title }: { versions: { code: n
         {conv !== 1 ? ` (điểm từng câu đã quy đổi về thang ${totalPoints})` : ''}
       </p>
       {versions.map((v) => {
-        let no = 0;
-        const parts = examParts(v.questions);
+        const groups = examGroups(v.questions);
+        const nums = questionNumbers(v.questions, layout.restartNumbering, layout.startNumber);
         return (
           <div key={v.code ?? 0} style={{ marginTop: '8pt' }}>
             {v.code !== null && <p style={{ ...S.p, fontWeight: 'bold', textDecoration: 'underline' }}>Mã đề {v.code}</p>}
-            {parts.map((p) => {
-              const first = no;
-              no += p.questions.length;
-              const nums = p.questions.map((_, i) => first + i + 1);
+            {groups.map((g) => {
+              const choice = g.questions.filter((q) => q.type === 'SINGLE_CHOICE' || q.type === 'MULTIPLE_CHOICE');
+              const rest = g.questions.filter((q) => q.type !== 'SINGLE_CHOICE' && q.type !== 'MULTIPLE_CHOICE');
+              const title = g.kind ? `${groups.length > 1 ? `Phần ${g.roman}. ` : ''}${g.title.charAt(0) + g.title.slice(1).toLowerCase()}` : g.title;
               return (
-                <div key={p.key} style={{ marginTop: '4pt' }}>
+                <div key={g.id} style={{ marginTop: '4pt' }}>
                   <p style={{ ...S.p, fontWeight: 'bold' }}>
-                    {parts.length > 1 ? `Phần ${p.roman}. ` : ''}
-                    {p.title.charAt(0) + p.title.slice(1).toLowerCase()} ({pt(Math.round(p.points * conv * 100) / 100)} điểm)
+                    {title || 'Đáp án'} ({pt(Math.round(g.points * conv * 100) / 100)} điểm)
                   </p>
-                  {p.key === 'CHOICE' ? (
+                  {choice.length > 0 && (
                     <table style={S.table}>
                       <tbody>
-                        {Array.from({ length: Math.ceil(nums.length / 10) }, (_, r) => nums.slice(r * 10, r * 10 + 10)).map((row, ri) => (
+                        {Array.from({ length: Math.ceil(choice.length / 10) }, (_, r) => choice.slice(r * 10, r * 10 + 10)).map((row, ri) => (
                           <Fragment key={ri}>
                             <tr key={`n${ri}`}>
                               <td style={{ ...S.bordered, ...S.center, fontWeight: 'bold', width: '12%' }}>Câu</td>
-                              {row.map((n) => (
-                                <td key={n} style={{ ...S.bordered, ...S.center }}>
-                                  {n}
+                              {row.map((q) => (
+                                <td key={q.id} style={{ ...S.bordered, ...S.center }}>
+                                  {nums.get(q.id)}
                                 </td>
                               ))}
                             </tr>
                             <tr key={`k${ri}`}>
                               <td style={{ ...S.bordered, ...S.center, fontWeight: 'bold' }}>Đáp án</td>
-                              {row.map((n) => {
-                                const q = p.questions[n - first - 1];
-                                const key = q.type === 'SINGLE_CHOICE' ? L(q.answer) : q.type === 'MULTIPLE_CHOICE' ? q.answers.map(L).join(',') : '';
+                              {row.map((q) => {
+                                const key = q.type === 'SINGLE_CHOICE' ? (FIXED_KEY.test(q.options[q.answer] ?? '') ? q.options[q.answer] : L(q.answer)) : q.type === 'MULTIPLE_CHOICE' ? q.answers.map(L).join(',') : '';
                                 return (
-                                  <td key={n} style={{ ...S.bordered, ...S.center, fontWeight: 'bold' }}>
+                                  <td key={q.id} style={{ ...S.bordered, ...S.center, fontWeight: 'bold', fontSize: key.length > 3 ? '0.8em' : undefined }}>
                                     {key}
                                   </td>
                                 );
@@ -595,17 +692,18 @@ function KeyPage({ versions, layout, totalPoints, title }: { versions: { code: n
                         ))}
                       </tbody>
                     </table>
-                  ) : (
-                    <table style={S.table}>
+                  )}
+                  {rest.length > 0 && (
+                    <table style={{ ...S.table, marginTop: choice.length ? '4pt' : undefined }}>
                       <tbody>
                         <tr>
                           <td style={{ ...S.bordered, ...S.center, fontWeight: 'bold', width: '10%' }}>Câu</td>
-                          <td style={{ ...S.bordered, ...S.center, fontWeight: 'bold' }}>{p.key === 'ESSAY' ? 'Nội dung / hướng dẫn chấm' : 'Đáp án'}</td>
+                          <td style={{ ...S.bordered, ...S.center, fontWeight: 'bold' }}>{rest.every((q) => q.type === 'ESSAY') ? 'Nội dung / hướng dẫn chấm' : 'Đáp án'}</td>
                           <td style={{ ...S.bordered, ...S.center, fontWeight: 'bold', width: '11%' }}>Điểm</td>
                         </tr>
-                        {p.questions.map((q, i) => (
+                        {rest.map((q) => (
                           <tr key={q.id}>
-                            <td style={{ ...S.bordered, ...S.center }}>{first + i + 1}</td>
+                            <td style={{ ...S.bordered, ...S.center }}>{nums.get(q.id)}</td>
                             <td style={{ ...S.bordered, whiteSpace: 'pre-wrap' }}>
                               {q.type === 'ESSAY' ? q.guide || <i>(Giáo viên chấm theo đáp án tổ chuyên môn)</i> : q.type === 'FILL_BLANK' ? parseBlanks(q.text).answers.map((a, k) => `(${k + 1}) ${a.join(' / ')}`).join('; ') : answerKeyText(q)}
                               {q.type === 'TRUE_FALSE' && q.statements.length === 4 && <i> — Đúng 1 ý: 10%, 2 ý: 25%, 3 ý: 50%, 4 ý: 100% điểm câu.</i>}
@@ -644,6 +742,180 @@ function KeyPage({ versions, layout, totalPoints, title }: { versions: { code: n
   );
 }
 
+// ───────────── Kiểu "phiếu bài tập": tiêu đề màu, thanh DẠNG n, đáp án & giải thích cuối phiếu ─────────────
+
+const WS_NAVY = '#1f3a8a';
+const WS_ORANGE = '#c2410c';
+const WS_SERIF = '"Times New Roman", Times, serif';
+/** Màu thanh tên phần: xanh – cam xen kẽ như phiếu mẫu */
+const wsBar = (i: number) => (i % 2 ? WS_ORANGE : WS_NAVY);
+/** Câu có sẵn chỗ trống trong đề (___, （ ）) thì viết ngay vào chỗ trống, không cần dòng kẻ */
+const HAS_BLANK = /_{3,}|…{2,}|\.{4,}|[（(]\s{0,3}[）)]/;
+
+function WorksheetHeader({ layout, code }: { layout: PaperLayout; code: number | null }) {
+  const fields = [layout.infoName && ['Họ và tên', '……………………………………………………'], layout.infoClass && ['Lớp', '………………………'], layout.infoSbd && ['Số báo danh', '…………']].filter(Boolean) as [string, string][];
+  return (
+    <>
+      {code !== null && <p style={{ ...S.p, textAlign: 'right', fontWeight: 'bold', color: WS_NAVY }}>Mã đề: {code}</p>}
+      <p data-edit="L:examName" style={{ ...S.p, ...S.center, fontFamily: WS_SERIF, fontWeight: 'bold', fontSize: '1.6em', color: WS_NAVY, marginTop: '6pt', textTransform: 'uppercase' }}>
+        {layout.examName}
+      </p>
+      {layout.subtitle && (
+        <p data-edit="L:subtitle" style={{ ...S.p, ...S.center, fontFamily: WS_SERIF, fontWeight: 'bold', fontSize: '1.1em', color: WS_NAVY, textTransform: 'uppercase' }}>
+          {layout.subtitle}
+        </p>
+      )}
+      <table style={{ ...S.table, margin: '6pt 0 10pt' }}>
+        <tbody>
+          <tr>
+            <td style={{ borderBottom: `2.5px solid ${WS_NAVY}`, height: '2pt', padding: 0, fontSize: '2pt', lineHeight: '2pt' }}>&nbsp;</td>
+          </tr>
+        </tbody>
+      </table>
+      {fields.length > 0 && (
+        <table style={{ ...S.table, tableLayout: 'fixed', marginBottom: '8pt' }}>
+          <tbody>
+            <tr>
+              {fields.map(([k, dots], i) => (
+                <td
+                  key={k}
+                  style={{
+                    width: i === 0 ? `${fields.length > 1 ? 64 : 100}%` : undefined,
+                    background: '#fdebd3',
+                    padding: '9pt 12pt',
+                    fontFamily: WS_SERIF,
+                    fontWeight: 'bold',
+                    color: WS_NAVY,
+                    textAlign: i === 0 ? 'left' : 'right',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    borderRadius: i === 0 ? '6px 0 0 6px' : i === fields.length - 1 ? '0 6px 6px 0' : undefined,
+                  }}
+                >
+                  {k}: {dots}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      )}
+      {layout.note && (
+        <p data-edit="L:note" style={{ ...S.p, ...S.center, fontFamily: WS_SERIF, fontStyle: 'italic', color: '#64748b', margin: '0 18pt 4pt' }}>
+          {layout.note}
+        </p>
+      )}
+    </>
+  );
+}
+
+function WorksheetBar({ title, count, i, edit }: { title: string; count: number; i: number; edit?: string }) {
+  const label = /\(\s*\d+\s*CÂU\s*\)\s*$/i.test(title) ? title : `${title} (${count} CÂU)`;
+  return (
+    <table style={{ ...S.table, margin: '14pt 0 8pt', pageBreakAfter: 'avoid' }}>
+      <tbody>
+        <tr>
+          <td data-edit={edit} style={{ background: wsBar(i), color: '#fff', padding: '8pt 11pt', fontFamily: WS_SERIF, fontSize: '1.08em', borderRadius: '5px', textTransform: 'uppercase' }}>
+            {label}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+/** Lời dẫn của phần trong phiếu bài tập: khung nền nhạt, viền trái cam; chữ trước dấu ":" in đậm */
+function WorksheetIntro({ text, edit }: { text: string; edit?: string }) {
+  const m = /^([^:\n]{2,40}):\s*([\s\S]*)$/.exec(text);
+  return (
+    <table style={{ ...S.table, margin: '2pt 0 8pt' }}>
+      <tbody>
+        <tr>
+          <td style={{ width: '4px', background: WS_ORANGE, padding: 0 }} />
+          <td data-edit={edit} style={{ background: '#f1f5f9', padding: '8pt 12pt', whiteSpace: 'pre-wrap' }}>
+            {m ? (
+              <>
+                <b>{m[1]}:</b> {m[2]}
+              </>
+            ) : (
+              text
+            )}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+/** Đáp án một câu để ghi trong phần "Đáp án tham khảo" */
+function wsAnswer(q: AssessmentQuestion): string {
+  switch (q.type) {
+    case 'SINGLE_CHOICE':
+      return FIXED_KEY.test(q.options[q.answer] ?? '') ? q.options[q.answer] : L(q.answer);
+    case 'MULTIPLE_CHOICE':
+      return q.answers.map(L).join(', ');
+    case 'SHORT_ANSWER':
+      return q.accepted.join(' / ');
+    case 'FILL_BLANK':
+      return parseBlanks(q.text)
+        .answers.map((a, k) => `(${k + 1}) ${a.join(' / ')}`)
+        .join('; ');
+    case 'ESSAY':
+      return q.guide?.trim() || '(Giáo viên chấm theo bài làm)';
+    default:
+      return answerKeyText(q);
+  }
+}
+
+function WorksheetKey({ versions, layout }: { versions: { code: number | null; questions: AssessmentQuestion[] }[]; layout: PaperLayout }) {
+  return (
+    <table style={{ ...S.table, marginTop: '18pt', pageBreakInside: 'auto' }}>
+      <tbody>
+        <tr>
+          <td style={{ width: '4px', background: WS_NAVY, padding: 0 }} />
+          <td style={{ background: '#f8fafc', padding: '12pt 14pt' }}>
+            <p style={{ ...S.p, fontFamily: WS_SERIF, fontWeight: 'bold', fontSize: '1.2em', color: WS_NAVY, marginBottom: '8pt' }}>ĐÁP ÁN THAM KHẢO &amp; GIẢI THÍCH CHI TIẾT</p>
+            {versions.map((v) => {
+              const nums = questionNumbers(v.questions, layout.restartNumbering, layout.startNumber);
+              return (
+                <div key={v.code ?? 0}>
+                  {v.code !== null && <p style={{ ...S.p, fontWeight: 'bold', textDecoration: 'underline' }}>Mã đề {v.code}</p>}
+                  {examGroups(v.questions).map((g) => {
+                    const items = g.questions.map((q) => {
+                      const ex = q.explain?.trim();
+                      return `${nums.get(q.id)}. ${wsAnswer(q)}${ex ? ` (${ex})` : ''}`;
+                    });
+                    // Đáp án ngắn (chọn đáp án, điền từ) ghi liền một dòng "1. 接 | 2. 介绍 | …"; câu viết ghi từng dòng
+                    const inline = g.questions.every((q) => q.type === 'SINGLE_CHOICE' || q.type === 'MULTIPLE_CHOICE' || (q.type === 'SHORT_ANSWER' && wsAnswer(q).length <= 10));
+                    const head = (g.title.split(':')[0] || g.title).trim();
+                    return (
+                      <div key={g.id} style={{ marginBottom: '6pt' }}>
+                        {inline ? (
+                          <p style={S.p}>
+                            <b>{head}:</b> {items.join(' | ')}
+                          </p>
+                        ) : (
+                          <>
+                            <p style={{ ...S.p, fontWeight: 'bold' }}>{head}:</p>
+                            {items.map((t, i) => (
+                              <p key={i} style={{ ...S.p, margin: '0 0 1pt' }}>
+                                {t}
+                              </p>
+                            ))}
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
 function SheetHeader({ layout, code }: { layout: PaperLayout; code: number | null }) {
   return (
     <table style={S.table}>
@@ -679,36 +951,52 @@ function SheetHeader({ layout, code }: { layout: PaperLayout; code: number | nul
 
 /** Toàn bộ nội dung in: các mã đề (mỗi mã bắt đầu trang mới) + trang đáp án. */
 export function ExamSheet({ seed, title, questions, layout, totalPoints, pageWrap }: { seed: string; title: string; questions: AssessmentQuestion[]; layout: PaperLayout; totalPoints: number; pageWrap?: (node: ReactNode, key: string) => ReactNode }) {
-  // Từ 2 mã đề trở lên luôn in mã đề để phân biệt; 1 mã đề thì theo tuỳ chọn "In ô mã đề"
-  const withCode = layout.versions > 1 || layout.showCode;
-  const versions = Array.from({ length: layout.versions }, (_, i) => ({ code: withCode ? layout.firstCode + i : null, questions: examVersion(questions, i, seed) }));
+  // Mã đề đã lưu (theo lựa chọn in) hoặc trộn tự động: từ 2 mã trở lên luôn in ô mã đề
+  const versions = printVersions(questions, layout, seed);
   const wrap = pageWrap ?? ((n: ReactNode) => n);
   const separate = layout.answerSheet === 'separate';
+  const ws = layout.paperStyle === 'worksheet';
+  // Phiếu bài tập: thân chữ không chân như phiếu mẫu; giữ màu nền khi in
+  const page: CSSProperties = ws ? { ...S.page(layout.fontSize), fontFamily: 'Arial, "Microsoft YaHei", "PingFang SC", sans-serif', lineHeight: 1.5, color: '#1f2937', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' } : S.page(layout.fontSize);
   return (
-    <div style={S.page(layout.fontSize)}>
+    <div style={page}>
       {versions.map((v, i) => (
         <Fragment key={i}>
           {wrap(
             <div style={i > 0 ? S.pageBreak : undefined}>
-              <Header layout={layout} code={v.code} totalPoints={totalPoints} />
-              {/* Phiếu tờ riêng: đề chỉ còn dòng họ tên; khung điểm, chữ ký giám thị chuyển sang phiếu */}
-              <StudentBox layout={layout} withScore={!separate} withProctors={!separate} />
+              {ws ? (
+                <WorksheetHeader layout={layout} code={v.code} />
+              ) : (
+                <>
+                  <Header layout={layout} code={v.code} totalPoints={totalPoints} />
+                  {/* Phiếu tờ riêng: đề chỉ còn dòng họ tên; khung điểm, chữ ký giám thị chuyển sang phiếu */}
+                  <StudentBox layout={layout} withScore={!separate} withProctors={!separate} />
+                </>
+              )}
               <ExamBody questions={v.questions} layout={layout} totalPoints={totalPoints} />
+              {/* Phiếu bài tập: đáp án & giải thích nối ngay cuối phiếu (mỗi mã đề một khung) */}
+              {ws && layout.includeKey && <WorksheetKey versions={[v]} layout={layout} />}
             </div>,
             `v${i}`,
           )}
           {separate &&
             wrap(
               <div style={S.pageBreak}>
-                <SheetHeader layout={layout} code={v.code} />
-                <StudentBox layout={layout} />
-                <AnswerSheet questions={v.questions} layout={layout} withEssay />
+                {layout.sheetStyle === 'hsk' ? (
+                  <HskAnswerCard questions={v.questions} layout={layout} code={v.code} />
+                ) : (
+                  <>
+                    <SheetHeader layout={layout} code={v.code} />
+                    <StudentBox layout={layout} />
+                    <AnswerSheet questions={v.questions} layout={layout} withEssay />
+                  </>
+                )}
               </div>,
               `s${i}`,
             )}
         </Fragment>
       ))}
-      {layout.includeKey && questions.length > 0 && wrap(<KeyPage versions={versions} layout={layout} totalPoints={totalPoints} title={title} />, 'key')}
+      {!ws && layout.includeKey && questions.length > 0 && wrap(<KeyPage versions={versions} layout={layout} totalPoints={totalPoints} title={title} />, 'key')}
     </div>
   );
 }

@@ -137,7 +137,7 @@ export function parseKey(lines: string[]): Map<number, string> {
   const map = new Map<number, string>();
   const text = lines.join(' \n ');
   // "Câu 1: B", "1.B", "1-B", "1B", "1) B"
-  const re = /(?:câu|cau)?\s*(\d{1,3})\s*[.:)\-–]?\s*([A-F])(?![a-zà-ỹ])/gi;
+  const re = /(?:câu|cau|question)?\s*(\d{1,3})\s*[.:)\-–]?\s*\(?([A-F])(?![a-zà-ỹ])/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) if (!map.has(Number(m[1]))) map.set(Number(m[1]), m[2].toUpperCase());
   // Đúng/Sai theo câu: "Câu 13: a-Đ b-S c-Đ d-S" (mỗi câu một dòng)

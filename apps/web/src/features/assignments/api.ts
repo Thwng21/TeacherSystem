@@ -37,7 +37,8 @@ export interface AssignmentInput {
   shuffleQuestions?: boolean;
   shuffleOptions?: boolean;
   questions?: AssessmentQuestion[];
-  paperLayout?: PaperLayout;
+  /** Lưu cả bố cục, hoặc (khi tạo từ mẫu) chỉ các mục khác mặc định */
+  paperLayout?: Partial<PaperLayout>;
 }
 
 export const useAssignments = () => useQuery({ queryKey: asgKeys.list, queryFn: () => api<AssignmentListItem[]>('/assignments') });

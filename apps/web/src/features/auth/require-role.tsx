@@ -3,6 +3,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import type { RoleCode } from '@teacheros/shared';
+import { LogoLoader } from '@/components/layout/brand';
 import { homeFor, useSession } from './session-store';
 
 /**
@@ -26,11 +27,8 @@ export function RequireRole({ roles, children }: { roles: RoleCode[]; children: 
 
 export function FullPageLoader() {
   return (
-    <div role="status" aria-label="Đang tải" className="grid min-h-dvh place-items-center bg-ivory-50">
-      <div className="flex flex-col items-center gap-3">
-        <div className="grid size-10 place-items-center border border-navy-900 font-serif text-xl font-semibold text-navy-900 animate-pulse">T</div>
-        <span className="eyebrow">TeacherOS</span>
-      </div>
+    <div className="grid min-h-dvh place-items-center bg-[radial-gradient(ellipse_at_center,#ffffff_0%,var(--color-ivory-50)_55%,var(--color-brand-100)_100%)]">
+      <LogoLoader label="Đang mở góc dạy học" />
     </div>
   );
 }

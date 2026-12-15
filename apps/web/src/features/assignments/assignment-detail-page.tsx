@@ -3,9 +3,9 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { BookCheck, CalendarClock, Copy, ListChecks, Lock, Printer, Settings2, Unlock } from 'lucide-react';
+import { BookCheck, CalendarClock, Copy, Layers, ListChecks, Lock, Printer, Settings2, Unlock } from 'lucide-react';
 import { toast } from 'sonner';
-import { ASSESSMENT_KIND_LABELS, ASSESSMENT_KINDS, type AssessmentKind } from '@teacheros/shared';
+import { ASSESSMENT_KIND_LABELS, ASSESSMENT_KINDS, findExamTemplate, type AssessmentKind, type ExamPromptInfo } from '@teacheros/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
@@ -16,10 +16,29 @@ import type { AssignmentDetail, ResultVisibility } from '@/types/assessment';
 import { useAssignClasses, useAssignment, useDuplicateAssignment, useUnassignClass, useUpdateAssignment } from './api';
 import { ASG_STATUS, MODE_INFO } from './assignments-list-page';
 import { GradingPanel } from './grading';
+import { ExamCodesPanel } from './exam-codes-panel';
 import { QuestionEditor } from './question-editor';
 import { AssignPanel, errMsg, KindBadge } from './shared-ui';
 
-type Tab = 'grade' | 'questions' | 'assign' | 'settings';
+type Tab = 'grade' | 'questions' | 'codes' | 'assign' | 'settings';
+
+/** Thông tin đề để sinh prompt cho AI: mẫu đề (nếu tạo từ "Tạo đề"), môn, lớp, thời gian, thang điểm, cách đánh số. */
+function promptInfoOf(a: AssignmentDetail): ExamPromptInfo {
+  const l = a.paperLayout;
+  const t = l.examTemplate ? findExamTemplate(l.examTemplate) : undefined;
+  const minutes = Number(/\d+/.exec(l.duration)?.[0]) || a.timeLimitMinutes || undefined;
+  return {
+    templateName: t?.name,
+    basis: t?.basis,
+    examName: l.examName || a.title,
+    subject: l.subject || undefined,
+    gradeLabel: l.gradeLabel || undefined,
+    minutes,
+    totalPoints: a.totalPoints,
+    restart: l.restartNumbering,
+    start: l.startNumber,
+  };
+}
 
 const VISIBILITY: { value: ResultVisibility; label: string; hint: string }[] = [
   { value: 'SCORE_ONLY', label: 'Xem điểm ngay, đáp án sau khi trả bài', hint: 'Phù hợp kiểm tra: tránh lộ đáp án cho lớp làm sau.' },
@@ -89,7 +108,7 @@ function SettingsForm({ a }: { a: AssignmentDetail }) {
           )}
         </Field>
         <Field label="Thang điểm" hint={online ? 'Điểm câu hỏi được quy đổi về thang này.' : undefined}>
-          {(p) => <Input {...p} type="number" min={1} max={100} step="any" value={v.totalPoints} onChange={(e) => setV({ ...v, totalPoints: e.target.value })} />}
+          {(p) => <Input {...p} type="number" min={1} max={1000} step="any" value={v.totalPoints} onChange={(e) => setV({ ...v, totalPoints: e.target.value })} />}
         </Field>
       </div>
       {online && (
@@ -156,6 +175,7 @@ export function AssignmentDetailPage({ id }: { id: string }) {
   const tabs: { key: Tab; label: string; icon: typeof BookCheck }[] = [
     { key: 'grade', label: online ? 'Bài làm & chấm' : 'Nhập điểm & trả bài', icon: BookCheck },
     { key: 'questions', label: online ? `Câu hỏi (${a.questions.length})` : `Đề kiểm tra (${a.questions.length} câu)`, icon: ListChecks },
+    { key: 'codes', label: a.paperLayout.codes.length ? `Mã đề (${a.paperLayout.codes.length})` : 'Mã đề', icon: Layers },
     { key: 'assign', label: 'Giao cho lớp', icon: CalendarClock },
     { key: 'settings', label: 'Cài đặt', icon: Settings2 },
   ];
@@ -257,6 +277,7 @@ export function AssignmentDetailPage({ id }: { id: string }) {
             totalPoints={a.totalPoints}
             hasSubmissions={a.submissions > 0}
             saving={update.isPending}
+            promptInfo={promptInfoOf(a)}
             onSave={async (questions) => {
               try {
                 const r = await update.mutateAsync({ questions });
@@ -268,6 +289,7 @@ export function AssignmentDetailPage({ id }: { id: string }) {
             }}
           />
         )}
+        {activeTab === 'codes' && <ExamCodesPanel key={a.updatedAt} a={a} />}
         {activeTab === 'assign' && (
           <AssignPanel
             assigned={a.classes}

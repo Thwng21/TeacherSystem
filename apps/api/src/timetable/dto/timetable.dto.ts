@@ -1,7 +1,8 @@
 import { ApiProperty, ApiPropertyOptional, PartialType, PickType } from '@nestjs/swagger';
 import { CalendarEventType, TimetableStatus } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayNotEmpty, IsArray, IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayNotEmpty, IsArray, IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { MAX_PERIODS, MAX_SESSIONS } from '@teacheros/shared';
 
 const clean = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() || undefined : value);
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -30,8 +31,8 @@ export class CreateLessonDto {
   @ApiProperty({ minimum: 1, maximum: 10 })
   @Type(() => Number)
   @IsInt()
-  @Min(1, { message: 'Tiết từ 1 đến 10' })
-  @Max(10, { message: 'Tiết từ 1 đến 10' })
+  @Min(1, { message: `Tiết từ 1 đến ${MAX_PERIODS}` })
+  @Max(MAX_PERIODS, { message: `Tiết từ 1 đến ${MAX_PERIODS}` })
   period: number;
 
   @ApiProperty({ example: '07:00' })
@@ -107,7 +108,7 @@ export class UpdateLessonDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(10)
+  @Max(MAX_PERIODS)
   period?: number;
 
   @ApiPropertyOptional()
@@ -249,7 +250,7 @@ export class MoveLessonDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(10)
+  @Max(MAX_PERIODS)
   period: number;
 
   @ApiPropertyOptional({ enum: ['ONE', 'FOLLOWING'] })
@@ -261,4 +262,57 @@ export class MoveLessonDto {
   @IsOptional()
   @IsBoolean()
   swap?: boolean;
+}
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export class BellSessionDto {
+  @ApiProperty({ example: 'Buoi toi' })
+  @IsString()
+  @MaxLength(40)
+  label: string;
+
+  @ApiProperty({ example: 3 })
+  @IsInt()
+  @Min(0)
+  @Max(MAX_PERIODS)
+  count: number;
+}
+
+export class BellTimeDto {
+  @ApiProperty({ example: '18:00' })
+  @Matches(HHMM, { message: 'Gio dang HH:MM' })
+  start: string;
+
+  @ApiProperty({ example: '18:45' })
+  @Matches(HHMM, { message: 'Gio dang HH:MM' })
+  end: string;
+}
+
+/** Khung gio rieng cua giao vien; kiem tra chi tiet (thu tu gio, tong so tiet) o validateBellSchedule. */
+export class BellScheduleDto {
+  @ApiProperty({ example: 'custom' })
+  @IsString()
+  @MaxLength(30)
+  preset: string;
+
+  @ApiProperty({ example: 'Tiet' })
+  @IsString()
+  @MaxLength(10)
+  unit: string;
+
+  @ApiProperty({ type: [BellSessionDto] })
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(MAX_SESSIONS)
+  @ValidateNested({ each: true })
+  @Type(() => BellSessionDto)
+  sessions: BellSessionDto[];
+
+  @ApiProperty({ type: [BellTimeDto] })
+  @IsArray()
+  @ArrayMaxSize(MAX_PERIODS)
+  @ValidateNested({ each: true })
+  @Type(() => BellTimeDto)
+  times: BellTimeDto[];
 }

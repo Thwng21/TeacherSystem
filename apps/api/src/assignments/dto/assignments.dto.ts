@@ -36,12 +36,12 @@ class AssignmentFields {
   @IsIn(ASSESSMENT_KINDS as unknown as string[], { message: 'Loại đánh giá không hợp lệ' })
   assessmentKind?: AssessmentKind;
 
-  @ApiPropertyOptional({ description: 'Thang điểm', default: 10 })
+  @ApiPropertyOptional({ description: 'Thang điểm (10; đề chứng chỉ: 200, 300, 495, 990…)', default: 10 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(1)
-  @Max(100)
+  @Max(1000)
   totalPoints?: number;
 
   @ApiPropertyOptional({ description: 'Giới hạn thời gian làm bài (phút); bỏ trống = không giới hạn' })
@@ -146,7 +146,7 @@ export class ScoreRowDto {
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Điểm tối đa 2 chữ số thập phân' })
   @Min(0)
-  @Max(100)
+  @Max(1000)
   score?: number | null;
 
   @ApiPropertyOptional({ description: 'Vắng kiểm tra' })

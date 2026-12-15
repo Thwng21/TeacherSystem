@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { DEFAULT_BELL, type BellSchedule } from '@teacheros/shared';
 import { api } from '@/lib/api-client';
 import type { TimetableStatus } from '@/types/api';
 import type { CalendarEventItem, CalendarEventType, CreateLessonResult, StudentLesson, TimetableLesson, TimetableWeek } from '@/types/teaching';
@@ -159,5 +160,25 @@ export function useDeleteEvent() {
   return useMutation({
     mutationFn: (id: string) => api<void>(`/timetable/events/${id}`, { method: 'DELETE' }),
     onSuccess: done,
+  });
+}
+
+const bellKey = ['bell-schedule'] as const;
+
+/** Khung giờ riêng của giáo viên (buổi, số tiết, giờ từng tiết). Chưa tải xong → khung mặc định. */
+export function useBellSchedule(): BellSchedule {
+  const q = useQuery({
+    queryKey: bellKey,
+    queryFn: () => api<BellSchedule>('/timetable/bell'),
+    staleTime: 10 * 60_000,
+  });
+  return q.data ?? DEFAULT_BELL;
+}
+
+export function useSaveBellSchedule() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: BellSchedule) => api<BellSchedule>('/timetable/bell', { method: 'PUT', body }),
+    onSuccess: (data) => qc.setQueryData(bellKey, data),
   });
 }

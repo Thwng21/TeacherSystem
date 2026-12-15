@@ -1,32 +1,42 @@
 'use client';
 
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowDown, ArrowUp, Copy, Eye, FileUp, GripVertical, Lightbulb, Plus, Redo2, Save, Scale, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bot, ClipboardPaste, Copy, Eye, FileDown, FileUp, GripVertical, Lightbulb, PencilLine, Plus, Redo2, Save, Scale, TextQuote, Trash2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   ASSESSMENT_IMPORT_EXAMPLES,
-  examParts,
+  draftCount,
+  examAiPrompt,
+  examGroups,
+  fillDrafts,
+  isSectioned,
   PART_NAMES,
   parseAssessmentText,
   QUESTION_TYPE_INFO,
   QUESTION_TYPES,
+  sectionExample,
+  skeletonText,
   toPublicQuestions,
   totalRawPoints,
   validateQuestions,
   type AssessmentImportResult,
   type AssessmentQuestion,
   type AssessmentQuestionType,
+  type ExamPromptInfo,
 } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Textarea } from '@/components/ui/field';
 import { SectionRule } from '@/components/ui/page';
 import { EmptyState } from '@/components/ui/states';
+import { AiPromptPanel, CopyPromptButton } from '@/features/exams/ai-prompt';
 import { useImportAssessmentFile } from '@/features/games/api';
+import { saveBlob } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { textToDocx } from '@/lib/docx-lite';
 import { PointsDialog } from './points-dialog';
 import { OptionImageButton, QuestionImageField, QuestionPrompt, usePasteImage, useUploadQuestionImage } from './question-image';
-import { AnswerInput, QuestionHead } from './question-view';
+import { AnswerInput, QuestionContext, QuestionHead, QuestionIntro } from './question-view';
 import { errMsg, fmtScore } from './shared-ui';
 
 const newId = () => `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -91,7 +101,45 @@ function ImportExamples({ onInsert }: { onInsert: (text: string) => void }) {
   );
 }
 
-function ImportDialog({ open, onClose, onImport }: { open: boolean; onClose: () => void; onImport: (qs: AssessmentQuestion[]) => void }) {
+/** Khung soạn đề (văn bản) → tải về file Word để soạn rồi tải lên lại. */
+function downloadSkeleton(text: string, name: string) {
+  const head = [
+    '# KHUNG SOẠN ĐỀ',
+    'Cách dùng: thay nội dung trong ngoặc vuông bằng câu hỏi thật, ghi đáp án sau “Đáp án:” (hoặc “Answer:”, “答案：”). Giữ nguyên các dòng bắt đầu bằng “[Phần]” và “[Đoạn dẫn]”; dán bài đọc ngay dưới dòng “[Đoạn dẫn]”. Câu nào chưa soạn cứ để nguyên. Soạn xong lưu file, vào trang soạn câu hỏi bấm “Nhập từ Word / dán đề” để tải lên.',
+    '',
+  ];
+  saveBlob(textToDocx([...head, text].join('\n')), `${name}.docx`);
+}
+
+type ImportTarget = { title: string; drafts: number; example: string; skeleton: string; count: number; prompt: () => string };
+
+/** Mẫu cách soạn đúng phần đang dán (theo dạng câu, ngôn ngữ, đoạn dẫn của phần). */
+function SectionSample({ target, onInsert }: { target: ImportTarget; onInsert: (text: string) => void }) {
+  return (
+    <div className="rounded-sm border border-sun-500/40 bg-sun-100/50 p-3">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-1 basis-60 text-[13px] text-ink">
+          <b>Mẫu cách soạn phần này.</b> Đoạn dẫn / bài đọc đặt dưới dòng <code className="rounded-xs bg-white px-1">[Đoạn dẫn]</code>, ngay trước câu đầu tiên dùng nó. Câu có phương án cố định (TRUE / FALSE / NOT GIVEN, √ ×, chỉ chữ cái A B C) chỉ cần ghi đáp án.
+        </p>
+      </div>
+      <pre className="max-h-[34vh] overflow-auto whitespace-pre-wrap break-words rounded-xs border border-ivory-200 bg-white p-2.5 font-mono text-[12px] leading-5 text-ink">{target.example}</pre>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" onClick={() => onInsert(target.example)}>
+          <Plus aria-hidden className="size-4" /> Chèn mẫu vào ô dán
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => onInsert(target.skeleton)} title="Chèn khung đủ mọi câu của phần — sửa trực tiếp trong ô dán">
+          <ClipboardPaste aria-hidden className="size-4" /> Chèn khung cả phần ({target.count} câu)
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => downloadSkeleton(target.skeleton, 'khung-phan-de')}>
+          <FileDown aria-hidden className="size-4" /> Tải khung phần này (Word)
+        </Button>
+        <CopyPromptButton build={target.prompt} label="Chép prompt AI cho phần này" className="h-8" />
+      </div>
+    </div>
+  );
+}
+
+function ImportDialog({ open, onClose, onImport, target }: { open: boolean; onClose: () => void; onImport: (qs: AssessmentQuestion[], r: AssessmentImportResult) => void; target?: ImportTarget | null }) {
   const file = useImportAssessmentFile();
   const [text, setText] = useState('');
   const [showEx, setShowEx] = useState(false);
@@ -100,11 +148,11 @@ function ImportDialog({ open, onClose, onImport }: { open: boolean; onClose: () 
     // Mã câu mới do trình soạn cấp (không trùng câu đã có)
     const qs = r.questions.map((q) => ({ ...q, id: newId() }));
     if (!qs.length) return toast.error(r.warnings[0] ?? 'Không nhận ra câu hỏi nào. Bấm “Xem ví dụ các dạng” để xem cách ghi.');
-    onImport(qs);
+    onImport(qs, r);
     const kinds = Object.entries(r.stats.byType)
       .map(([t, n]) => `${n} ${QUESTION_TYPE_INFO[t as AssessmentQuestionType].short.toLowerCase()}`)
       .join(', ');
-    toast.success(`Đã thêm ${qs.length} câu: ${kinds}`);
+    if (!target) toast.success(`Đã thêm ${qs.length} câu: ${kinds}`);
     r.warnings.slice(0, 3).forEach((w) => toast.warning(w));
     setText('');
     onClose();
@@ -115,8 +163,12 @@ function ImportDialog({ open, onClose, onImport }: { open: boolean; onClose: () 
       open={open}
       onClose={onClose}
       size="lg"
-      title="Nhập câu hỏi từ đề có sẵn"
-      description="Nhận đủ 6 dạng: trắc nghiệm một / nhiều đáp án, Đúng – Sai, trả lời ngắn, điền khuyết, tự luận. Đáp án: dòng “Đáp án:”, bảng đáp án cuối đề, hoặc phương án in đậm / gạch chân / tô đỏ trong Word."
+      title={target ? `Dán câu hỏi vào phần: ${target.title || '(không tên)'}` : 'Nhập câu hỏi từ đề có sẵn'}
+      description={
+        target
+          ? `Câu nhận được thay lần lượt ${target.drafts} câu khung (✎) của phần này — giữ điểm của câu khung; đoạn dẫn mới (nếu có) thay đoạn dẫn cũ; câu dư thêm vào cuối phần. Đáp án: dòng “Đáp án:” / “Answer:”, bảng đáp án cuối đề, hoặc phương án in đậm / gạch chân trong Word.`
+          : 'Nhận đủ 6 dạng: trắc nghiệm một / nhiều đáp án, Đúng – Sai, trả lời ngắn, điền khuyết, tự luận. Đáp án: dòng “Đáp án:”, bảng đáp án cuối đề, hoặc phương án in đậm / gạch chân / tô đỏ trong Word.'
+      }
     >
       <div className="space-y-5">
         <div className="rounded-sm border border-dashed border-navy-300 bg-white p-4">
@@ -141,6 +193,11 @@ function ImportDialog({ open, onClose, onImport }: { open: boolean; onClose: () 
           {file.isPending && <p className="mt-2 text-[12.5px] text-muted">Đang đọc đề…</p>}
         </div>
         <div>
+          {target && (
+            <div className="mb-3">
+              <SectionSample target={target} onInsert={insert} />
+            </div>
+          )}
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <p className="text-[13px] font-medium">…hoặc dán nội dung đề</p>
             <Button size="sm" variant={showEx ? 'primary' : 'secondary'} className="ml-auto" onClick={() => setShowEx((v) => !v)} aria-expanded={showEx}>
@@ -190,10 +247,12 @@ function DropLine({ to }: { to: number }) {
   );
 }
 
-function QuestionCard({
+export function QuestionCard({
   q,
   index,
   count,
+  bare,
+  label,
   onChange,
   onMove,
   onMoveTo,
@@ -212,6 +271,9 @@ function QuestionCard({
   dragging: boolean;
   onCopy: () => void;
   onRemove: () => void;
+  /** Chỉ sửa nội dung (không kéo thả, chuyển vị trí, nhân bản, xoá) — dùng khi sửa riêng một mã đề */
+  bare?: boolean;
+  label?: string;
 }) {
   const set = (patch: Partial<AssessmentQuestion>) => onChange({ ...q, ...patch } as AssessmentQuestion);
   const upload = useUploadQuestionImage();
@@ -239,6 +301,7 @@ function QuestionCard({
       onPaste={onPaste}
     >
       <div className="mb-3 flex flex-wrap items-center gap-2">
+        {!bare && (
         <button
           type="button"
           onPointerDown={onDragStart}
@@ -248,13 +311,19 @@ function QuestionCard({
         >
           <GripVertical aria-hidden className="size-4" />
         </button>
-        <span className="rounded-xs bg-navy-900 px-2 py-0.5 font-serif text-[14px] font-semibold text-ivory-50">Câu {index + 1}</span>
+        )}
+        <span className="rounded-xs bg-navy-900 px-2 py-0.5 font-serif text-[14px] font-semibold text-ivory-50">{label ?? `Câu ${index + 1}`}</span>
+        {q.draft && (
+          <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[12px] font-medium text-warning" title="Câu khung do “Tạo đề” sinh ra — sửa nội dung là hết dấu này">
+            ✎ Câu khung
+          </span>
+        )}
         <select
           aria-label="Dạng câu hỏi"
           value={q.type}
           onChange={(e) => {
             const next = blankQuestion(e.target.value as AssessmentQuestionType);
-            onChange({ ...next, id: q.id, prompt: q.prompt, points: q.points, image: q.image } as AssessmentQuestion);
+            onChange({ ...next, id: q.id, prompt: q.prompt, points: q.points, image: q.image, section: q.section, intro: q.intro } as AssessmentQuestion);
           }}
           className="h-8 rounded-xs border border-ivory-300 bg-white px-2 text-[13px]"
         >
@@ -277,7 +346,7 @@ function QuestionCard({
           />
         </label>
         <span className="ml-auto flex gap-0.5">
-          {count > 2 && (
+          {!bare && count > 2 && (
             <select
               aria-label={`Chuyển câu ${index + 1} đến vị trí`}
               title="Chuyển nhanh đến vị trí câu số…"
@@ -292,20 +361,61 @@ function QuestionCard({
               ))}
             </select>
           )}
+          {!bare && (
+          <>
           <Button variant="ghost" size="sm" className="px-2" aria-label="Lên" disabled={index === 0} onClick={() => onMove(-1)}>
             <ArrowUp aria-hidden className="size-4" />
           </Button>
           <Button variant="ghost" size="sm" className="px-2" aria-label="Xuống" disabled={index === count - 1} onClick={() => onMove(1)}>
             <ArrowDown aria-hidden className="size-4" />
           </Button>
+          </>
+          )}
+          {q.intro === undefined && (
+            <Button variant="ghost" size="sm" className="px-2" title="Thêm đoạn dẫn dùng chung in trước câu này (hướng dẫn, bài đọc, hội thoại…)" onClick={() => onChange({ ...q, intro: '' })}>
+              <TextQuote aria-hidden className="size-4" /> <span className="hidden md:inline">Đoạn dẫn</span>
+            </Button>
+          )}
+          {!bare && (
+          <>
           <Button variant="ghost" size="sm" className="px-2" aria-label="Nhân bản câu" onClick={onCopy}>
             <Copy aria-hidden className="size-4" />
           </Button>
           <Button variant="ghost" size="sm" className="px-2 text-critical" aria-label="Xóa câu" onClick={onRemove}>
             <Trash2 aria-hidden className="size-4" />
           </Button>
+          </>
+          )}
         </span>
       </div>
+      {q.intro !== undefined && (
+        <div className="mb-3 rounded-xs border-l-4 border-sky-600 bg-sky-100/40 p-2.5">
+          <div className="mb-1 flex items-center gap-2">
+            <span className="text-[12.5px] font-medium text-navy-800">Đoạn dẫn in trước câu này</span>
+            <span className="hidden text-[12px] text-subtle sm:inline">— hướng dẫn phần, bài đọc, hội thoại… dùng chung cho các câu sau</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="ml-auto h-7 px-2 text-[12.5px] text-critical"
+              onClick={() => {
+                const rest = { ...q };
+                delete rest.intro;
+                onChange(rest);
+              }}
+            >
+              Bỏ đoạn dẫn
+            </Button>
+          </div>
+          <Textarea
+            aria-label="Đoạn dẫn dùng chung"
+            rows={Math.min(10, Math.max(2, (q.intro.match(/\n/g)?.length ?? 0) + 1))}
+            className="min-h-0 bg-white text-[13.5px]"
+            value={q.intro}
+            placeholder="Ví dụ: Read the passage and answer questions 21–25. / Đọc văn bản sau và trả lời các câu hỏi…"
+            onChange={(e) => onChange({ ...q, intro: e.target.value })}
+          />
+        </div>
+      )}
       <p className="mb-2 text-[12px] text-subtle">{QUESTION_TYPE_INFO[q.type].hint}</p>
 
       <Textarea aria-label="Nội dung câu hỏi" rows={2} className="min-h-0" value={q.prompt} placeholder="Nội dung câu hỏi…" onChange={(e) => set({ prompt: e.target.value })} />
@@ -459,10 +569,80 @@ function QuestionCard({
   );
 }
 
-export function QuestionEditor({ initial, totalPoints, hasSubmissions, saving, onSave }: { initial: AssessmentQuestion[]; totalPoints: number; hasSubmissions: boolean; saving: boolean; onSave: (qs: AssessmentQuestion[]) => Promise<void> }) {
+/** Sửa nội dung câu khung → hết là câu khung (chỉ đổi đoạn dẫn / tên phần thì vẫn giữ dấu ✎). */
+function touch(prev: AssessmentQuestion, next: AssessmentQuestion): AssessmentQuestion {
+  if (!prev.draft || !next.draft) return next;
+  const core = (q: AssessmentQuestion) => JSON.stringify({ ...q, intro: undefined, section: undefined, draft: undefined });
+  if (core(prev) === core(next)) return next;
+  const out = { ...next };
+  delete out.draft;
+  return out;
+}
+
+const sec = (q: AssessmentQuestion | undefined) => q?.section ?? '';
+
+/** Vị trí đầu – cuối (tính cả) của dãy câu liền nhau cùng phần với câu i. */
+function runAt(qs: AssessmentQuestion[], i: number): [number, number] {
+  let s = i;
+  let e = i;
+  while (s > 0 && sec(qs[s - 1]) === sec(qs[i])) s--;
+  while (e < qs.length - 1 && sec(qs[e + 1]) === sec(qs[i])) e++;
+  return [s, e];
+}
+
+/** Đầu mỗi phần (đề tạo từ mẫu): tên phần sửa được, số câu – điểm, dán câu hỏi vào đúng phần. */
+function SectionBar({ title, count, points, drafts, onRename, onPaste, onAdd }: { title: string; count: number; points: number; drafts: number; onRename: (t: string) => void; onPaste: () => void; onAdd: () => void }) {
+  return (
+    <li className="list-none rounded-sm border border-navy-300/60 bg-navy-100/60 px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <PencilLine aria-hidden className="size-4 shrink-0 text-navy-700" />
+        <input
+          aria-label="Tên phần"
+          value={title}
+          maxLength={300}
+          placeholder="(không có tên phần)"
+          onChange={(e) => onRename(e.target.value)}
+          className="h-8 min-w-0 flex-1 basis-52 rounded-xs border border-transparent bg-transparent px-1.5 font-serif text-[15px] font-semibold text-navy-900 hover:border-navy-300 focus:border-navy-700 focus:bg-white focus:outline-none"
+        />
+        <span className="text-[12.5px] text-muted">
+          {count} câu · <b className="tabular text-ink">{fmtScore(points)}</b>đ{drafts > 0 && <span className="text-warning"> · còn {drafts} câu khung</span>}
+        </span>
+        <span className="ml-auto flex gap-1">
+          <Button size="sm" variant={drafts > 0 ? 'primary' : 'secondary'} onClick={onPaste}>
+            <ClipboardPaste aria-hidden className="size-4" /> <span className="hidden sm:inline">Dán câu hỏi vào phần này</span>
+            <span className="sm:hidden">Dán câu</span>
+          </Button>
+          <Button size="sm" variant="ghost" className="px-2" onClick={onAdd} title="Thêm một câu vào cuối phần này">
+            <Plus aria-hidden className="size-4" />
+          </Button>
+        </span>
+      </div>
+    </li>
+  );
+}
+
+export function QuestionEditor({
+  initial,
+  totalPoints,
+  hasSubmissions,
+  saving,
+  onSave,
+  promptInfo,
+}: {
+  initial: AssessmentQuestion[];
+  totalPoints: number;
+  hasSubmissions: boolean;
+  saving: boolean;
+  onSave: (qs: AssessmentQuestion[]) => Promise<void>;
+  /** Thông tin đề (môn, mẫu, thời gian…) để sinh prompt cho AI */
+  promptInfo?: ExamPromptInfo;
+}) {
+  const [aiOpen, setAiOpen] = useState(false);
   const [qs, setQs] = useState<AssessmentQuestion[]>(initial);
   const [saved, setSaved] = useState(() => JSON.stringify(initial));
   const [importing, setImporting] = useState(false);
+  /** Dán câu vào một phần: chỉ số câu đầu của phần đó */
+  const [pasteAt, setPasteAt] = useState<number | null>(null);
   const [pointing, setPointing] = useState(false);
   const [preview, setPreview] = useState(false);
   const raw = totalRawPoints(qs.filter((q) => q.points > 0));
@@ -591,6 +771,51 @@ export function QuestionEditor({ initial, totalPoints, hasSubmissions, saving, o
     return others[drag.to]?.id ?? 'END';
   }, [drag, qs]);
 
+  const sectioned = isSectioned(qs);
+  const drafts = draftCount(qs);
+  const renameRun = (i: number, title: string) =>
+    commit((c) => {
+      const [s, e] = runAt(c, i);
+      return c.map((x, k) => (k >= s && k <= e ? { ...x, section: title } : x));
+    }, `sec:${i}`);
+  const addToRun = (i: number) =>
+    commit((c) => {
+      const [, e] = runAt(c, i);
+      const last = c[e];
+      const nq = { ...blankQuestion(last.type), points: last.points, ...(last.section ? { section: last.section } : {}) } as AssessmentQuestion;
+      return [...c.slice(0, e + 1), nq, ...c.slice(e + 1)];
+    });
+  /**
+   * Câu dán / tải lên vào đề khung: thay lần lượt các câu khung (giữ điểm, tên phần), câu dư thêm cuối phần.
+   * `onlyRun`: dán vào một phần; không có → dựa vào dòng "[Phần] …" trong file để đưa câu về đúng phần.
+   */
+  const fillFrom = (add: AssessmentQuestion[], r: AssessmentImportResult, onlyRun?: number) => {
+    const f = fillDrafts(qs, add, { headings: r.headings, answered: r.answered, onlyRun });
+    commit(f.questions.map((q) => (q.prompt.trim() || q.type === 'FILL_BLANK' ? q : ({ ...q, prompt: '…' } as AssessmentQuestion))));
+    const parts = [f.replaced && `Đã điền ${f.replaced} câu khung`, f.added && `thêm ${f.added} câu`, f.skipped && `${f.skipped} câu còn để khung (chưa soạn)`].filter(Boolean);
+    toast.success(parts.join(', ') || 'Không có thay đổi', { description: f.replaced ? 'Kiểm tra lại đáp án các câu vừa điền rồi bấm Lưu câu hỏi.' : undefined });
+  };
+  const pasteIntoRun = (i: number, add: AssessmentQuestion[], r: AssessmentImportResult) => fillFrom(add, r, i);
+  /** Mẫu + khung soạn cho phần chứa câu i */
+  const targetOf = (i: number): ImportTarget => {
+    const [s, e] = runAt(qs, i);
+    const run = qs.slice(s, e + 1);
+    return {
+      title: sec(qs[s]),
+      drafts: run.filter((x) => x.draft).length,
+      example: sectionExample(run, s + 1),
+      skeleton: skeletonText(run, { startNo: s + 1, headings: false }),
+      count: run.length,
+      prompt: () => examAiPrompt(run, { ...promptInfo, start: promptInfo?.restart ? (promptInfo.start ?? 1) : (promptInfo?.start ?? 1) + s }),
+    };
+  };
+  const goFirstDraft = () => {
+    const first = qs.find((q) => q.draft);
+    if (!first) return;
+    if (preview) setPreview(false);
+    requestAnimationFrame(() => listRef.current?.querySelector(`[data-qid="${first.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  };
+
   const canUndo = past.current.length > 0;
   const canRedo = future.current.length > 0;
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -653,6 +878,16 @@ export function QuestionEditor({ initial, totalPoints, hasSubmissions, saving, o
         <Button variant="secondary" size="sm" onClick={() => setImporting(true)}>
           <FileUp aria-hidden className="size-4" /> Nhập từ Word / dán đề
         </Button>
+        {qs.length > 0 && (
+          <Button variant="secondary" size="sm" onClick={() => setAiOpen(true)} title="Chép prompt mô tả đúng cấu trúc đề — dán vào ChatGPT / Gemini / Claude để AI soạn nội dung">
+            <Bot aria-hidden className="size-4 text-grape-600" /> Prompt cho AI
+          </Button>
+        )}
+        {(sectioned || drafts > 0) && (
+          <Button variant="secondary" size="sm" onClick={() => downloadSkeleton(skeletonText(qs), 'khung-soan-de')} title="Tải file Word có đủ các phần, đoạn dẫn và câu khung — soạn trong Word rồi bấm “Nhập từ Word” để tải lên">
+            <FileDown aria-hidden className="size-4" /> Tải khung đề (Word)
+          </Button>
+        )}
         <Button variant="secondary" size="sm" disabled={!qs.length} onClick={() => setPointing(true)}>
           <Scale aria-hidden className="size-4" /> Chia điểm cho đủ {totalPoints}
         </Button>
@@ -664,11 +899,22 @@ export function QuestionEditor({ initial, totalPoints, hasSubmissions, saving, o
           {raw > 0 && raw !== totalPoints && <span className="text-subtle"> → quy về thang {totalPoints}</span>}
         </span>
       </div>
+      {drafts > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-sm border border-warning/30 bg-warning-soft px-3 py-2 text-[13px] text-warning">
+          <PencilLine aria-hidden className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            Còn <b>{drafts}</b>/{qs.length} câu khung (✎) chưa soạn. Bấm <b>Dán câu hỏi vào phần này</b> ở đầu mỗi phần (có mẫu cách soạn), hoặc <b>Tải khung đề (Word)</b> → soạn trong Word → <b>Nhập từ Word</b>: câu tự vào đúng phần.
+          </span>
+          <Button size="sm" variant="secondary" onClick={goFirstDraft}>
+            Đến câu khung đầu tiên
+          </Button>
+        </div>
+      )}
       {qs.length > 0 && (
         <div className="-mt-2 mb-4 flex flex-wrap items-center gap-1.5 text-[12.5px]">
-          {examParts(qs).map((p) => (
-            <span key={p.key} className="rounded-full bg-ivory-200 px-2.5 py-0.5 text-muted">
-              {PART_NAMES[p.key]}: <b className="tabular text-ink">{fmtScore(p.points)}đ</b> · {p.questions.length} câu
+          {examGroups(qs).map((p) => (
+            <span key={p.id} className="max-w-full truncate rounded-full bg-ivory-200 px-2.5 py-0.5 text-muted">
+              {p.kind ? PART_NAMES[p.kind] : p.title || 'Phần chung'}: <b className="tabular text-ink">{fmtScore(p.points)}đ</b> · {p.questions.length} câu
             </span>
           ))}
           {Math.abs(raw - totalPoints) > 0.001 && raw > 0 && (
@@ -688,24 +934,39 @@ export function QuestionEditor({ initial, totalPoints, hasSubmissions, saving, o
         <EmptyState title="Chưa có câu hỏi" description="Thêm câu hỏi bằng các nút bên dưới, hoặc nhập nhanh từ file Word đề kiểm tra có sẵn." />
       ) : preview ? (
         <ol className="space-y-4">
-          {toPublicQuestions(qs).map((pq, i) => (
-            <li key={pq.id} className="rounded-sm border border-ivory-300 bg-ivory-50 p-4">
-              <QuestionHead index={i} type={pq.type} points={pq.points} />
-              <QuestionPrompt q={pq} className="text-[15px]" />
-              <AnswerInput q={pq} value={undefined} onChange={() => undefined} />
-            </li>
+          {toPublicQuestions(qs).map((pq, i, all) => (
+            <Fragment key={pq.id}>
+              <QuestionContext list={all} index={i} tag="li" />
+              <li className="rounded-sm border border-ivory-300 bg-ivory-50 p-4">
+                <QuestionIntro text={pq.intro} />
+                <QuestionHead index={i} type={pq.type} points={pq.points} />
+                <QuestionPrompt q={pq} className="text-[15px]" />
+                <AnswerInput q={pq} value={undefined} onChange={() => undefined} />
+              </li>
+            </Fragment>
           ))}
         </ol>
       ) : (
         <ol ref={listRef} className="space-y-4">
           {qs.map((q, i) => (
             <Fragment key={q.id}>
+              {sectioned && (i === 0 || sec(qs[i - 1]) !== sec(q)) && (
+                <SectionBar
+                  title={sec(q)}
+                  count={runAt(qs, i)[1] - i + 1}
+                  points={qs.slice(i, runAt(qs, i)[1] + 1).reduce((t, x) => t + x.points, 0)}
+                  drafts={qs.slice(i, runAt(qs, i)[1] + 1).filter((x) => x.draft).length}
+                  onRename={(t) => renameRun(i, t)}
+                  onPaste={() => setPasteAt(i)}
+                  onAdd={() => addToRun(i)}
+                />
+              )}
               {dropBefore === q.id && <DropLine to={drag!.to} />}
               <QuestionCard
                 q={q}
                 index={i}
                 count={qs.length}
-                onChange={(nq) => commit((c) => c.map((x) => (x.id === q.id ? nq : x)), q.id)}
+                onChange={(nq) => commit((c) => c.map((x) => (x.id === q.id ? touch(x, nq) : x)), q.id)}
                 onMove={(d) => moveTo(q.id, i + d)}
                 onMoveTo={(to) => moveTo(q.id, to)}
                 onDragStart={(e) => startDrag(e, q.id, i)}
@@ -727,7 +988,10 @@ export function QuestionEditor({ initial, totalPoints, hasSubmissions, saving, o
               <button
                 key={t}
                 type="button"
-                onClick={() => update([...qs, blankQuestion(t)])}
+                onClick={() => {
+                  const s = sec(qs[qs.length - 1]);
+                  update([...qs, s ? ({ ...blankQuestion(t), section: s } as AssessmentQuestion) : blankQuestion(t)]);
+                }}
                 className="flex min-h-11 items-center gap-2 rounded-sm border border-dashed border-ivory-300 bg-white px-3 py-2 text-left text-[13px] font-medium hover:border-navy-300 hover:bg-ivory-100"
               >
                 <Plus aria-hidden className="size-4 shrink-0 text-sky-600" />
@@ -759,7 +1023,26 @@ export function QuestionEditor({ initial, totalPoints, hasSubmissions, saving, o
         </div>
       </div>
 
-      <ImportDialog open={importing} onClose={() => setImporting(false)} onImport={(add) => update([...qs, ...add])} />
+      <ImportDialog
+        open={importing}
+        onClose={() => setImporting(false)}
+        onImport={(add, r) => (drafts > 0 ? fillFrom(add, r) : update([...qs, ...add.map((q) => (q.prompt.trim() || q.type === 'FILL_BLANK' ? q : ({ ...q, prompt: '…' } as AssessmentQuestion)))]))}
+      />
+      <ImportDialog
+        open={pasteAt !== null && pasteAt < qs.length}
+        onClose={() => setPasteAt(null)}
+        target={pasteAt !== null && pasteAt < qs.length ? targetOf(pasteAt) : null}
+        onImport={(add, r) => pasteAt !== null && pasteIntoRun(pasteAt, add, r)}
+      />
+      <Dialog open={aiOpen} onClose={() => setAiOpen(false)} size="lg" title="Soạn đề bằng AI" description="Prompt mô tả đúng cấu trúc đề này (các phần, số câu, dạng câu, điểm, lời dẫn) và định dạng nhập đề — AI trả về là dán vào được ngay.">
+        {aiOpen && (
+          <AiPromptPanel
+            title="Prompt cho cả đề"
+            note={drafts > 0 ? `Kết quả AI dán vào “Nhập từ Word / dán đề”: câu tự thay ${drafts} câu khung theo đúng phần.` : 'Đề không còn câu khung: câu AI soạn sẽ được thêm vào cuối đề.'}
+            build={(topic) => examAiPrompt(qs, { ...promptInfo, topic })}
+          />
+        )}
+      </Dialog>
       <PointsDialog
         open={pointing}
         onClose={() => setPointing(false)}

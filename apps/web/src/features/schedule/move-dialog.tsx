@@ -3,12 +3,12 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
-import { DEFAULT_BELL_SCHEDULE } from '@teacheros/shared';
+import { bellOf } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { cn } from '@/lib/cn';
 import type { CalendarEventItem, TimetableLesson } from '@/types/teaching';
-import { useMoveLesson, useUpdateEvent } from './api';
+import { useBellSchedule, useMoveLesson, useUpdateEvent } from './api';
 import { eventColor } from './lesson-dialogs';
 import { dmy, dowLong, hhmm, ymdOf } from './week-utils';
 
@@ -27,6 +27,7 @@ const addMinutes = (hm: string, mins: number) => {
 export function MoveDialog({ pending, onClose }: { pending: PendingMove | null; onClose: () => void }) {
   const move = useMoveLesson();
   const updateEvent = useUpdateEvent();
+  const bellSchedule = useBellSchedule();
   const [scope, setScope] = useState<'ONE' | 'FOLLOWING'>('ONE');
   const [error, setError] = useState<string | null>(null);
 
@@ -42,7 +43,7 @@ export function MoveDialog({ pending, onClose }: { pending: PendingMove | null; 
   if (pending.kind === 'lesson') {
     const { lesson, occupant } = pending;
     const from = lesson.date.slice(0, 10);
-    const bell = DEFAULT_BELL_SCHEDULE[pending.period];
+    const bell = bellOf(bellSchedule, pending.period) ?? { start: lesson.startTime, end: lesson.endTime };
     const inSeries = !!lesson.seriesId;
     const sameWeekShift = Math.abs((Date.parse(pending.date) - Date.parse(from)) / 86_400_000) <= 6;
     const confirm = async () => {
@@ -112,7 +113,7 @@ export function MoveDialog({ pending, onClose }: { pending: PendingMove | null; 
   let endHm: string;
   let allDay = ev.allDay;
   if (pending.period) {
-    const bell = DEFAULT_BELL_SCHEDULE[pending.period];
+    const bell = bellOf(bellSchedule, pending.period) ?? { start: hhmm(ev.startAt), end: hhmm(ev.endAt) };
     startHm = bell.start;
     endHm = ev.allDay ? bell.end : addMinutes(bell.start, durMin);
     allDay = false;

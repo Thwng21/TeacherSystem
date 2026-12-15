@@ -16,6 +16,10 @@ export interface AssignmentListItem {
   classes: { id: string; name: string; dueAt: string | null }[];
   submitted: number;
   returned: boolean;
+  /** Mẫu đề đã dùng ở "Tạo đề", null = tự soạn */
+  examTemplate: string | null;
+  /** Số câu khung chưa soạn */
+  draftCount: number;
   updatedAt: string;
 }
 

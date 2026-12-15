@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_BELL_SCHEDULE } from '@teacheros/shared';
+import { bellOf, MAX_PERIODS, normalizeBellSchedule, validateBellSchedule, type BellSchedule } from '@teacheros/shared';
 import { AuditService } from '../audit/audit.service';
 import { AccessService } from '../common/access/access.service';
 import { AuthUser, isAdmin, RequestMeta } from '../common/types/auth-user';
@@ -50,6 +50,25 @@ export class TimetableService {
     if (to < from) throw new BadRequestException('Ngày kết thúc phải sau ngày bắt đầu');
     if ((to.getTime() - from.getTime()) / DAY > MAX_RANGE_DAYS) throw new BadRequestException(`Chỉ xem tối đa ${MAX_RANGE_DAYS} ngày một lần`);
     return { from, to };
+  }
+
+  /** Khung giờ của giáo viên, lưu trong preferences của hồ sơ (chưa đặt → giờ chuông THCS/THPT mặc định). */
+  async bellSchedule(user: AuthUser): Promise<BellSchedule> {
+    const p = await this.prisma.profile.findUnique({ where: { userId: user.id }, select: { preferences: true } });
+    const prefs = (p?.preferences ?? {}) as Record<string, unknown>;
+    return normalizeBellSchedule(prefs.bellSchedule);
+  }
+
+  async saveBellSchedule(user: AuthUser, body: unknown): Promise<BellSchedule> {
+    this.requireTeacher(user);
+    const errors = validateBellSchedule(body);
+    if (errors.length) throw new BadRequestException(errors.join('; '));
+    const schedule = normalizeBellSchedule(body);
+    const p = await this.prisma.profile.findUnique({ where: { userId: user.id }, select: { preferences: true } });
+    if (!p) throw new NotFoundException('Không tìm thấy hồ sơ');
+    const prefs = { ...((p.preferences ?? {}) as Record<string, unknown>), bellSchedule: schedule };
+    await this.prisma.profile.update({ where: { userId: user.id }, data: { preferences: prefs as unknown as Prisma.InputJsonValue } });
+    return schedule;
   }
 
   private checkTimes(start: string, end: string): void {
@@ -446,7 +465,8 @@ export class TimetableService {
       throw new BadRequestException('Tiết đã dạy hoặc đã đổi không chuyển được. Hãy hoàn tác trạng thái trước.');
     }
     const target = toDate(dto.date);
-    const bell = DEFAULT_BELL_SCHEDULE[dto.period];
+    // Giờ theo khung giờ riêng của giáo viên (giảng viên, buổi tối…); tiết ngoài khung → giữ giờ hiện tại của tiết
+    const bell = bellOf(await this.bellSchedule(user), dto.period) ?? (dto.period >= 1 && dto.period <= MAX_PERIODS ? { start: entry.startTime, end: entry.endTime } : undefined);
     if (!bell) throw new BadRequestException('Tiết không hợp lệ');
     if (ymd(target) === ymd(entry.date) && dto.period === entry.period) return { moved: 0 };
     const school = (await this.prisma.class.findUniqueOrThrow({ where: { id: entry.classId }, select: { schoolId: true } })).schoolId;

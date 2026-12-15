@@ -3,7 +3,75 @@
  * tiêu đề hai cột (đơn vị chủ quản – trường | tên đề – môn – thời gian), ô thông tin học sinh,
  * ô điểm/lời phê, các phần I, II, III…, "HẾT", trang đáp án – hướng dẫn chấm.
  */
-import { isFileId, parseBlanks, seededShuffle, type AssessmentQuestion, type AssessmentQuestionType } from './assessment';
+import { isFileId, isSectioned, parseBlanks, seededShuffle, validateQuestions, type AssessmentQuestion, type AssessmentQuestionType } from './assessment';
+
+/**
+ * Một mã đề đã lưu. Không chép cả đề: chỉ ghi thứ tự câu, thứ tự phương án và câu thay riêng,
+ * nên sửa lỗi chính tả ở đề gốc thì mọi mã đề đều nhận theo.
+ */
+export interface ExamCode {
+  /** Số mã đề in trên giấy, ví dụ 101 */
+  code: number;
+  /** Mã câu (id câu gốc) theo thứ tự của mã đề này */
+  order: string[];
+  /** Thứ tự phương án theo câu: vị trí k in phương án gốc thứ order[k] */
+  options?: Record<string, number[]>;
+  /** Câu thay riêng cho mã đề này (đổi số liệu, đổi câu tương đương) — theo id câu gốc */
+  replace?: Record<string, AssessmentQuestion>;
+}
+
+export const MAX_CODES = 24;
+
+/** Làm sạch danh sách mã đề đọc từ CSDL / gửi lên. */
+export function normalizeCodes(v: unknown): ExamCode[] {
+  if (!Array.isArray(v)) return [];
+  const out: ExamCode[] = [];
+  for (const raw of v.slice(0, MAX_CODES)) {
+    if (!raw || typeof raw !== 'object') continue;
+    const r = raw as Partial<ExamCode>;
+    const code = Math.round(Number(r.code));
+    if (!Number.isFinite(code) || code < 1 || code > 9999 || out.some((c) => c.code === code)) continue;
+    const order = Array.isArray(r.order) ? [...new Set(r.order.filter((x): x is string => typeof x === 'string' && x.length <= 60))].slice(0, 200) : [];
+    const c: ExamCode = { code, order };
+    if (r.options && typeof r.options === 'object') {
+      const o: Record<string, number[]> = {};
+      for (const [id, perm] of Object.entries(r.options).slice(0, 200)) if (Array.isArray(perm) && perm.length <= 8 && perm.every((n) => Number.isInteger(n) && n >= 0 && n < 8)) o[id] = perm;
+      if (Object.keys(o).length) c.options = o;
+    }
+    if (r.replace && typeof r.replace === 'object') {
+      const rep: Record<string, AssessmentQuestion> = {};
+      for (const [id, q] of Object.entries(r.replace).slice(0, 200)) if (q && typeof q === 'object' && !validateQuestions([q]).length) rep[id] = q;
+      if (Object.keys(rep).length) c.replace = rep;
+    }
+    out.push(c);
+  }
+  return out;
+}
+
+function validateCodes(v: unknown): string[] {
+  if (!Array.isArray(v)) return ['Danh sách mã đề không hợp lệ'];
+  if (v.length > MAX_CODES) return [`Tối đa ${MAX_CODES} mã đề`];
+  const errors: string[] = [];
+  const seen = new Set<number>();
+  v.forEach((raw, i) => {
+    const r = (raw ?? {}) as Partial<ExamCode>;
+    const code = Number(r.code);
+    if (!Number.isInteger(code) || code < 1 || code > 9999) errors.push(`Mã đề thứ ${i + 1}: số mã không hợp lệ (1–9999)`);
+    else if (seen.has(code)) errors.push(`Mã đề ${code} bị trùng`);
+    seen.add(code);
+    if (!Array.isArray(r.order) || r.order.length > 200 || r.order.some((x) => typeof x !== 'string' || x.length > 60)) errors.push(`Mã đề ${code}: thứ tự câu không hợp lệ`);
+    if (r.options !== undefined && (typeof r.options !== 'object' || r.options === null || Object.values(r.options).some((p) => !Array.isArray(p) || p.length > 8 || p.some((n) => !Number.isInteger(n)))))
+      errors.push(`Mã đề ${code}: thứ tự phương án không hợp lệ`);
+    if (r.replace !== undefined) {
+      if (typeof r.replace !== 'object' || r.replace === null || Object.keys(r.replace).length > 200) errors.push(`Mã đề ${code}: câu thay riêng không hợp lệ`);
+      else {
+        const e = validateQuestions(Object.values(r.replace));
+        if (e.length) errors.push(`Mã đề ${code}: ${e[0]}`);
+      }
+    }
+  });
+  return errors.slice(0, 10);
+}
 
 export interface PaperLayout {
   /** Dòng 1 bên trái, ví dụ "PHÒNG GD&ĐT QUẬN 1" (có thể để trống) */
@@ -26,6 +94,10 @@ export interface PaperLayout {
   firstCode: number;
   /** In ô "Mã đề" (khi có từ 2 mã đề trở lên thì luôn in) */
   showCode: boolean;
+  /** Mã đề đã tạo và lưu (xem, sửa riêng từng mã ở thẻ "Mã đề"). Rỗng = trộn tự động theo `versions` lúc in. */
+  codes: ExamCode[];
+  /** Mã đề chọn để in (rỗng = in tất cả mã đã lưu) */
+  printCodes: number[];
   /** Chữ chìm in chéo, mờ trên mọi trang (bản quyền) — để trống là không in */
   watermark: string;
   /** Độ đậm chữ chìm, % (3–40) */
@@ -76,6 +148,22 @@ export interface PaperLayout {
   signers: [string, string, string];
   fontSize: number;
   endText: string;
+  /** Mẫu đề đã dùng để tạo (EXAM_TEMPLATES), '' = tự soạn */
+  examTemplate: string;
+  /** Chữ đứng trước số câu: "Câu" / "Question" / '' (chỉ in "1.") */
+  numberLabel: string;
+  /** In số điểm ở tên phần và câu tự luận/Đúng–Sai (đề chứng chỉ quốc tế thường không in) */
+  showPoints: boolean;
+  /** Mỗi phần đánh số lại từ câu 1 (như đề thi tốt nghiệp THPT từ 2025) */
+  restartNumbering: boolean;
+  /** Số câu đầu tiên (vd đề TOEIC Reading bắt đầu từ câu 101) */
+  startNumber: number;
+  /** Kiểu trình bày: đề kiểm tra (đen trắng, tiêu đề trường – đề) hoặc phiếu bài tập (tiêu đề màu, thanh "DẠNG n") */
+  paperStyle: PaperStyle;
+  /** Dòng phụ dưới tên phiếu bài tập, vd "ÔN TẬP NGỮ PHÁP & TỪ VỰNG CHUYÊN SÂU" */
+  subtitle: string;
+  /** Kiểu phiếu trả lời tờ riêng: phiếu chung hoặc phiếu tô HSK (答题卡) như kỳ thi thật */
+  sheetStyle: SheetStyle;
 }
 
 export const LOGO_POSITIONS = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'] as const;
@@ -113,6 +201,18 @@ export const BUBBLE_STYLE_LABELS: Record<BubbleStyle, string> = { boxes: 'Ô tr�
 export const ESSAY_STYLES = ['lines', 'box', 'none'] as const;
 export type EssayStyle = (typeof ESSAY_STYLES)[number];
 export const ESSAY_STYLE_LABELS: Record<EssayStyle, string> = { lines: 'Dòng kẻ chấm để viết', box: 'Khung trống để viết', none: 'Không chừa chỗ — làm ra giấy riêng' };
+export const PAPER_STYLES = ['exam', 'worksheet'] as const;
+export type PaperStyle = (typeof PAPER_STYLES)[number];
+export const PAPER_STYLE_LABELS: Record<PaperStyle, string> = {
+  exam: 'Đề kiểm tra — tiêu đề trường / tên đề, đen trắng',
+  worksheet: 'Phiếu bài tập — tiêu đề màu, thanh "DẠNG 1, 2…", đáp án & giải thích cuối phiếu',
+};
+export const SHEET_STYLES = ['standard', 'hsk'] as const;
+export type SheetStyle = (typeof SHEET_STYLES)[number];
+export const SHEET_STYLE_LABELS: Record<SheetStyle, string> = {
+  standard: 'Phiếu trả lời chung (khoanh / ghi đáp án)',
+  hsk: 'Phiếu tô HSK 答题卡 — giống phiếu thi HSK thật: lưới số báo danh, [A] [B] [C], [√] [×]',
+};
 
 /** Mẫu in có sẵn: chọn một mẫu là đặt sẵn mọi tuỳ chọn trình bày, sau đó vẫn chỉnh từng mục được. */
 export const PAPER_TEMPLATES: { key: string; name: string; desc: string; patch: Partial<PaperLayout> }[] = [
@@ -174,6 +274,8 @@ export function defaultPaperLayout(ctx: { school?: string | null; schoolYear?: s
     duration: `${ctx.timeLimitMinutes ?? (kind === 'TX' ? 15 : 45)} phút`,
     note: '(Không kể thời gian phát đề)',
     versions: 1,
+    codes: [],
+    printCodes: [],
     firstCode: 101,
     showCode: false,
     watermark: '',
@@ -204,6 +306,14 @@ export function defaultPaperLayout(ctx: { school?: string | null; schoolYear?: s
     signers: ['Người ra đề', 'Tổ trưởng chuyên môn', 'Duyệt của BGH'],
     fontSize: 13,
     endText: '------------- HẾT -------------',
+    examTemplate: '',
+    numberLabel: 'Câu',
+    showPoints: true,
+    restartNumbering: false,
+    startNumber: 1,
+    paperStyle: 'exam',
+    subtitle: '',
+    sheetStyle: 'standard',
   };
 }
 
@@ -222,6 +332,8 @@ export function normalizePaperLayout(saved: unknown, defaults: PaperLayout): Pap
     if (typeof defaults[k] === typeof v || (k === 'signers' && Array.isArray(v))) (out as Record<string, unknown>)[k] = v;
   }
   out.versions = Math.min(4, Math.max(1, Math.round(out.versions)));
+  out.codes = normalizeCodes(out.codes);
+  out.printCodes = Array.isArray(out.printCodes) ? [...new Set(out.printCodes.filter((n) => out.codes.some((c) => c.code === n)))] : [];
   out.fontSize = Math.min(15, Math.max(11, Math.round(out.fontSize)));
   out.linesPerPoint = Math.min(10, Math.max(0, Math.round(out.linesPerPoint)));
   out.essayLines = Math.min(60, Math.max(0, Math.round(out.essayLines)));
@@ -236,10 +348,18 @@ export function normalizePaperLayout(saved: unknown, defaults: PaperLayout): Pap
   out.watermarkSize = Math.min(160, Math.max(24, Math.round(out.watermarkSize)));
   out.firstCode = Math.min(9990, Math.max(1, Math.round(out.firstCode)));
   if (!Array.isArray(out.signers) || out.signers.length !== 3) out.signers = defaults.signers;
+  out.numberLabel = out.numberLabel.trim().slice(0, 20);
+  out.examTemplate = out.examTemplate.slice(0, 40);
+  out.startNumber = Math.min(999, Math.max(1, Math.round(out.startNumber) || 1));
   if (!SCORE_STYLES.includes(out.scoreStyle)) out.scoreStyle = defaults.scoreStyle;
   if (!ANSWER_SHEET_PLACES.includes(out.answerSheet)) out.answerSheet = defaults.answerSheet;
   if (!BUBBLE_STYLES.includes(out.bubbleStyle)) out.bubbleStyle = defaults.bubbleStyle;
   if (!ESSAY_STYLES.includes(out.essayStyle)) out.essayStyle = defaults.essayStyle;
+  if (!PAPER_STYLES.includes(out.paperStyle)) out.paperStyle = defaults.paperStyle;
+  // Đề HSK tạo trước khi có phiếu 答题卡: mặc định dùng phiếu HSK
+  if (s.sheetStyle === undefined && /^hsk\d$/.test(out.examTemplate)) out.sheetStyle = 'hsk';
+  if (!SHEET_STYLES.includes(out.sheetStyle)) out.sheetStyle = defaults.sheetStyle;
+  out.subtitle = out.subtitle.slice(0, 200);
   return out;
 }
 
@@ -253,6 +373,14 @@ export function validatePaperLayout(v: unknown): string[] {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return ['Bố cục đề không hợp lệ'];
   const errors: string[] = [];
   for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+    if (k === 'codes') {
+      errors.push(...validateCodes(val));
+      continue;
+    }
+    if (k === 'printCodes') {
+      if (!Array.isArray(val) || val.length > MAX_CODES || val.some((n) => !Number.isInteger(n))) errors.push('Danh sách mã đề cần in không hợp lệ');
+      continue;
+    }
     if (typeof val === 'string' && val.length > 300) errors.push(`Trường "${k}" quá dài`);
     if (Array.isArray(val) && (val.length > 3 || val.some((x) => typeof x !== 'string' || x.length > 100))) errors.push(`Trường "${k}" không hợp lệ`);
   }
@@ -285,7 +413,7 @@ const PART_INFO: Record<ExamPart['key'], { title: string; hint: string }> = {
   ESSAY: { title: 'TỰ LUẬN', hint: '' },
 };
 
-const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV'];
 
 export function examParts(questions: AssessmentQuestion[]): (ExamPart & { roman: string })[] {
   const order: ExamPart['key'][] = ['CHOICE', 'TRUE_FALSE', 'SHORT', 'ESSAY'];
@@ -298,29 +426,92 @@ export function examParts(questions: AssessmentQuestion[]): (ExamPart & { roman:
     .map((p, i) => ({ ...p, roman: ROMAN[i] }));
 }
 
+/** Một phần khi in đề: theo dạng câu (đề thường) hoặc theo tên phần (đề tạo từ mẫu). */
+export interface ExamGroup {
+  id: string;
+  /** Dạng câu chung của phần (đề thường); null = phần theo mẫu, có thể trộn dạng */
+  kind: PartKey | null;
+  title: string;
+  hint: string;
+  roman: string;
+  questions: AssessmentQuestion[];
+  points: number;
+}
+
+/**
+ * Chia phần để in: đề có tên phần → mỗi dãy câu liền nhau cùng tên là một phần, giữ nguyên thứ tự;
+ * đề thường → gom theo dạng câu (trắc nghiệm, Đúng–Sai, trả lời ngắn, tự luận).
+ */
+export function examGroups(questions: AssessmentQuestion[]): ExamGroup[] {
+  if (!isSectioned(questions)) return examParts(questions).map((p) => ({ id: p.key, kind: p.key, title: p.title, hint: p.hint, roman: p.roman, questions: p.questions, points: p.points }));
+  const groups: ExamGroup[] = [];
+  for (const q of questions) {
+    const title = q.section?.trim() ?? '';
+    const last = groups[groups.length - 1];
+    if (last && last.title === title) last.questions.push(q);
+    else groups.push({ id: `g${groups.length}`, kind: null, title, hint: '', roman: ROMAN[groups.length] ?? String(groups.length + 1), questions: [q], points: 0 });
+  }
+  for (const g of groups) g.points = Math.round(g.questions.reduce((t, q) => t + q.points, 0) * 100) / 100;
+  return groups;
+}
+
+/** Số thứ tự in của từng câu (theo mã câu): liên tục cả đề, hoặc đánh lại từ 1 ở mỗi phần. */
+export function questionNumbers(questions: AssessmentQuestion[], restart = false, start = 1): Map<string, number> {
+  const out = new Map<string, number>();
+  let no = start - 1;
+  for (const g of examGroups(questions)) {
+    if (restart) no = start - 1;
+    for (const q of g.questions) out.set(q.id, ++no);
+  }
+  return out;
+}
+
+/** Đảo phương án của một câu trắc nghiệm (trừ kiểu "Cả A và B", "Tất cả đều đúng", phương án chỉ là chữ cái). */
+function shuffleOptionsOf(q: AssessmentQuestion, s: string): AssessmentQuestion {
+  const order = optionOrder(q, s);
+  return order ? permuteOptions(q, order) : q;
+}
+
+/** Thứ tự phương án sau khi trộn (vị trí mới k hiện phương án gốc order[k]); null = câu không trộn phương án. */
+export function optionOrder(q: AssessmentQuestion, s: string): number[] | null {
+  if (q.type !== 'SINGLE_CHOICE' && q.type !== 'MULTIPLE_CHOICE') return null;
+  if (q.options.some((o) => /(cả|tất cả).*(đúng|sai|trên)|^(a|b|c) và (b|c|d)|^(all|none|both) of|not given/i.test(o))) return null;
+  if (lettersOnly(q.options) || q.options.every((o) => FIXED_OPTION.test(o.trim()))) return null;
+  return seededShuffle(
+    q.options.map((_, i) => i),
+    `${s}:${q.id}`,
+  );
+}
+
+/** Áp thứ tự phương án cho một câu trắc nghiệm (đáp án ánh xạ theo). Thứ tự không hợp lệ → giữ nguyên. */
+export function permuteOptions(q: AssessmentQuestion, order: number[]): AssessmentQuestion {
+  if (q.type !== 'SINGLE_CHOICE' && q.type !== 'MULTIPLE_CHOICE') return q;
+  if (order.length !== q.options.length || new Set(order).size !== order.length || order.some((i) => !Number.isInteger(i) || i < 0 || i >= order.length)) return q;
+  const options = order.map((i) => q.options[i]);
+  const optionImages = q.optionImages ? order.map((i) => q.optionImages?.[i] ?? null) : undefined;
+  if (q.type === 'SINGLE_CHOICE') return { ...q, options, optionImages, answer: order.indexOf(q.answer) };
+  return { ...q, options, optionImages, answers: q.answers.map((a) => order.indexOf(a)).sort((a, b) => a - b) };
+}
+
+/** Phương án cố định theo thứ tự quen thuộc: TRUE/FALSE/NOT GIVEN, YES/NO, √/×, Đúng/Sai, số La Mã i–x. */
+const FIXED_OPTION = /^(true|false|not given|yes|no|√|×|đúng|sai|x{0,1}(i{1,3}|iv|v|vi{1,3}|ix|x))$/i;
+
+/** Phương án chỉ là chữ cái A, B, C… (câu nghe / chọn tranh — nội dung nằm ở băng nghe hoặc tranh). */
+export function lettersOnly(options: string[]): boolean {
+  return options.length > 0 && options.every((o, i) => o.trim().replace(/[().]/g, '').toUpperCase() === String.fromCharCode(65 + i));
+}
+
 /**
  * Tạo một mã đề: mã đầu (index 0) giữ nguyên; các mã sau đảo thứ tự câu trong từng phần
  * và đảo phương án trắc nghiệm (đáp án được ánh xạ lại tương ứng).
+ * Đề chia phần theo mẫu / có bài đọc dùng chung: giữ thứ tự câu, chỉ đảo phương án.
  */
 export function examVersion(questions: AssessmentQuestion[], index: number, seed: string): AssessmentQuestion[] {
   if (index === 0) return questions;
   const s = `${seed}:${index}`;
+  if (isSectioned(questions)) return questions.map((q) => shuffleOptionsOf(q, s));
   const parts = examParts(questions);
-  return parts.flatMap((p) =>
-    seededShuffle(p.questions, `${s}:${p.key}`).map((q): AssessmentQuestion => {
-      if (q.type !== 'SINGLE_CHOICE' && q.type !== 'MULTIPLE_CHOICE') return q;
-      // Không đảo phương án kiểu "Cả A và B", "Tất cả đều đúng"
-      if (q.options.some((o) => /(cả|tất cả).*(đúng|sai|trên)|^(a|b|c) và (b|c|d)/i.test(o))) return q;
-      const order = seededShuffle(
-        q.options.map((_, i) => i),
-        `${s}:${q.id}`,
-      );
-      const options = order.map((i) => q.options[i]);
-      const optionImages = q.optionImages ? order.map((i) => q.optionImages?.[i] ?? null) : undefined;
-      if (q.type === 'SINGLE_CHOICE') return { ...q, options, optionImages, answer: order.indexOf(q.answer) };
-      return { ...q, options, optionImages, answers: q.answers.map((a) => order.indexOf(a)).sort((a, b) => a - b) };
-    }),
-  );
+  return parts.flatMap((p) => seededShuffle(p.questions, `${s}:${p.key}`).map((q) => shuffleOptionsOf(q, s)));
 }
 
 // Độ rộng ký tự của Times New Roman (phần nghìn em) — để ước lượng phương án có vừa một cột hay không.

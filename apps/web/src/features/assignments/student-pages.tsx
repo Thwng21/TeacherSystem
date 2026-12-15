@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { AlarmClock, ArrowLeft, BookCheck, CheckCircle2, Clock, CloudUpload, FileQuestion, Lightbulb, MessageSquareQuote, Play, Send, Trophy } from 'lucide-react';
 import { toast } from 'sonner';
 import { ASSESSMENT_KIND_LABELS, type AnswerSheet, type PublicQuestion, type QuestionAnswer } from '@teacheros/shared';
@@ -15,7 +15,7 @@ import { dateTime } from '@/lib/format';
 import type { StudentAssignmentDetail, StudentAssignmentItem, StudentGradeItem } from '@/types/assessment';
 import { useSaveAnswers, useStartAssignment, useStudentAssignment, useStudentAssignments, useStudentGrades, useSubmitAssignment } from './api';
 import { QuestionPrompt } from './question-image';
-import { AnswerInput, AnswerReview, QuestionHead, questionScore } from './question-view';
+import { AnswerInput, AnswerReview, QuestionContext, QuestionHead, QuestionIntro, questionScore } from './question-view';
 import { errMsg, fmtScore, KindBadge, scoreTone } from './shared-ui';
 
 // ───────────────────────── Danh sách bài tập ─────────────────────────
@@ -202,25 +202,28 @@ function Runner({ d, id }: { d: StudentAssignmentDetail; id: string }) {
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_240px]">
       <div className="min-w-0 space-y-4">
         {cur.questions.map((q, i) => (
-          <section
-            key={q.id}
-            ref={(el) => {
-              refs.current[q.id] = el;
-            }}
-            className="scroll-mt-24 rounded-sm border border-ivory-300 bg-white p-4 sm:p-5"
-          >
-            <QuestionHead index={i} type={q.type} points={q.points} />
-            <QuestionPrompt q={q} className="text-[15.5px] leading-7" />
-            <AnswerInput
-              q={q}
-              value={answers[q.id]}
-              onChange={(v) => {
-                setAnswers((a) => ({ ...a, [q.id]: v }));
-                setDirty(true);
+          <Fragment key={q.id}>
+            <QuestionContext list={cur.questions} index={i} />
+            <section
+              ref={(el) => {
+                refs.current[q.id] = el;
               }}
-              disabled={submit.isPending}
-            />
-          </section>
+              className="scroll-mt-24 rounded-sm border border-ivory-300 bg-white p-4 sm:p-5"
+            >
+              <QuestionIntro text={q.intro} />
+              <QuestionHead index={i} type={q.type} points={q.points} />
+              <QuestionPrompt q={q} className="text-[15.5px] leading-7" />
+              <AnswerInput
+                q={q}
+                value={answers[q.id]}
+                onChange={(v) => {
+                  setAnswers((a) => ({ ...a, [q.id]: v }));
+                  setDirty(true);
+                }}
+                disabled={submit.isPending}
+              />
+            </section>
+          </Fragment>
         ))}
         <Button className="w-full sm:w-auto" onClick={() => setConfirm(true)} loading={submit.isPending}>
           <Send aria-hidden className="size-4" /> Nộp bài
@@ -286,25 +289,29 @@ function Review({ d }: { d: StudentAssignmentDetail }) {
           const it = r.items[q.id];
           const got = questionScore(it);
           return (
-            <li key={q.id} className="rounded-sm border border-ivory-300 bg-white p-4">
-              <QuestionHead
-                index={i}
-                type={q.type}
-                points={q.points}
-                extra={
-                  <span className={cn('tabular text-[13px] font-semibold', got === null ? 'text-warning' : got >= q.points ? 'text-positive' : got > 0 ? 'text-warning' : 'text-critical')}>
-                    {got === null ? 'Chờ chấm' : `${fmtScore(got)}/${fmtScore(q.points)} điểm`}
-                  </span>
-                }
-              />
-              <QuestionPrompt q={q} className="mb-2 text-[15px]" />
-              <AnswerReview q={q} answer={r.answers[q.id]} grade={it} />
-              {q.explain && (
-                <p className="mt-2 flex gap-1.5 rounded-xs bg-sun-100 px-3 py-2 text-[13px] text-navy-800">
-                  <Lightbulb aria-hidden className="mt-0.5 size-4 shrink-0 text-amber-600" /> {q.explain}
-                </p>
-              )}
-            </li>
+            <Fragment key={q.id}>
+              <QuestionContext list={r.questions} index={i} tag="li" />
+              <li className="rounded-sm border border-ivory-300 bg-white p-4">
+                <QuestionIntro text={q.intro} />
+                <QuestionHead
+                  index={i}
+                  type={q.type}
+                  points={q.points}
+                  extra={
+                    <span className={cn('tabular text-[13px] font-semibold', got === null ? 'text-warning' : got >= q.points ? 'text-positive' : got > 0 ? 'text-warning' : 'text-critical')}>
+                      {got === null ? 'Chờ chấm' : `${fmtScore(got)}/${fmtScore(q.points)} điểm`}
+                    </span>
+                  }
+                />
+                <QuestionPrompt q={q} className="mb-2 text-[15px]" />
+                <AnswerReview q={q} answer={r.answers[q.id]} grade={it} />
+                {q.explain && (
+                  <p className="mt-2 flex gap-1.5 rounded-xs bg-sun-100 px-3 py-2 text-[13px] text-navy-800">
+                    <Lightbulb aria-hidden className="mt-0.5 size-4 shrink-0 text-amber-600" /> {q.explain}
+                  </p>
+                )}
+              </li>
+            </Fragment>
           );
         })}
       </ol>

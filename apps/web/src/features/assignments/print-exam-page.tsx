@@ -2,13 +2,19 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowLeft, Check, FileDown, ImagePlus, Loader2, Printer, RotateCcw, Save } from 'lucide-react';
+import { ArrowLeft, Check, FileDown, ImagePlus, Loader2, PencilLine, Printer, RotateCcw, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   ANSWER_SHEET_LABELS,
   ANSWER_SHEET_PLACES,
+  PAPER_STYLE_LABELS,
+  PAPER_STYLES,
+  SHEET_STYLE_LABELS,
+  SHEET_STYLES,
   applyPaperTemplate,
   buildWordMht,
+  draftCount,
+  MAX_CODES,
   BUBBLE_STYLE_LABELS,
   BUBBLE_STYLES,
   ESSAY_STYLE_LABELS,
@@ -33,6 +39,7 @@ import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { api, saveBlob } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { useAssignment, useUpdateAssignment } from './api';
+import { PaperInlineEditor } from './paper-inline-edit';
 import { ExamSheet } from './exam-sheet';
 import { useUploadQuestionImage } from './question-image';
 import { errMsg } from './shared-ui';
@@ -432,7 +439,15 @@ function Chip({ on, onClick, radio, title, children }: { on: boolean; onClick: (
   );
 }
 
-export function PrintExamPage({ id }: { id: string }) {
+/** Chế độ sửa trực tiếp: viền xanh nhạt ở chỗ đang rê chuột (chỉ phần tử trong cùng), con trỏ gõ chữ */
+const INLINE_EDIT_CSS = `
+.inline-edit [data-edit]{cursor:text;border-radius:2px;transition:background-color .12s,box-shadow .12s}
+.inline-edit [data-edit^="Q:"]:not([data-edit*=":prompt"]):not([data-edit*=":opt"]):not([data-edit*=":stmt"]):not([data-edit*=":intro"]):not([data-edit*=":text"]){cursor:pointer}
+.inline-edit [data-edit]:hover:not(:has([data-edit]:hover)){background-color:rgba(47,116,181,.09);box-shadow:0 0 0 1.5px rgba(47,116,181,.55)}
+@media print{.inline-edit [data-edit]{box-shadow:none!important;background-color:transparent!important}}
+`;
+
+export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number }) {
   const q = useAssignment(id);
   const update = useUpdateAssignment(id);
   const [layout, setLayout] = useState<PaperLayout | null>(null);
@@ -443,6 +458,7 @@ export function PrintExamPage({ id }: { id: string }) {
   const [fit, setFit] = useState(1);
   const [actualSize, setActualSize] = useState(false);
   const [busy, setBusy] = useState<null | 'pdf' | 'word'>(null);
+  const [editMode, setEditMode] = useState(true);
   useEffect(() => {
     if (!previewEl) return;
     const measure = () => setFit(Math.min(1, Math.max(0.35, (previewEl.clientWidth - 34) / 794)));
@@ -454,8 +470,11 @@ export function PrintExamPage({ id }: { id: string }) {
   const zoom = actualSize ? 1 : fit;
 
   useEffect(() => {
-    if (q.data && !layout) setLayout(q.data.paperLayout);
-  }, [q.data, layout]);
+    if (!q.data || layout) return;
+    const l = q.data.paperLayout;
+    // Mở từ thẻ "Mã đề" → "In mã này": chỉ chọn mã đó (chưa lưu, thầy cô vẫn đổi được)
+    setLayout(onlyCode && l.codes.some((c) => c.code === onlyCode) ? { ...l, printCodes: [onlyCode] } : l);
+  }, [q.data, layout, onlyCode]);
 
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   if (q.isPending || !layout) return <ListSkeleton rows={8} />;
@@ -488,6 +507,11 @@ export function PrintExamPage({ id }: { id: string }) {
     if (!el) return null;
     const clone = el.cloneNode(true) as HTMLElement;
     clone.querySelectorAll('.exam-logo-preview').forEach((n) => n.remove());
+    // Bỏ dấu "sửa trực tiếp" của bản xem trước
+    clone.querySelectorAll('[data-edit]').forEach((n) => {
+      n.removeAttribute('data-edit');
+      n.removeAttribute('data-text');
+    });
     clone.querySelectorAll('img').forEach((img) => img.setAttribute('src', new URL(img.getAttribute('src') ?? '', window.location.origin).href));
     return clone;
   };
@@ -534,6 +558,24 @@ export function PrintExamPage({ id }: { id: string }) {
   return (
     <div>
       <style>{PRINT_CSS}</style>
+      <style>{INLINE_EDIT_CSS}</style>
+      <PaperInlineEditor
+        enabled={editMode}
+        containerRef={sheetRef}
+        layout={layout}
+        questions={a.questions}
+        onLayout={set}
+        onQuestions={async (questions) => {
+          try {
+            await update.mutateAsync({ questions });
+            toast.success('Đã lưu vào đề', { description: 'Tờ đề, đáp án và thẻ “Đề kiểm tra” đều đã cập nhật.' });
+            return true;
+          } catch (e) {
+            toast.error(errMsg(e, 'Không lưu được câu hỏi'));
+            return false;
+          }
+        }}
+      />
       <div className="flex flex-wrap items-center gap-2 print:hidden">
         <Link href={`/teacher/assignments/${id}?tab=questions`} className="inline-flex items-center gap-1 text-[13px] text-muted hover:text-ink">
           <ArrowLeft aria-hidden className="size-4" /> {a.title}
@@ -554,6 +596,14 @@ export function PrintExamPage({ id }: { id: string }) {
         </div>
       </div>
 
+      {draftCount(a.questions) > 0 && (
+        <p className="mt-3 rounded-sm border border-warning/30 bg-warning-soft px-3 py-2 text-[13px] text-warning print:hidden">
+          Đề còn <b>{draftCount(a.questions)}</b> câu khung (✎) chưa soạn — nội dung trong [ngoặc vuông] sẽ được in nguyên.{' '}
+          <Link href={`/teacher/assignments/${id}?tab=questions`} className="font-medium underline">
+            Soạn tiếp
+          </Link>
+        </p>
+      )}
       <div className="mt-4 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <aside className="print:hidden xl:sticky xl:top-4 xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto xl:pr-1">
           {/* Bảng chỉnh chia 2 cột: trái = mẫu in, tiêu đề, trình bày; phải = chọn từng mục, chữ chìm & logo */}
@@ -598,7 +648,12 @@ export function PrintExamPage({ id }: { id: string }) {
                   <Field label="Năm học">{(p) => <Input {...p} value={layout.schoolYear} onChange={(e) => set('schoolYear', e.target.value)} />}</Field>
                   <Field label="Thời gian">{(p) => <Input {...p} value={layout.duration} onChange={(e) => set('duration', e.target.value)} />}</Field>
                 </div>
-                <Field label="Ghi chú dưới tiêu đề">{(p) => <Input {...p} value={layout.note} onChange={(e) => set('note', e.target.value)} />}</Field>
+                {layout.paperStyle === 'worksheet' && (
+                  <Field label="Dòng phụ dưới tên phiếu" hint="Vd: ÔN TẬP NGỮ PHÁP & TỪ VỰNG CHUYÊN SÂU">
+                    {(p) => <Input {...p} value={layout.subtitle} onChange={(e) => set('subtitle', e.target.value)} />}
+                  </Field>
+                )}
+                <Field label={layout.paperStyle === 'worksheet' ? 'Lời nhắc dưới tiêu đề' : 'Ghi chú dưới tiêu đề'}>{(p) => <Input {...p} value={layout.note} onChange={(e) => set('note', e.target.value)} />}</Field>
               </section>
               <section className="space-y-3 rounded-sm border border-ivory-300 bg-white p-4">
                 <p className="eyebrow !text-navy-800">Trình bày</p>
@@ -614,6 +669,26 @@ export function PrintExamPage({ id }: { id: string }) {
                       </Select>
                     )}
                   </Field>
+                  <Field label="Ghi số câu">
+                    {(p) => (
+                      <Select {...p} value={['Câu', 'Question', ''].includes(layout.numberLabel) ? layout.numberLabel : 'Câu'} onChange={(e) => set('numberLabel', e.target.value)}>
+                        <option value="Câu">Câu 1, Câu 2…</option>
+                        <option value="Question">Question 1, 2…</option>
+                        <option value="">Chỉ số: 1. 2. 3.</option>
+                      </Select>
+                    )}
+                  </Field>
+                  <Field label="Bắt đầu từ câu" hint="TOEIC Reading: 101">
+                    {(p) => <Input {...p} type="number" min={1} max={999} value={layout.startNumber} onChange={(e) => set('startNumber', Math.max(1, Math.min(999, Math.round(Number(e.target.value)) || 1)))} />}
+                  </Field>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <Chip on={layout.showPoints} onClick={() => set('showPoints', !layout.showPoints)} title="In số điểm sau tên phần và ở câu tự luận, Đúng – Sai">
+                    In điểm từng phần
+                  </Chip>
+                  <Chip on={layout.restartNumbering} onClick={() => set('restartNumbering', !layout.restartNumbering)} title="Mỗi phần đánh số lại từ câu 1 (như đề tốt nghiệp THPT)">
+                    Mỗi phần đánh số lại từ 1
+                  </Chip>
                 </div>
                 {layout.showSignatures && layout.includeKey && (
                   <div className="grid grid-cols-3 gap-2">
@@ -633,7 +708,8 @@ export function PrintExamPage({ id }: { id: string }) {
                   variant="ghost"
                   size="sm"
                   onClick={() => {
-                    setLayout(a.layoutDefaults);
+                    // Mã đề đã lưu không thuộc phần trình bày — giữ nguyên
+                    setLayout({ ...a.layoutDefaults, codes: layout.codes, printCodes: layout.printCodes });
                     setDirty(true);
                   }}
                 >
@@ -647,6 +723,34 @@ export function PrintExamPage({ id }: { id: string }) {
             <div className="min-w-0 space-y-4">
               <section className="space-y-3 rounded-sm border border-ivory-300 bg-white p-4">
                 <p className="eyebrow !text-navy-800">Chọn từng mục</p>
+                {layout.codes.length > 0 ? (
+                  <OptGroup label={`Mã đề cần in (${layout.printCodes.length || layout.codes.length}/${layout.codes.length})`} hint="bấm một mã để in riêng mã đó, bấm thêm để in nhiều mã">
+                    <Chip radio on={!layout.printCodes.length} onClick={() => set('printCodes', [])}>
+                      In tất cả
+                    </Chip>
+                    {layout.codes.map((c) => {
+                      const all = !layout.printCodes.length;
+                      return (
+                        <Chip
+                          key={c.code}
+                          on={!all && layout.printCodes.includes(c.code)}
+                          onClick={() => {
+                            // Đang "in tất cả" → bấm một mã = chỉ in mã đó; sau đó bấm để thêm / bỏ
+                            const next = all ? [c.code] : layout.printCodes.includes(c.code) ? layout.printCodes.filter((n) => n !== c.code) : [...layout.printCodes, c.code];
+                            set('printCodes', next.length === layout.codes.length ? [] : layout.codes.map((x) => x.code).filter((n) => next.includes(n)));
+                          }}
+                          title={`Mã đề ${c.code}`}
+                        >
+                          Mã {c.code}
+                        </Chip>
+                      );
+                    })}
+                    <Link href={`/teacher/assignments/${id}?tab=codes`} className="inline-flex h-8 items-center px-1 text-[12.5px] font-medium text-sky-700 underline-offset-2 hover:underline">
+                      Xem / sửa mã đề →
+                    </Link>
+                  </OptGroup>
+                ) : (
+                <>
                 <OptGroup label="Mã đề" hint="từ mã thứ 2 trở đi đảo câu và phương án">
                   <Chip
                     radio
@@ -697,6 +801,16 @@ export function PrintExamPage({ id }: { id: string }) {
                     <span className="min-w-0 break-words text-subtle">→ {Array.from({ length: layout.versions }, (_, i) => layout.firstCode + i).join(', ')}</span>
                   </label>
                 )}
+                {!layout.codes.length && (
+                  <p className="text-[12.5px] text-muted">
+                    Muốn tạo nhiều mã (tới {MAX_CODES}), xem lại và sửa riêng từng mã:{' '}
+                    <Link href={`/teacher/assignments/${id}?tab=codes`} className="font-medium text-sky-700 underline-offset-2 hover:underline">
+                      Tạo và lưu mã đề →
+                    </Link>
+                  </p>
+                )}
+                </>
+                )}
                 <OptGroup label="Thông tin học sinh" hint="bấm để bật / tắt">
                   <Chip on={layout.infoName} onClick={() => setOpt('infoName', !layout.infoName)}>
                     Họ và tên
@@ -721,6 +835,13 @@ export function PrintExamPage({ id }: { id: string }) {
                     </Chip>
                   ))}
                 </OptGroup>
+                <OptGroup label="Kiểu trình bày">
+                  {PAPER_STYLES.map((k) => (
+                    <Chip key={k} radio on={layout.paperStyle === k} onClick={() => setOpt('paperStyle', k)} title={PAPER_STYLE_LABELS[k]}>
+                      {k === 'exam' ? 'Đề kiểm tra (đen trắng)' : 'Phiếu bài tập (màu, DẠNG 1, 2…)'}
+                    </Chip>
+                  ))}
+                </OptGroup>
                 <OptGroup label="Phiếu / khung trả lời">
                   {ANSWER_SHEET_PLACES.map((k) => (
                     <Chip key={k} radio on={layout.answerSheet === k} onClick={() => setOpt('answerSheet', k)} title={ANSWER_SHEET_LABELS[k]}>
@@ -728,6 +849,15 @@ export function PrintExamPage({ id }: { id: string }) {
                     </Chip>
                   ))}
                 </OptGroup>
+                {layout.answerSheet === 'separate' && (
+                  <OptGroup label="Mẫu phiếu trả lời tờ riêng">
+                    {SHEET_STYLES.map((k) => (
+                      <Chip key={k} radio on={layout.sheetStyle === k} onClick={() => setOpt('sheetStyle', k)} title={SHEET_STYLE_LABELS[k]}>
+                        {k === 'standard' ? 'Phiếu chung' : 'Phiếu tô HSK 答题卡'}
+                      </Chip>
+                    ))}
+                  </OptGroup>
+                )}
                 {layout.answerSheet !== 'none' && (
                   <OptGroup label="Ô trả lời trắc nghiệm">
                     {BUBBLE_STYLES.map((k) => (
@@ -907,6 +1037,18 @@ export function PrintExamPage({ id }: { id: string }) {
         <div ref={setPreviewEl} className="min-w-0 overflow-x-auto rounded-sm bg-ivory-200/60 p-4 print:overflow-visible print:bg-transparent print:p-0">
           {a.questions.length > 0 && (
             <div className="mb-3 flex flex-wrap items-center justify-end gap-2 text-[12.5px] print:hidden">
+              <button
+                type="button"
+                aria-pressed={editMode}
+                onClick={() => setEditMode((v) => !v)}
+                title="Bấm vào chữ bất kỳ trên trang đề để sửa ngay tại chỗ"
+                className={cn(
+                  'mr-auto inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-1 font-medium transition-colors',
+                  editMode ? 'border-sky-600 bg-sky-600 text-white' : 'border-ivory-300 bg-white text-navy-800 hover:bg-ivory-100',
+                )}
+              >
+                <PencilLine aria-hidden className="size-3.5" /> Sửa trực tiếp trên trang {editMode ? 'đang bật' : 'đang tắt'}
+              </button>
               <span className="text-muted">Xem trước:</span>
               <span className="inline-flex rounded-sm border border-ivory-300 bg-white" role="group" aria-label="Cỡ xem trước">
                 <button type="button" aria-pressed={!actualSize} onClick={() => setActualSize(false)} className={cn('rounded-l-sm px-2.5 py-1', !actualSize ? 'bg-navy-700 text-white' : 'hover:bg-ivory-100')}>
@@ -922,7 +1064,8 @@ export function PrintExamPage({ id }: { id: string }) {
             <EmptyState title="Đề chưa có câu hỏi" description="Soạn câu hỏi (hoặc nhập từ Word) ở thẻ “Đề kiểm tra”, rồi quay lại đây để in." />
           ) : (
             <div className="preview-zoom" style={{ zoom }}>
-            <div ref={sheetRef} className="print-area">
+            {editMode && <p className="mb-2 text-center text-[12.5px] text-sky-700 print:hidden">Rê chuột lên trang để thấy chỗ sửa được · bấm vào chữ để sửa · bấm vào khoảng trống của một câu để sửa cả câu (đáp án, ảnh, điểm)</p>}
+            <div ref={sheetRef} className={cn('print-area', editMode && 'inline-edit')}>
               {layout.watermark.trim() && (
                 // Chỉ hiện khi in: phần tử cố định được trình duyệt in lặp lại trên mọi trang
                 <div aria-hidden className="exam-watermark">

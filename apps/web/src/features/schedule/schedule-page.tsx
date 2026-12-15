@@ -5,11 +5,14 @@ import {
   CalendarDays,
   CalendarPlus,
   CheckSquare,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardPaste,
+  Clock,
   Copy,
   List,
+  Moon,
   Palette,
   PenLine,
   Plus,
@@ -21,19 +24,20 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { DEFAULT_BELL_SCHEDULE, TIMETABLE_STATUS_LABELS } from '@teacheros/shared';
+import { BELL_PRESETS, bellOf, bellSessions, periodCount, TIMETABLE_STATUS_LABELS, type BellSchedule } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page';
 import { ErrorState, Skeleton } from '@/components/ui/states';
 import { cn } from '@/lib/cn';
 import type { CalendarEventItem, TimetableLesson } from '@/types/teaching';
 import { Dialog } from '@/components/ui/dialog';
-import { useTimetable } from './api';
+import { useBellSchedule, useTimetable } from './api';
+import { BellScheduleDialog } from './bell-dialog';
 import { BulkColorDialog, BulkDeleteDialog, BulkEditDialog, lessonSwatch } from './bulk-dialogs';
 import { CreateLessonDialog, EventDetailDialog, EventDialog, eventColor, LessonDetailDialog } from './lesson-dialogs';
 import { MoveDialog, type PendingMove } from './move-dialog';
 import { useDragMove, type DragItem } from './use-drag';
-import { addDays, AFTERNOON, classColor, dayMonth, dmy, dowLong, dowShort, hhmm, isoWeek, MORNING, startOfWeek, todayYmd, weekDays, ymdOf } from './week-utils';
+import { addDays, classColor, dayMonth, dmy, dowLong, dowShort, hhmm, isoWeek, startOfWeek, todayYmd, weekDays, ymdOf } from './week-utils';
 
 // ───────────────────────── Ô tiết dạy & sự kiện ─────────────────────────
 
@@ -145,14 +149,17 @@ function EventChip({ ev, onOpen, showTime = true }: { ev: CalendarEventItem; onO
 
 const toMin = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
 /** Sự kiện có giờ nằm trùng tiết nào thì hiện ở tiết đó (theo giờ chuông mặc định). */
-function periodsOf(ev: CalendarEventItem): number[] {
+function periodsOf(ev: CalendarEventItem, bell: BellSchedule): number[] {
   if (ev.allDay) return [];
   const s = toMin(hhmm(ev.startAt));
   const e = ymdOf(ev.endAt) !== ymdOf(ev.startAt) ? 24 * 60 : toMin(hhmm(ev.endAt));
-  return Object.entries(DEFAULT_BELL_SCHEDULE)
-    .filter(([, b]) => toMin(b.start) < e && toMin(b.end) > s)
-    .map(([p]) => Number(p));
+  return bell.times
+    .map((b, i) => ({ b, p: i + 1 }))
+    .filter(({ b }) => toMin(b.start) < e && toMin(b.end) > s)
+    .map(({ p }) => p);
 }
+
+const SESSION_ICONS = [Sun, Sunset, Moon, Clock];
 
 // ───────────────────────── Trang ─────────────────────────
 
@@ -179,7 +186,10 @@ export function SchedulePage() {
     period: number;
   } | null>(null);
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
-  const [showAfternoon, setShowAfternoon] = useState(true);
+  /** Buổi đang thu gọn trên màn hình (theo thứ tự buổi; bản in vẫn hiện đủ) */
+  const [hiddenSessions, setHiddenSessions] = useState<Set<number>>(() => new Set());
+  const [bellOpen, setBellOpen] = useState(false);
+  const bell = useBellSchedule();
   /** Tiết đang được sao chép (chế độ "dán"): bấm ô trống để dán — mở hộp chỉnh chi tiết đã điền sẵn */
   const [clip, setClip] = useState<TimetableLesson | null>(null);
   const [copySrc, setCopySrc] = useState<TimetableLesson | null>(null);
@@ -263,12 +273,22 @@ export function SchedulePage() {
     const ad = new Map<string, CalendarEventItem[]>();
     for (const ev of events) {
       const d = ymdOf(ev.startAt);
-      const ps = periodsOf(ev);
+      const ps = periodsOf(ev, bell);
       if (!ps.length) ad.set(d, [...(ad.get(d) ?? []), ev]);
       for (const p of ps) ec.set(`${d}#${p}`, [...(ec.get(`${d}#${p}`) ?? []), ev]);
     }
     return { eventCell: ec, allDayOn: ad };
-  }, [events]);
+  }, [events, bell]);
+
+  // Các buổi theo khung giờ của thầy; tiết đã xếp nằm ngoài khung (vd khung bị rút gọn) → thêm hàng "Ngoài khung giờ"
+  const blocks = useMemo(() => {
+    const total = periodCount(bell);
+    const bs = bellSessions(bell).map((s) => ({ label: s.label, periods: s.periods, icon: SESSION_ICONS[s.index] ?? Clock, index: s.index }));
+    const extra = [...new Set(lessons.map((l) => l.period).filter((p) => p > total))].sort((a, b) => a - b);
+    if (extra.length) bs.push({ label: 'Ngoài khung giờ', periods: extra, icon: Clock, index: -1 });
+    return bs;
+  }, [bell, lessons]);
+  const allPeriods = blocks.flatMap((b) => b.periods);
   const eventsOn = (d: string) => events.filter((e) => ymdOf(e.startAt) === d);
 
   const active = lessons.filter((l) => l.status !== 'RESCHEDULED');
@@ -378,6 +398,9 @@ export function SchedulePage() {
           <>
             <Button variant={selecting ? 'primary' : 'secondary'} onClick={() => (selecting ? stopSelecting() : setSelecting(true))} aria-pressed={selecting}>
               <CheckSquare aria-hidden className="size-4" /> {selecting ? 'Thoát chọn nhiều' : 'Chọn nhiều tiết'}
+            </Button>
+            <Button variant="secondary" onClick={() => setBellOpen(true)}>
+              <Clock aria-hidden className="size-4" /> Khung giờ
             </Button>
             <Button variant="secondary" onClick={() => window.print()}>
               <Printer aria-hidden className="size-4" /> In tuần
@@ -601,14 +624,15 @@ export function SchedulePage() {
             <Skeleton className="h-60" />
           ) : (
             <ol className="divide-y divide-ivory-200 rounded-sm border border-ivory-200 bg-white">
-              {[...MORNING, ...AFTERNOON].map((p) => {
+              {allPeriods.map((p) => {
                 const ls = cell.get(`${mobileDay}#${p}`) ?? [];
                 const evs = eventCell.get(`${mobileDay}#${p}`) ?? [];
                 return (
                   <li key={p} className="grid grid-cols-[52px_1fr] items-stretch gap-2 p-2">
                     <div className="flex flex-col items-center justify-center rounded-xs bg-ivory-100 py-1">
-                      <span className="text-[10px] font-semibold uppercase text-subtle">Tiết</span>
+                      <span className="text-[10px] font-semibold uppercase text-subtle">{bell.unit}</span>
                       <span className="tabular font-serif text-[20px] font-semibold leading-6 text-navy-900">{p}</span>
+                      {bellOf(bell, p) && <span className="tabular text-[10px] leading-3 text-subtle">{bellOf(bell, p)!.start}</span>}
                     </div>
                     {ls.length || evs.length ? (
                       <div className="flex min-w-0 flex-col gap-1">
@@ -717,40 +741,44 @@ export function SchedulePage() {
               </div>
             ))}
 
-            {[
-              {
-                label: 'Buổi sáng',
-                icon: Sun,
-                periods: MORNING,
-                hidden: false,
-              },
-              {
-                label: 'Buổi chiều',
-                icon: Sunset,
-                periods: AFTERNOON,
-                hidden: !showAfternoon,
-              },
-            ].map((block) => (
-              <Fragment key={block.label}>
-                <div className={cn('border-b border-r border-ivory-300 bg-chalk-900 py-0.5 text-center', block.hidden && 'hidden print:block')}>
+            {blocks.map((b) => ({ ...b, hidden: hiddenSessions.has(b.index) })).map((block) => (
+              <Fragment key={`${block.index}-${block.label}`}>
+                <div className="border-b border-r border-ivory-300 bg-chalk-900 py-0.5 text-center">
                   <block.icon aria-hidden className="mx-auto size-3 text-sun-500 md:size-3.5" />
                 </div>
-                <div
-                  className={cn(
-                    'chalkboard col-span-7 border-b border-ivory-300 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-ivory-50/90 md:px-3 md:text-[11px]',
-                    block.hidden && 'hidden print:block',
-                  )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setHiddenSessions((s) => {
+                      const n = new Set(s);
+                      if (n.has(block.index)) n.delete(block.index);
+                      else n.add(block.index);
+                      return n;
+                    })
+                  }
+                  aria-expanded={!block.hidden}
+                  title={block.hidden ? 'Mở buổi này' : 'Thu gọn buổi này (bản in vẫn có)'}
+                  className="chalkboard col-span-7 flex items-center gap-2 border-b border-ivory-300 px-2 py-0.5 text-left text-[10px] font-semibold uppercase tracking-[0.12em] text-ivory-50/90 md:px-3 md:text-[11px]"
                 >
-                  {block.label}
-                </div>
+                  <span className="truncate">{block.label}</span>
+                  {block.periods.length > 0 && bellOf(bell, block.periods[0]) && (
+                    <span className="tabular hidden font-normal normal-case tracking-normal text-ivory-50/60 sm:inline">
+                      {bellOf(bell, block.periods[0])!.start}–{bellOf(bell, block.periods[block.periods.length - 1])?.end}
+                    </span>
+                  )}
+                  <span className="ml-auto inline-flex items-center gap-0.5 font-normal normal-case tracking-normal text-ivory-50/70 print:hidden">
+                    {block.hidden ? `${block.periods.length} ${bell.unit.toLowerCase()} · mở` : 'thu gọn'}
+                    <ChevronDown aria-hidden className={cn('size-3 transition-transform', block.hidden && '-rotate-90')} />
+                  </span>
+                </button>
                 {block.periods.map((p) => (
                   <Fragment key={p}>
                     <div className={cn('flex flex-col items-center justify-center border-b border-r border-ivory-300 bg-ivory-50', block.hidden && 'hidden print:flex')}>
-                      <span className="hidden text-[10px] font-semibold uppercase text-subtle md:block">Tiết</span>
+                      <span className="hidden text-[10px] font-semibold uppercase text-subtle md:block">{bell.unit}</span>
                       <span className="tabular font-serif text-[12px] font-semibold leading-4 text-navy-900 md:text-[20px] md:leading-6 print:!text-[13px] print:!leading-4">
                         {p}
                       </span>
-                      <span className="tabular hidden text-[9px] leading-3 text-subtle md:block print:block">{DEFAULT_BELL_SCHEDULE[p]?.start}</span>
+                      <span className="tabular hidden text-[9px] leading-3 text-subtle md:block print:block">{bellOf(bell, p)?.start}</span>
                     </div>
                     {days.map((d, i) => {
                       const ls = cell.get(`${d}#${p}`) ?? [];
@@ -846,8 +874,8 @@ export function SchedulePage() {
               chép tiết này”.
             </span>
           </span>
-          <button type="button" onClick={() => setShowAfternoon((v) => !v)} className="ml-auto text-navy-700 hover:underline print:hidden">
-            {showAfternoon ? 'Ẩn buổi chiều' : 'Hiện buổi chiều'}
+          <button type="button" onClick={() => setBellOpen(true)} className="ml-auto inline-flex items-center gap-1 text-navy-700 hover:underline print:hidden">
+            <Clock aria-hidden className="size-3.5" /> Khung giờ: {BELL_PRESETS.find((p) => p.key === bell.preset)?.name ?? 'Tự đặt'}
           </button>
         </div>
       </div>
@@ -886,6 +914,7 @@ export function SchedulePage() {
         )}
       </Dialog>
       <EventDetailDialog event={openedEvent} onClose={() => setOpenedEvent(null)} />
+      <BellScheduleDialog open={bellOpen} onClose={() => setBellOpen(false)} />
     </div>
   );
 }

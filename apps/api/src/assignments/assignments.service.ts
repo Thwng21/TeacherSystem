@@ -3,6 +3,7 @@ import { AssignmentType, Prisma } from '@prisma/client';
 import {
   answerKeyText,
   defaultPaperLayout,
+  draftCount,
   normalizePaperLayout,
   validatePaperLayout,
   ASSESSMENT_KIND_LABELS,
@@ -46,6 +47,10 @@ interface OnlineResult {
 }
 
 const modeOf = (type: AssignmentType): AssignmentMode => (type === 'PAPER' ? 'PAPER' : 'ONLINE');
+const layoutTemplate = (layout: Prisma.JsonValue): string | null => {
+  const t = layout && typeof layout === 'object' && !Array.isArray(layout) ? layout.examTemplate : null;
+  return typeof t === 'string' && t ? t : null;
+};
 const num = (d: Prisma.Decimal | null | undefined): number | null => (d === null || d === undefined ? null : Number(d));
 
 type SubWithGrade = Prisma.SubmissionGetPayload<{ include: { grade: true } }>;
@@ -173,6 +178,9 @@ export class AssignmentsService {
       classes: a.classes.map((c) => ({ id: c.class.id, name: c.class.name, dueAt: c.dueAt })),
       submitted: done.get(a.id) ?? 0,
       returned: returned.has(a.id),
+      /** Mẫu đề đã dùng ở "Tạo đề" (paperLayout.examTemplate), null = tự soạn */
+      examTemplate: layoutTemplate(a.paperLayout),
+      draftCount: draftCount(this.questionsOf(a)),
       updatedAt: a.updatedAt,
     }));
   }

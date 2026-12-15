@@ -16,12 +16,17 @@
  *    hoặc bảng đáp án cuối đề ("1.B 2.C", "Câu 3: float").
  *  - "Giải thích:" / "Lời giải:" → lời giải cho học sinh xem sau khi nộp.
  */
-import { parseBlanks, type AssessmentQuestion, type AssessmentQuestionType } from './assessment';
+import { MAX_QUESTIONS, parseBlanks, type AssessmentQuestion, type AssessmentQuestionType } from './assessment';
 import { cleanParagraph, parseKey, textToParagraphs, type ExamParagraph } from './exam-import';
 
 export interface AssessmentImportResult {
   title: string;
+  /** Câu nhận được. Đoạn dẫn (bài đọc, "Questions 1–5 refer to…") nằm ở `intro` của câu đứng ngay sau nó. */
   questions: AssessmentQuestion[];
+  /** Tiêu đề phần đứng trên từng câu (cùng thứ tự `questions`) — dùng để dán đúng vào các phần của đề tạo từ mẫu. */
+  headings?: (string | null)[];
+  /** Câu nào có ghi đáp án / hướng dẫn chấm (cùng thứ tự `questions`) */
+  answered?: boolean[];
   stats: { total: number; byType: Partial<Record<AssessmentQuestionType, number>>; noAnswer: number };
   warnings: string[];
 }
@@ -46,9 +51,11 @@ interface Block {
   tag: Kind | null;
   section: Kind | null;
   points: number | null;
+  intro: string;
+  heading: string | null;
 }
 
-const MAX = 100;
+const MAX = MAX_QUESTIONS;
 const fold = (s: string) =>
   s
     .normalize('NFC')
@@ -60,16 +67,30 @@ const fold = (s: string) =>
     .trim();
 const tidy = (s: string) => s.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
 
-const Q_START = /^(?:câu|cau|bài|bai|question)\s*(\d{1,3})\s*([:.)\-–]?)\s*/i;
-const Q_NUM = /^(\d{1,3})\s*[.)]\s+(?=\S)/;
-const OPT_UP = /^\*?\s*([A-H])\s*[.)]\s*/;
+// "Câu 1.", "Question 1.", "第1题" (đề tiếng Trung)
+const Q_START = /^(?:(?:câu|cau|bài|bai|question)\s*(\d{1,3})|第\s*(\d{1,3})\s*[题題])\s*([:.)\-–：、]?)\s*/i;
+const Q_NUM = /^(\d{1,3})\s*(?:[.)]\s+|[、．]\s*)(?=\S)/;
+// Phương án "A." "A)" hoặc "(A)" (đề TOEIC, IELTS)
+const OPT_UP = /^\*?\s*\(?([A-H])\s*[.)]\s*/;
 const OPT_LOW = /^\*?\s*([a-h])\s*[.)]\s*/;
-const INLINE_OPT = /(?:^|\s)(\*?)\s*([A-H])\s*[.)]\s+/g;
+const INLINE_OPT = /(?:^|\s)(\*?)\s*\(?([A-H])\s*[.)]\s+/g;
+/** Dòng đánh dấu rõ: "[Đoạn dẫn]" mở đoạn dẫn / bài đọc; "[Phần] Tên phần" mở một phần của đề. */
+const INTRO_TAG = /^\[\s*(?:đoạn dẫn|doan dan|bài đọc|bai doc|đoạn văn|doan van|ngữ liệu|ngu lieu|passage|intro|阅读材料|材料)\s*\]\s*(.*)$/i;
+const HEADING_TAG = /^\[\s*(?:phần|phan|part|section|部分)\s*\]\s*(.*)$/i;
+/** Dòng mở đầu một đoạn dẫn dùng chung cho các câu sau (đặt giữa hai câu hỏi). */
+const INTRO_START = [
+  /^questions?\s+\d{1,3}\s*(?:[-–—~]|to|and)\s*\d{1,3}\b/i,
+  /^(?:read|look at|listen|you will hear|you should spend|directions?\b|for questions|use the information|refer to the following)/i,
+  /^(?:đọc|doc)\s+(?:đoạn|doan|văn bản|van ban|bài|bai|thông tin|thong tin|ngữ liệu|ngu lieu|bảng|bang)/i,
+  /^(?:dựa vào|dua vao|sử dụng|su dung|cho)\s+(?:các\s+)?(?:đoạn|doan|thông tin|thong tin|bảng|bang|văn bản|van ban|hình|hinh|biểu đồ|bieu do|ngữ liệu|ngu lieu)\b.*(?:câu|cau)\s*\d/i,
+  /^第\s*\d{1,3}\s*(?:[-–—~到至]\s*\d{1,3})\s*[题題]/,
+  /^第[一二三四五六七八九十]+部分/,
+];
 const GUIDE_LINE = /^(?:hướng dẫn chấm|huong dan cham|hdc|gợi ý chấm|goi y cham|biểu điểm|bieu diem|đáp án gợi ý|dap an goi y|gợi ý đáp án|goi y dap an|đáp án tham khảo|dap an tham khao)\s*[:.\-–]\s*(.*)$/i;
-const ANSWER_LINE = /^(?:đáp án|dap an|đáp số|dap so|đa|chọn|chon|answer|key)(?:\s+đúng)?\s*[:：\-–]\s*(.*)$/i;
+const ANSWER_LINE = /^(?:đáp án|dap an|đáp số|dap so|đa|chọn|chon|answer|key|答案)(?:\s+đúng)?\s*[:：\-–]\s*(.*)$/i;
 const ANSWER_BARE = /^(?:đáp án|dap an|chọn|chon)\s+([A-Ha-h](?:\s*[,;&+]\s*[A-Ha-h])*)\s*\.?$/i;
 const EXPLAIN_LINE = /^(?:giải thích|giai thich|lời giải|loi giai)\s*[:.\-–]\s*(.*)$/i;
-const KEY_HEADING = /^(?:bảng\s+)?(?:đáp án|dap an|hướng dẫn chấm|huong dan cham)\b[^a-z0-9:]*$/i; // "Đáp án:" (có dấu :) là đáp án của một câu
+const KEY_HEADING = /^(?:(?:bảng\s+)?(?:đáp án|dap an|hướng dẫn chấm|huong dan cham|answer key|answers)\b[^a-z0-9:]*|答案)$/i; // "Đáp án:" (có dấu :) là đáp án của một câu
 const SECTION = /^(?:(?:phần|phan|part)\s+[ivx\d]+\b|[IVX]{1,4}\s*[.)\-–]\s+\S)/i;
 const POINTS = /\(\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:điểm|diem|đ|d)\s*\)/i;
 const TAG = /[[(]\s*(tự luận|tu luan|trả lời ngắn|tra loi ngan|điền khuyết|dien khuyet|điền vào chỗ trống|nhiều đáp án|nhieu dap an|chọn nhiều|đúng\s*\/\s*sai|đúng\s*[-–]\s*sai|dung\s*\/\s*sai)\s*[\])]/i;
@@ -153,7 +174,7 @@ export function parseAssessment(paragraphs: ExamParagraph[]): AssessmentImportRe
   const keyCompact = parseKey(keyLines);
   const keyRaw = new Map<number, string>();
   for (const l of keyLines) {
-    const m = /^(?:câu|cau)\s*(\d{1,3})\s*[.:)\-–]\s*(.+)$/i.exec(l);
+    const m = /^(?:câu|cau|question)\s*(\d{1,3})\s*[.:)\-–]\s*(.+)$/i.exec(l);
     if (m && !keyRaw.has(Number(m[1]))) keyRaw.set(Number(m[1]), m[2]);
   }
 
@@ -161,27 +182,54 @@ export function parseAssessment(paragraphs: ExamParagraph[]): AssessmentImportRe
   const blocks: Block[] = [];
   let cur: Block | null = null;
   let section: Kind | null = null;
+  let heading: string | null = null;
+  /** Đoạn dẫn đang gom (bài đọc, hướng dẫn nhóm câu) — gắn vào câu kế tiếp */
+  let intro: string[] | null = null;
+  /** Vừa qua tiêu đề phần: chỉ dòng có dạng đoạn dẫn mới được gom (bỏ lời dặn kiểu "Thí sinh trả lời…") */
+  let afterHeading = false;
   let mode: 'prompt' | 'opts' | 'stmts' | 'answer' | 'explain' | 'guide' = 'prompt';
   const start = (no: number | null, head: string) => {
-    cur = { no, head, more: [], opts: [], stmts: [], answer: null, answerMore: [], explain: '', guide: '', tag: null, section, points: null };
+    cur = { no, head, more: [], opts: [], stmts: [], answer: null, answerMore: [], explain: '', guide: '', tag: null, section, points: null, intro: intro ? tidy(intro.join('\n')) : '', heading };
     blocks.push(cur);
+    intro = null;
+    afterHeading = false;
     mode = 'prompt';
   };
+  /** Câu đang soạn đã đủ phần chính (có phương án / ý / đáp án) — dòng thường tiếp theo không còn thuộc câu này */
+  const complete = (b: Block | null) => !b || b.opts.length >= 2 || b.stmts.length >= 2 || b.answer !== null || mode === 'answer' || mode === 'guide' || mode === 'explain';
 
   for (const l of body) {
     const t = l.text;
+    const ht = HEADING_TAG.exec(t);
+    if (ht) {
+      heading = ht[1].trim() || null;
+      section = heading ? kindOfLabel(heading) : null;
+      cur = null;
+      intro = null;
+      afterHeading = true;
+      continue;
+    }
+    const it = INTRO_TAG.exec(t);
+    if (it) {
+      intro = it[1].trim() ? [it[1].trim()] : [];
+      cur = null;
+      continue;
+    }
     // Tiêu đề phần: quyết định dạng câu bên dưới
     if (SECTION.test(t) && t.length < 140 && !Q_START.test(t)) {
       section = kindOfLabel(t);
+      heading = t;
       cur = null;
+      intro = null;
+      afterHeading = true;
       continue;
     }
     const qm = Q_START.exec(t);
     if (qm) {
-      start(Number(qm[1]), t.slice(qm[0].length));
+      start(Number(qm[1] ?? qm[2]), t.slice(qm[0].length));
       const b = cur as unknown as Block;
       // Câu hỏi và phương án chung một dòng
-      const inl = /\sA\s*[.)]\s/.exec(b.head);
+      const inl = /\s\(?A\s*[.)]\s/.exec(b.head);
       if (inl) {
         const off = qm[0].length + inl.index + 1;
         const opts = splitInline(t.slice(off), l.mask.slice(off));
@@ -194,14 +242,30 @@ export function parseAssessment(paragraphs: ExamParagraph[]): AssessmentImportRe
       continue;
     }
     const block = cur as Block | null;
-    const numStarts = Q_NUM.test(t) && !OPT_UP.test(t) && (!block || (mode !== 'answer' && mode !== 'guide' && mode !== 'explain' && (block.opts.length >= 2 || block.stmts.length >= 2 || block.answer !== null)));
+    // "34. …" mở câu mới khi câu trước đã đủ phương án; sau dòng "Đáp án:" của câu trắc nghiệm cũng vậy
+    // (với câu tự luận, dòng đánh số sau đáp án / hướng dẫn chấm vẫn là ý của hướng dẫn chấm)
+    const choiceDone = !!block && (block.opts.length >= 2 || block.stmts.length >= 2);
+    const numStarts =
+      Q_NUM.test(t) &&
+      !OPT_UP.test(t) &&
+      (!block || (mode !== 'answer' && mode !== 'guide' && mode !== 'explain' && (choiceDone || block.answer !== null)) || (mode === 'answer' && choiceDone && !block.answerMore.length));
     if (numStarts) {
       const m = Q_NUM.exec(t)!;
       start(Number(m[1]), t.slice(m[0].length));
       continue;
     }
+    // Đoạn dẫn giữa các câu: "Questions 32–34 refer to…", "Read the passage…", "Đọc đoạn văn sau…"
+    if (complete(block) && INTRO_START.some((re) => re.test(t)) && !(block && mode === 'guide')) {
+      intro = [...(intro ?? []), t];
+      cur = null;
+      continue;
+    }
+    if (intro) {
+      intro.push(t);
+      continue;
+    }
     if (!block) {
-      if (!title && t.length < 200) title = t;
+      if (!title && !afterHeading && t.length < 200) title = t;
       continue;
     }
 
@@ -261,10 +325,13 @@ export function parseAssessment(paragraphs: ExamParagraph[]): AssessmentImportRe
 
   // Chuyển từng khối thành câu hỏi
   const questions: AssessmentQuestion[] = [];
+  const headings: (string | null)[] = [];
+  const answered: boolean[] = [];
   const byType: Partial<Record<AssessmentQuestionType, number>> = {};
   const noAnswer: string[] = [];
   blocks.forEach((b, i) => {
     const label = `Câu ${b.no ?? i + 1}`;
+    const missingBefore = noAnswer.length;
     let head = b.head;
     const pm = POINTS.exec(head);
     if (pm) {
@@ -341,12 +408,16 @@ export function parseAssessment(paragraphs: ExamParagraph[]): AssessmentImportRe
         }
       }
     }
-    if (!q.prompt && q.type !== 'FILL_BLANK') {
+    // Câu chỉ có đáp án (đề nghe / tranh: nội dung ở băng, phiếu chỉ cần đáp án) vẫn giữ — người gọi tự điền nội dung
+    if (!q.prompt && q.type !== 'FILL_BLANK' && !keyText && !b.opts.length) {
       warnings.push(`${label}: chưa có nội dung câu hỏi — đã bỏ qua.`);
       return;
     }
     if (questions.length >= MAX) return;
+    if (b.intro) q = { ...q, intro: b.intro.slice(0, 12000) };
     questions.push(q);
+    headings.push(b.heading);
+    answered.push(noAnswer.length === missingBefore && (q.type !== 'ESSAY' || !!q.guide));
     byType[q.type] = (byType[q.type] ?? 0) + 1;
   });
 
@@ -354,7 +425,7 @@ export function parseAssessment(paragraphs: ExamParagraph[]): AssessmentImportRe
   if (noAnswer.length)
     warnings.unshift(`Chưa nhận ra đáp án cho: ${noAnswer.slice(0, 12).join(', ')}${noAnswer.length > 12 ? '…' : ''} — đã tạm chọn, thầy cô kiểm tra lại trước khi lưu.`);
   if (!questions.length) warnings.unshift('Không nhận ra câu hỏi nào. Mỗi câu cần bắt đầu bằng "Câu 1." (hoặc "1.").');
-  return { title, questions, stats: { total: questions.length, byType, noAnswer: noAnswer.length }, warnings };
+  return { title, questions, headings, answered, stats: { total: questions.length, byType, noAnswer: noAnswer.length }, warnings };
 }
 
 /** Mẫu nhập cho từng dạng câu — hiện trong nút "Xem ví dụ" và dùng làm dữ liệu kiểm thử. */

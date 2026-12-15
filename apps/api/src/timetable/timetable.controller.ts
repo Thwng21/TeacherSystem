@@ -1,8 +1,8 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags, PickType } from '@nestjs/swagger';
 import { CurrentUser, ReqMeta, Roles } from '../common/decorators';
 import type { AuthUser, RequestMeta } from '../common/types/auth-user';
-import { BulkDeleteLessonsDto, BulkUpdateLessonsDto, CreateEventDto, CreateLessonDto, DeleteLessonQueryDto, MoveLessonDto, RangeQueryDto, UpdateEventDto, UpdateLessonDto } from './dto/timetable.dto';
+import { BellScheduleDto, BulkDeleteLessonsDto, BulkUpdateLessonsDto, CreateEventDto, CreateLessonDto, DeleteLessonQueryDto, MoveLessonDto, RangeQueryDto, UpdateEventDto, UpdateLessonDto } from './dto/timetable.dto';
 import { TimetableService } from './timetable.service';
 
 class RescheduleDto extends PickType(CreateLessonDto, ['date', 'period', 'startTime', 'endTime', 'room', 'note'] as const) {}
@@ -25,6 +25,20 @@ export class TimetableController {
   @ApiOperation({ summary: 'Thống kê số tiết theo trạng thái/lớp trong khoảng ngày' })
   stats(@CurrentUser() user: AuthUser, @Query() q: RangeQueryDto) {
     return this.timetable.stats(user, q);
+  }
+
+  @Get('bell')
+  @Roles('TEACHER', 'SYSTEM_ADMIN')
+  @ApiOperation({ summary: 'Khung giờ (buổi, số tiết, giờ từng tiết) của giáo viên' })
+  bell(@CurrentUser() user: AuthUser) {
+    return this.timetable.bellSchedule(user);
+  }
+
+  @Put('bell')
+  @Roles('TEACHER')
+  @ApiOperation({ summary: 'Lưu khung giờ riêng (buổi tối, giảng viên ĐH, ca trung tâm…)' })
+  saveBell(@CurrentUser() user: AuthUser, @Body() body: BellScheduleDto) {
+    return this.timetable.saveBellSchedule(user, body);
   }
 
   @Get('student')

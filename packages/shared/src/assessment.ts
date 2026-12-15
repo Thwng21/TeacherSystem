@@ -46,6 +46,12 @@ interface QBase {
   points: number;
   explain?: string;
   image?: QuestionImage | null;
+  /** Tên phần của đề (vd "PHẦN I. …", "PART 5. Incomplete Sentences"). Các câu liền nhau cùng tên = một phần. */
+  section?: string;
+  /** Đoạn dẫn in ngay trước câu này: hướng dẫn phần, bài đọc, đoạn hội thoại… dùng chung cho các câu sau nó. */
+  intro?: string;
+  /** Câu khung do "Tạo đề" sinh ra, thầy cô chưa soạn nội dung (tự bỏ khi sửa câu). */
+  draft?: boolean;
 }
 export interface SingleChoiceQ extends QBase {
   type: 'SINGLE_CHOICE';
@@ -109,7 +115,7 @@ export interface SheetGrade {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 export const roundScore = round2;
 
-const MAX_QUESTIONS = 100;
+export const MAX_QUESTIONS = 200;
 
 export function normalizeText(s: string): string {
   return s.normalize('NFC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi').replace(/[.;,!]+$/, '');
@@ -144,6 +150,16 @@ export function trueFalseRatio(correct: number, total: number): number {
 }
 
 export const isFileId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+
+/** Đề có chia phần theo mẫu hoặc có đoạn dẫn dùng chung (bài đọc, hội thoại…). */
+export function isSectioned(questions: { section?: string; intro?: string }[]): boolean {
+  return questions.some((q) => !!q.section?.trim() || !!q.intro?.trim());
+}
+
+/** Số câu khung (chưa soạn) còn lại. */
+export function draftCount(questions: { draft?: boolean }[]): number {
+  return questions.filter((q) => q.draft).length;
+}
 
 /** Mọi mã ảnh được dùng trong đề (để kiểm tra quyền sở hữu khi lưu). */
 export function questionImageIds(questions: AssessmentQuestion[]): string[] {
@@ -181,6 +197,9 @@ export function validateQuestions(input: unknown): string[] {
     if (typeof q.prompt !== 'string' || (q.type !== 'FILL_BLANK' && !q.prompt.trim() && !hasImage)) errors.push(`${n}: chưa có nội dung câu hỏi`);
     if (typeof q.prompt === 'string' && q.prompt.length > 4000) errors.push(`${n}: nội dung quá dài`);
     if (typeof q.points !== 'number' || !(q.points > 0) || q.points > 100) errors.push(`${n}: điểm phải lớn hơn 0`);
+    if (q.section !== undefined && (typeof q.section !== 'string' || q.section.length > 300)) errors.push(`${n}: tên phần quá dài (tối đa 300 ký tự)`);
+    if (q.intro !== undefined && (typeof q.intro !== 'string' || q.intro.length > 12000)) errors.push(`${n}: đoạn dẫn quá dài (tối đa 12.000 ký tự)`);
+    if (q.draft !== undefined && typeof q.draft !== 'boolean') errors.push(`${n}: không hợp lệ`);
     const opts = q.options as unknown;
     switch (q.type) {
       case 'SINGLE_CHOICE':
@@ -309,9 +328,10 @@ export function seededShuffle<T>(arr: T[], seed: string): T[] {
 /** Bỏ đáp án, (tuỳ chọn) xáo câu và phương án theo hạt giống. */
 export function toPublicQuestions(questions: AssessmentQuestion[], opts: { shuffleQuestions?: boolean; shuffleOptions?: boolean; seed?: string } = {}): PublicQuestion[] {
   const seed = opts.seed ?? '';
-  const list = opts.shuffleQuestions ? seededShuffle(questions, `${seed}:q`) : questions;
+  // Đề chia phần / có đoạn dẫn dùng chung: giữ thứ tự câu (đảo câu sẽ tách câu khỏi bài đọc của nó)
+  const list = opts.shuffleQuestions && !isSectioned(questions) ? seededShuffle(questions, `${seed}:q`) : questions;
   return list.map((q): PublicQuestion => {
-    const base = { id: q.id, prompt: q.prompt, points: q.points, image: q.image ?? null };
+    const base = { id: q.id, prompt: q.prompt, points: q.points, image: q.image ?? null, section: q.section, intro: q.intro };
     switch (q.type) {
       case 'SINGLE_CHOICE':
       case 'MULTIPLE_CHOICE': {

@@ -1,49 +1,18 @@
-import { useId } from 'react';
+/* eslint-disable @next/next/no-img-element -- logo tĩnh trong /public, cần hiện ngay cả trên màn hình chờ */
 import { cn } from '@/lib/cn';
 
+export const LOGO_SRC = '/brand/logo-256.png';
+export const LOGO_LARGE_SRC = '/brand/logo-512.png';
+
 /**
- * Logo TeacherOS: cuốn sách mở có gáy tạo thành chữ "T", phía trên là đốm sáng tri thức,
- * đặt trên nền bảng xanh bo góc. Vẽ bằng SVG để sắc nét ở mọi kích thước và in được.
+ * Logo Thầy Thương: đặt trên ô trắng bo góc để nổi rõ cả trên nền tối (sidebar, bảng phấn)
+ * lẫn nền sáng.
  */
-export function Logo({ className, title }: { className?: string; title?: string }) {
-  const id = useId().replace(/:/g, '');
+export function Logo({ className, title, plain = false }: { className?: string; title?: string; plain?: boolean }) {
   return (
-    <svg viewBox="0 0 48 48" role={title ? 'img' : undefined} aria-hidden={title ? undefined : true} className={cn('size-9 shrink-0', className)}>
-      {title && <title>{title}</title>}
-      <defs>
-        <linearGradient id={`bg-${id}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#2f6153" />
-          <stop offset="1" stopColor="#12213a" />
-        </linearGradient>
-        <linearGradient id={`pg-${id}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#fcfaf5" />
-          <stop offset="1" stopColor="#ece4d3" />
-        </linearGradient>
-      </defs>
-      <rect x="1" y="1" width="46" height="46" rx="12" fill={`url(#bg-${id})`} />
-      {/* khung bảng mảnh */}
-      <rect x="4.5" y="4.5" width="39" height="39" rx="9" fill="none" stroke="#fcfaf5" strokeOpacity="0.14" />
-      {/* tia sáng */}
-      <g stroke="#f2b632" strokeWidth="1.8" strokeLinecap="round">
-        <path d="M24 6.5v3.2" />
-        <path d="M15.8 9.6l1.9 2.4" />
-        <path d="M32.2 9.6l-1.9 2.4" />
-      </g>
-      <circle cx="24" cy="15.5" r="3.4" fill="#f2b632" />
-      {/* hai trang sách */}
-      <path d="M8.5 22.5c5.2-1.6 10.4-.9 14.4 2.2V39c-4-2.8-9.2-3.4-14.4-1.9z" fill={`url(#pg-${id})`} />
-      <path d="M39.5 22.5c-5.2-1.6-10.4-.9-14.4 2.2V39c4-2.8 9.2-3.4 14.4-1.9z" fill={`url(#pg-${id})`} />
-      {/* dòng chữ trên trang */}
-      <g stroke="#9fb0cb" strokeWidth="1.1" strokeLinecap="round">
-        <path d="M11.5 27.2c2.8-.5 5.6-.2 8 .9" />
-        <path d="M11.5 30.7c2.8-.5 5.6-.2 8 .9" />
-        <path d="M36.5 27.2c-2.8-.5-5.6-.2-8 .9" />
-        <path d="M36.5 30.7c-2.8-.5-5.6-.2-8 .9" />
-      </g>
-      {/* gáy sách = chữ T */}
-      <path d="M19.5 21.3h9" stroke="#f2b632" strokeWidth="2.4" strokeLinecap="round" />
-      <path d="M24 21.3V39.5" stroke="#f2b632" strokeWidth="2.4" strokeLinecap="round" />
-    </svg>
+    <span className={cn('grid size-10 shrink-0 place-items-center overflow-hidden', !plain && 'rounded-[11px] bg-white p-[3px] shadow-sm ring-1 ring-black/5', className)}>
+      <img src={LOGO_SRC} alt={title ?? ''} aria-hidden={title ? undefined : true} width={256} height={256} draggable={false} className="size-full object-contain" />
+    </span>
   );
 }
 
@@ -54,17 +23,52 @@ export function Monogram({ className }: { className?: string; inverted?: boolean
 
 export function Wordmark({ inverted = false, compact = false, className }: { inverted?: boolean; compact?: boolean; className?: string }) {
   return (
-    <div className={cn('flex min-w-0 items-center gap-2.5', className)}>
-      <Logo title="TeacherOS" />
+    <div className={cn('group/brand flex min-w-0 items-center gap-2.5', className)}>
+      <Logo title="Thầy Thương" className="transition-transform duration-300 group-hover/brand:-rotate-3 group-hover/brand:scale-105" />
       {!compact && (
         <div className="min-w-0 leading-tight">
-          <div className={cn('text-[18px] tracking-tight', inverted ? 'text-ivory-50' : 'text-navy-900')}>
+          <div className={cn('text-[18px] tracking-tight', inverted ? 'text-ivory-50' : 'text-brand-900')}>
             <span className="font-serif font-semibold">Teacher</span>
-            <span className={cn('font-sans font-bold', inverted ? 'text-sun-500' : 'text-chalk-700')}>OS</span>
+            <span className={cn('font-sans font-bold', inverted ? 'text-cyan-500' : 'text-cyan-500')}>OS</span>
           </div>
           <div className={cn('text-[11px] italic leading-[14px]', inverted ? 'text-navy-300' : 'text-subtle')}>Góc dạy học của Thầy Thương</div>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Logo động: logo bật lên, bay nhẹ, có vệt sáng quét qua nét chữ, quầng sáng và
+ * vòng quỹ đạo màu thương hiệu; bên dưới là thanh tải. Dùng cho màn hình chờ.
+ */
+export function LogoLoader({ label = 'Đang tải', className }: { label?: string; className?: string }) {
+  return (
+    <div role="status" aria-live="polite" className={cn('flex flex-col items-center', className)}>
+      <div className="relative grid size-44 place-items-center sm:size-52">
+        {/* quầng sáng */}
+        <div aria-hidden className="animate-logo-glow absolute inset-3 rounded-full bg-[radial-gradient(circle,rgb(15_179_211/0.35),rgb(26_55_168/0.12)_55%,transparent_72%)]" />
+        {/* vòng quỹ đạo với hai "chấm mạch điện" như trong logo */}
+        <div aria-hidden className="animate-logo-orbit absolute inset-0 rounded-full border border-dashed border-brand-700/20">
+          <span className="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rounded-full bg-cyan-500 shadow-[0_0_12px_2px_rgb(15_179_211/0.6)]" />
+          <span className="absolute -bottom-1 left-1/2 size-2 -translate-x-1/2 rounded-full bg-sun-500 shadow-[0_0_10px_2px_rgb(242_182_50/0.6)]" />
+        </div>
+        <div className="animate-logo-in relative size-32 sm:size-36">
+          <div className="animate-logo-float relative size-full">
+            <img src={LOGO_SRC} alt="Thầy Thương" width={256} height={256} draggable={false} fetchPriority="high" className="size-full object-contain drop-shadow-[0_8px_18px_rgb(26_55_168/0.25)]" />
+            <div aria-hidden className="logo-shine absolute inset-0" />
+          </div>
+        </div>
+      </div>
+      <div aria-hidden className="mt-3 h-1.5 w-40 overflow-hidden rounded-full bg-brand-100">
+        <div className="animate-load-bar h-full w-2/5 rounded-full bg-gradient-to-r from-brand-700 via-cyan-500 to-sun-500" />
+      </div>
+      <p className="mt-3 text-[13px] font-medium tracking-wide text-brand-900/70">
+        {label}
+        <span aria-hidden className="animate-dot">.</span>
+        <span aria-hidden className="animate-dot [animation-delay:200ms]">.</span>
+        <span aria-hidden className="animate-dot [animation-delay:400ms]">.</span>
+      </p>
     </div>
   );
 }
