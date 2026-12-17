@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowDown, ArrowUp, Bot, ClipboardPaste, Copy, Eye, FileDown, FileUp, GripVertical, Lightbulb, PencilLine, Plus, Redo2, Save, Scale, TextQuote, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bot, ClipboardPaste, Copy, Eye, FileDown, FileUp, GripVertical, Lightbulb, PencilLine, Plus, Redo2, Save, Scale, StickyNote, TextQuote, Trash2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   ASSESSMENT_IMPORT_EXAMPLES,
@@ -36,7 +36,7 @@ import { cn } from '@/lib/cn';
 import { textToDocx } from '@/lib/docx-lite';
 import { PointsDialog } from './points-dialog';
 import { OptionImageButton, QuestionImageField, QuestionPrompt, usePasteImage, useUploadQuestionImage } from './question-image';
-import { AnswerInput, QuestionContext, QuestionHead, QuestionIntro } from './question-view';
+import { AnswerInput, QuestionContext, QuestionHead, QuestionIntro, QuestionNote } from './question-view';
 import { errMsg, fmtScore } from './shared-ui';
 
 const newId = () => `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -247,6 +247,88 @@ function DropLine({ to }: { to: number }) {
   );
 }
 
+/**
+ * Khe giữa hai câu: rê chuột vào (hoặc chạm trên điện thoại) hiện vạch "Chèn vào đây" →
+ * chọn dạng câu để chèn đúng chỗ, hoặc thêm khung chú thích phía trên câu bên dưới.
+ */
+function InsertSlot({
+  at,
+  open,
+  hidden,
+  onOpen,
+  onClose,
+  onInsert,
+  onNote,
+}: {
+  at: number;
+  open: boolean;
+  hidden?: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+  onInsert: (t: AssessmentQuestionType) => void;
+  onNote?: () => void;
+}) {
+  return (
+    <li className={cn('group/slot relative h-5 list-none', open && 'z-40')}>
+      {!hidden && (
+        <button
+          type="button"
+          onClick={open ? onClose : onOpen}
+          aria-expanded={open}
+          aria-label={`Chèn câu hỏi hoặc khung chú thích vào vị trí câu ${at + 1}`}
+          className={cn(
+            'absolute inset-x-0 top-1/2 z-10 flex -translate-y-1/2 items-center gap-2 py-1.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/slot:opacity-100 max-md:opacity-70',
+            open && 'opacity-100 max-md:opacity-100',
+          )}
+        >
+          <span className="h-0.5 flex-1 rounded-full bg-sky-600/50" />
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-600 px-2.5 py-0.5 text-[12px] font-semibold text-white shadow">
+            <Plus aria-hidden className="size-3.5" /> Chèn vào đây
+          </span>
+          <span className="h-0.5 flex-1 rounded-full bg-sky-600/50" />
+        </button>
+      )}
+      {open && (
+        <>
+          <button type="button" aria-label="Đóng menu chèn" tabIndex={-1} className="fixed inset-0 z-30 cursor-default" onClick={onClose} />
+          <div
+            role="menu"
+            onKeyDown={(e) => e.key === 'Escape' && onClose()}
+            className="absolute left-1/2 top-full z-40 mt-1 w-[min(92vw,560px)] -translate-x-1/2 rounded-sm border border-ivory-300 bg-white p-2.5 shadow-lg"
+          >
+            <p className="mb-1.5 px-1 text-[12.5px] font-medium text-muted">Chèn câu mới vào vị trí câu {at + 1}</p>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              {QUESTION_TYPES.map((t, k) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="menuitem"
+                  autoFocus={k === 0}
+                  onClick={() => onInsert(t)}
+                  className="flex min-h-10 items-center gap-1.5 rounded-xs border border-ivory-300 px-2.5 py-1.5 text-left text-[12.5px] font-medium hover:border-navy-300 hover:bg-ivory-100"
+                >
+                  <Plus aria-hidden className="size-4 shrink-0 text-sky-600" />
+                  <span className="min-w-0">{QUESTION_TYPE_INFO[t].short}</span>
+                </button>
+              ))}
+            </div>
+            {onNote && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={onNote}
+                className="mt-1.5 flex min-h-10 w-full items-center gap-1.5 rounded-xs border border-dashed border-amber-600/50 bg-amber-100/60 px-2.5 py-1.5 text-left text-[12.5px] font-medium hover:bg-amber-100"
+              >
+                <StickyNote aria-hidden className="size-4 shrink-0 text-amber-600" /> Khung chú thích phía trên câu {at + 1}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </li>
+  );
+}
+
 export function QuestionCard({
   q,
   index,
@@ -323,7 +405,7 @@ export function QuestionCard({
           value={q.type}
           onChange={(e) => {
             const next = blankQuestion(e.target.value as AssessmentQuestionType);
-            onChange({ ...next, id: q.id, prompt: q.prompt, points: q.points, image: q.image, section: q.section, intro: q.intro } as AssessmentQuestion);
+            onChange({ ...next, id: q.id, prompt: q.prompt, points: q.points, image: q.image, section: q.section, intro: q.intro, note: q.note } as AssessmentQuestion);
           }}
           className="h-8 rounded-xs border border-ivory-300 bg-white px-2 text-[13px]"
         >
@@ -371,6 +453,11 @@ export function QuestionCard({
           </Button>
           </>
           )}
+          {q.note === undefined && (
+            <Button variant="ghost" size="sm" className="px-2" title="Thêm khung chú thích in trong khung viền phía trên câu này (lưu ý, gợi ý, ghi chú…)" onClick={() => onChange({ ...q, note: '' })}>
+              <StickyNote aria-hidden className="size-4 text-amber-600" /> <span className="hidden md:inline">Chú thích</span>
+            </Button>
+          )}
           {q.intro === undefined && (
             <Button variant="ghost" size="sm" className="px-2" title="Thêm đoạn dẫn dùng chung in trước câu này (hướng dẫn, bài đọc, hội thoại…)" onClick={() => onChange({ ...q, intro: '' })}>
               <TextQuote aria-hidden className="size-4" /> <span className="hidden md:inline">Đoạn dẫn</span>
@@ -388,6 +475,37 @@ export function QuestionCard({
           )}
         </span>
       </div>
+      {q.note !== undefined && (
+        <div className="mb-3 rounded-xs border-2 border-amber-600/40 bg-amber-100/50 p-2.5">
+          <div className="mb-1 flex items-center gap-2">
+            <StickyNote aria-hidden className="size-4 shrink-0 text-amber-600" />
+            <span className="text-[12.5px] font-medium text-navy-800">Khung chú thích phía trên câu này</span>
+            <span className="hidden text-[12px] text-subtle sm:inline">— in trong một khung viền</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="ml-auto h-7 px-2 text-[12.5px] text-critical"
+              onClick={() => {
+                const rest = { ...q };
+                delete rest.note;
+                onChange(rest);
+              }}
+            >
+              Bỏ khung
+            </Button>
+          </div>
+          <Textarea
+            data-note=""
+            aria-label="Nội dung khung chú thích"
+            rows={Math.min(8, Math.max(2, (q.note.match(/\n/g)?.length ?? 0) + 1))}
+            maxLength={4000}
+            className="min-h-0 bg-white text-[13.5px]"
+            value={q.note}
+            placeholder="Ví dụ: Lưu ý: Học sinh làm câu 1 – 5 vào giấy thi. / Gợi ý: dùng công thức S = a × b…"
+            onChange={(e) => onChange({ ...q, note: e.target.value })}
+          />
+        </div>
+      )}
       {q.intro !== undefined && (
         <div className="mb-3 rounded-xs border-l-4 border-sky-600 bg-sky-100/40 p-2.5">
           <div className="mb-1 flex items-center gap-2">
@@ -572,7 +690,7 @@ export function QuestionCard({
 /** Sửa nội dung câu khung → hết là câu khung (chỉ đổi đoạn dẫn / tên phần thì vẫn giữ dấu ✎). */
 function touch(prev: AssessmentQuestion, next: AssessmentQuestion): AssessmentQuestion {
   if (!prev.draft || !next.draft) return next;
-  const core = (q: AssessmentQuestion) => JSON.stringify({ ...q, intro: undefined, section: undefined, draft: undefined });
+  const core = (q: AssessmentQuestion) => JSON.stringify({ ...q, intro: undefined, note: undefined, section: undefined, draft: undefined });
   if (core(prev) === core(next)) return next;
   const out = { ...next };
   delete out.draft;
@@ -796,6 +914,40 @@ export function QuestionEditor({
     toast.success(parts.join(', ') || 'Không có thay đổi', { description: f.replaced ? 'Kiểm tra lại đáp án các câu vừa điền rồi bấm Lưu câu hỏi.' : undefined });
   };
   const pasteIntoRun = (i: number, add: AssessmentQuestion[], r: AssessmentImportResult) => fillFrom(add, r, i);
+
+  // ── Chèn câu / khung chú thích vào giữa đề ──
+  /** Khe chèn đang mở menu (chỉ số vị trí chèn) */
+  const [slot, setSlot] = useState<number | null>(null);
+  /** Vị trí chèn của ô "Thêm câu hỏi" phía trên: -1 = cuối đề */
+  const [topAt, setTopAt] = useState(-1);
+  const topPos = topAt > qs.length - 1 ? -1 : topAt;
+  /** Cuộn tới câu vừa chèn và đặt con trỏ vào ô cần gõ */
+  const focusLater = (id: string, selector: string) =>
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const card = listRef.current?.querySelector<HTMLElement>(`[data-qid="${id}"]`);
+        card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+      }),
+    );
+  /** Chèn câu mới vào vị trí `at` (câu đang ở `at` lùi xuống); câu mới thuộc cùng phần với câu bên dưới / bên trên. */
+  const insertAt = (at: number, t: AssessmentQuestionType) => {
+    const s = sec(qs[at] ?? qs[at - 1]);
+    const nq = (s ? { ...blankQuestion(t), section: s } : blankQuestion(t)) as AssessmentQuestion;
+    update([...qs.slice(0, at), nq, ...qs.slice(at)]);
+    setSlot(null);
+    if (topAt >= 0 && at <= topAt) setTopAt(topAt + 1);
+    focusLater(nq.id, 'textarea[aria-label="Nội dung câu hỏi"]');
+    if (at < qs.length) toast.success(`Đã chèn câu mới vào vị trí câu ${at + 1}`);
+  };
+  /** Thêm khung chú thích phía trên câu thứ `at` */
+  const addNote = (at: number) => {
+    const q = qs[at];
+    setSlot(null);
+    if (!q) return;
+    if (q.note === undefined) commit((c) => c.map((x) => (x.id === q.id ? ({ ...x, note: '' } as AssessmentQuestion) : x)));
+    focusLater(q.id, 'textarea[data-note]');
+  };
   /** Mẫu + khung soạn cho phần chứa câu i */
   const targetOf = (i: number): ImportTarget => {
     const [s, e] = runAt(qs, i);
@@ -930,6 +1082,55 @@ export function QuestionEditor({
         </p>
       )}
 
+      {!preview && qs.length > 0 && (
+        <section className="mb-4 rounded-sm border border-sky-600/25 bg-sky-100/30 p-3" aria-label="Thêm câu hỏi">
+          <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-[13.5px] font-semibold text-navy-900">Thêm câu hỏi</span>
+            <label className="flex items-center gap-1.5 text-[13px] text-muted">
+              vào
+              <select
+                aria-label="Vị trí chèn câu mới"
+                value={topPos}
+                onChange={(e) => setTopAt(Number(e.target.value))}
+                className="h-8 max-w-[170px] rounded-xs border border-ivory-300 bg-white px-2 text-[13px] text-ink"
+              >
+                <option value={-1}>cuối đề</option>
+                <option value={0}>đầu đề (trước câu 1)</option>
+                {qs.slice(0, -1).map((_, k) => (
+                  <option key={k} value={k + 1}>
+                    sau câu {k + 1}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="hidden text-[12px] text-subtle md:inline">· Mẹo: rê chuột vào khoảng trống giữa hai câu để chèn ngay tại chỗ đó</span>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7">
+            {QUESTION_TYPES.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => insertAt(topPos < 0 ? qs.length : topPos, t)}
+                className="flex min-h-10 items-center gap-1.5 rounded-sm border border-dashed border-sky-600/40 bg-white px-2.5 py-1.5 text-left text-[12.5px] font-medium hover:border-navy-300 hover:bg-ivory-100"
+              >
+                <Plus aria-hidden className="size-4 shrink-0 text-sky-600" />
+                <span className="min-w-0">{QUESTION_TYPE_INFO[t].short}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              disabled={topPos < 0 || qs[topPos]?.note !== undefined}
+              title={topPos < 0 ? 'Chọn vị trí “đầu đề” hoặc “sau câu …” để đặt khung chú thích phía trên câu đó' : qs[topPos]?.note !== undefined ? `Câu ${topPos + 1} đã có khung chú thích` : `Thêm khung chú thích phía trên câu ${topPos + 1}`}
+              onClick={() => addNote(topPos)}
+              className="flex min-h-10 items-center gap-1.5 rounded-sm border border-dashed border-amber-600/50 bg-amber-100/60 px-2.5 py-1.5 text-left text-[12.5px] font-medium hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <StickyNote aria-hidden className="size-4 shrink-0 text-amber-600" />
+              <span className="min-w-0">Khung chú thích{topPos >= 0 ? ` (trên câu ${topPos + 1})` : ''}</span>
+            </button>
+          </div>
+        </section>
+      )}
+
       {qs.length === 0 ? (
         <EmptyState title="Chưa có câu hỏi" description="Thêm câu hỏi bằng các nút bên dưới, hoặc nhập nhanh từ file Word đề kiểm tra có sẵn." />
       ) : preview ? (
@@ -938,6 +1139,7 @@ export function QuestionEditor({
             <Fragment key={pq.id}>
               <QuestionContext list={all} index={i} tag="li" />
               <li className="rounded-sm border border-ivory-300 bg-ivory-50 p-4">
+                <QuestionNote text={pq.note} />
                 <QuestionIntro text={pq.intro} />
                 <QuestionHead index={i} type={pq.type} points={pq.points} />
                 <QuestionPrompt q={pq} className="text-[15px]" />
@@ -947,9 +1149,10 @@ export function QuestionEditor({
           ))}
         </ol>
       ) : (
-        <ol ref={listRef} className="space-y-4">
+        <ol ref={listRef}>
           {qs.map((q, i) => (
             <Fragment key={q.id}>
+              {sectioned && i > 0 && sec(qs[i - 1]) !== sec(q) && <li aria-hidden className="h-4 list-none" />}
               {sectioned && (i === 0 || sec(qs[i - 1]) !== sec(q)) && (
                 <SectionBar
                   title={sec(q)}
@@ -962,6 +1165,15 @@ export function QuestionEditor({
                 />
               )}
               {dropBefore === q.id && <DropLine to={drag!.to} />}
+              <InsertSlot
+                at={i}
+                open={slot === i}
+                hidden={!!drag}
+                onOpen={() => setSlot(i)}
+                onClose={() => setSlot(null)}
+                onInsert={(t) => insertAt(i, t)}
+                onNote={q.note === undefined ? () => addNote(i) : undefined}
+              />
               <QuestionCard
                 q={q}
                 index={i}
@@ -977,6 +1189,7 @@ export function QuestionEditor({
             </Fragment>
           ))}
           {dropBefore === 'END' && <DropLine to={drag!.to} />}
+          <InsertSlot at={qs.length} open={slot === qs.length} hidden={!!drag} onOpen={() => setSlot(qs.length)} onClose={() => setSlot(null)} onInsert={(t) => insertAt(qs.length, t)} />
         </ol>
       )}
 

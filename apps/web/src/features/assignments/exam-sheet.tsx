@@ -425,6 +425,23 @@ function Lines({ n }: { n: number }) {
   );
 }
 
+/** Khung chú thích in trước câu: bảng một ô có viền (Word và trình duyệt vẽ giống nhau). */
+function NoteBox({ q }: { q: AssessmentQuestion }) {
+  const text = q.note?.trim();
+  if (!text) return null;
+  return (
+    <table style={{ ...S.table, margin: '6pt 0 3pt', pageBreakAfter: 'avoid' }}>
+      <tbody>
+        <tr>
+          <td data-edit={`Q:${q.id}:note`} data-text={q.note} style={{ border: '1px solid #000', padding: '4pt 7pt', whiteSpace: 'pre-wrap', verticalAlign: 'top' }}>
+            {text}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
 function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; layout: PaperLayout }) {
   const img = q.image;
   const align = img?.align ?? 'left';
@@ -572,6 +589,7 @@ function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQue
               {title && <WorksheetBar title={g.kind ? `DẠNG ${gi + 1}: ${g.title}` : title} count={g.questions.length} i={gi} edit={g.kind ? undefined : `S:${g.questions[0].id}`} />}
               {g.questions.map((q) => (
                 <Fragment key={q.id}>
+                  <NoteBox q={q} />
                   {q.intro?.trim() && <WorksheetIntro text={q.intro.trim()} edit={`Q:${q.id}:intro`} />}
                   <div data-edit={`Q:${q.id}`}>
                     <QuestionBlock q={q} no={nums.get(q.id) ?? 0} layout={layout} />
@@ -595,6 +613,7 @@ function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQue
             {hint && <p style={{ ...S.p, fontStyle: 'italic' }}>{hint}</p>}
             {g.questions.map((q) => (
               <Fragment key={q.id}>
+                <NoteBox q={q} />
                 {q.intro?.trim() && (
                   <p data-edit={`Q:${q.id}:intro`} style={{ ...S.p, marginTop: '6pt', whiteSpace: 'pre-wrap' }}>
                     {q.intro.trim()}

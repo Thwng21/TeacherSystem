@@ -18,7 +18,11 @@ RUN npm run build -w @teacheros/shared \
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production TZ=Asia/Ho_Chi_Minh
 WORKDIR /repo
-RUN apk add --no-cache tzdata && addgroup -S app && adduser -S app -G app
+# Chromium + phông chữ để nút “Tải PDF” chạy được trên máy chủ Linux
+# (Liberation Serif cùng cỡ chữ với Times New Roman; Noto đủ dấu tiếng Việt, chữ Hán, Hàn)
+RUN apk add --no-cache tzdata chromium nss freetype harfbuzz ttf-liberation font-noto fontconfig && fc-cache -f \
+ && addgroup -S app && adduser -S app -G app
+ENV CHROME_PATH=/usr/bin/chromium-browser
 # Giữ cả devDependencies để chạy được `prisma migrate deploy` và seed trong container.
 COPY --from=build /repo/node_modules node_modules
 COPY --from=build /repo/package.json package.json

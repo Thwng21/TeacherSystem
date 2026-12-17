@@ -15,7 +15,7 @@ import { dateTime } from '@/lib/format';
 import type { StudentAssignmentDetail, StudentAssignmentItem, StudentGradeItem } from '@/types/assessment';
 import { useSaveAnswers, useStartAssignment, useStudentAssignment, useStudentAssignments, useStudentGrades, useSubmitAssignment } from './api';
 import { QuestionPrompt } from './question-image';
-import { AnswerInput, AnswerReview, QuestionContext, QuestionHead, QuestionIntro, questionScore } from './question-view';
+import { AnswerInput, AnswerReview, QuestionContext, QuestionHead, QuestionIntro, QuestionNote, questionScore } from './question-view';
 import { errMsg, fmtScore, KindBadge, scoreTone } from './shared-ui';
 
 // ───────────────────────── Danh sách bài tập ─────────────────────────
@@ -210,6 +210,7 @@ function Runner({ d, id }: { d: StudentAssignmentDetail; id: string }) {
               }}
               className="scroll-mt-24 rounded-sm border border-ivory-300 bg-white p-4 sm:p-5"
             >
+              <QuestionNote text={q.note} />
               <QuestionIntro text={q.intro} />
               <QuestionHead index={i} type={q.type} points={q.points} />
               <QuestionPrompt q={q} className="text-[15.5px] leading-7" />
@@ -292,6 +293,7 @@ function Review({ d }: { d: StudentAssignmentDetail }) {
             <Fragment key={q.id}>
               <QuestionContext list={r.questions} index={i} tag="li" />
               <li className="rounded-sm border border-ivory-300 bg-white p-4">
+                <QuestionNote text={q.note} />
                 <QuestionIntro text={q.intro} />
                 <QuestionHead
                   index={i}

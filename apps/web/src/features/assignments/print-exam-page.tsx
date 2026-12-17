@@ -166,6 +166,34 @@ async function collectImages(root: HTMLElement): Promise<MhtImage[]> {
   return out.filter((x) => x !== null);
 }
 
+/**
+ * Word bỏ qua `white-space: pre-wrap` → câu hỏi nhiều dòng (câu + phương án gõ chung một ô, đoạn dẫn, chú thích)
+ * bị dồn lên một dòng. Đổi mỗi dấu xuống dòng thành thẻ <br>, dấu cách liền nhau thành dấu cách không ngắt.
+ */
+function keepLineBreaks(root: HTMLElement) {
+  const doc = root.ownerDocument;
+  root.querySelectorAll<HTMLElement>('[style*="pre-wrap"], [style*="pre-line"]').forEach((el) => {
+    const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const nodes: Text[] = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n as Text);
+    nodes.forEach((t) => {
+      const raw = (t.nodeValue ?? '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ');
+      const fixed = raw.replace(/ {2,}/g, (m) => '  '.repeat(Math.ceil(m.length / 2)).slice(0, m.length));
+      if (!fixed.includes('\n')) {
+        if (fixed !== t.nodeValue) t.nodeValue = fixed;
+        return;
+      }
+      const frag = doc.createDocumentFragment();
+      fixed.split('\n').forEach((line, i) => {
+        if (i > 0) frag.appendChild(doc.createElement('br'));
+        if (line) frag.appendChild(doc.createTextNode(line));
+      });
+      t.replaceWith(frag);
+    });
+    el.style.removeProperty('white-space');
+  });
+}
+
 /** Dựng file Word (.doc MHTML) từ bản sao tờ đề đang xem trước. */
 export async function buildExamWord(clone: HTMLElement, layout: PaperLayout, title: string): Promise<string> {
   // Chữ chìm và logo không đi theo HTML vào Word được → vẽ thành một ảnh phủ trang, đặt ở đầu trang Word
@@ -198,6 +226,7 @@ export async function buildExamWord(clone: HTMLElement, layout: PaperLayout, tit
     el.before(p);
   });
   clone.querySelectorAll('[data-word-break]').forEach((el) => el.removeAttribute('data-word-break'));
+  keepLineBreaks(clone);
   const [images, overlay] = await Promise.all([collectImages(clone), renderOverlay(layout).catch(() => null)]);
   return buildWordMht({ title, bodyHtml: clone.innerHTML, images, overlay: overlay ? { bytes: overlay } : null });
 }
@@ -235,8 +264,12 @@ async function printInFrame(inner: string, title: string) {
     ),
   );
   await doc.fonts?.ready;
+  // Tên file gợi ý khi "Lưu dưới dạng PDF" lấy theo tiêu đề trang
+  const oldTitle = document.title;
+  document.title = title.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80) || oldTitle;
   win.focus();
   win.print();
+  document.title = oldTitle;
   // Chrome/Edge chờ hộp thoại in đóng rồi mới chạy tiếp; trình duyệt khác thì đợi thêm cho chắc
   setTimeout(() => frame.remove(), 60_000);
   win.addEventListener('afterprint', () => setTimeout(() => frame.remove(), 500));
@@ -442,7 +475,7 @@ function Chip({ on, onClick, radio, title, children }: { on: boolean; onClick: (
 /** Chế độ sửa trực tiếp: viền xanh nhạt ở chỗ đang rê chuột (chỉ phần tử trong cùng), con trỏ gõ chữ */
 const INLINE_EDIT_CSS = `
 .inline-edit [data-edit]{cursor:text;border-radius:2px;transition:background-color .12s,box-shadow .12s}
-.inline-edit [data-edit^="Q:"]:not([data-edit*=":prompt"]):not([data-edit*=":opt"]):not([data-edit*=":stmt"]):not([data-edit*=":intro"]):not([data-edit*=":text"]){cursor:pointer}
+.inline-edit [data-edit^="Q:"]:not([data-edit*=":prompt"]):not([data-edit*=":opt"]):not([data-edit*=":stmt"]):not([data-edit*=":intro"]):not([data-edit*=":note"]):not([data-edit*=":text"]){cursor:pointer}
 .inline-edit [data-edit]:hover:not(:has([data-edit]:hover)){background-color:rgba(47,116,181,.09);box-shadow:0 0 0 1.5px rgba(47,116,181,.55)}
 @media print{.inline-edit [data-edit]{box-shadow:none!important;background-color:transparent!important}}
 `;
@@ -532,8 +565,14 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
       const blob = await api<Blob>('/exports/pdf', { method: 'POST', body: { html: frameDocument(clone.innerHTML, a.title), title: a.title }, blob: true });
       saveBlob(blob, fileName(a.title, 'pdf'));
       toast.success('Đã tải file PDF');
-    } catch (e) {
-      toast.error(errMsg(e, 'Không tạo được file PDF — thầy/cô có thể dùng “In” rồi chọn “Lưu dưới dạng PDF”'));
+    } catch {
+      // Máy chủ không có trình duyệt dựng PDF (gói hosting miễn phí, hết bộ nhớ…) → dùng ngay trình duyệt của thầy cô
+      setBusy(null);
+      toast.info('Chọn máy in “Lưu dưới dạng PDF” (Save as PDF) rồi bấm Lưu', {
+        description: 'Máy chủ chưa tạo được PDF nên hệ thống mở hộp thoại in — file PDF giống hệt bản in.',
+        duration: 9000,
+      });
+      await printInFrame(clone.innerHTML, a.title);
     } finally {
       setBusy(null);
     }

@@ -30,7 +30,7 @@ const LAYOUT_LABEL: Partial<Record<keyof PaperLayout, string>> = {
   endText: 'Dòng kết thúc',
 };
 
-type Field = { kind: 'layout'; key: keyof PaperLayout } | { kind: 'section'; id: string } | { kind: 'q'; id: string; part: 'prompt' | 'intro' | 'text' } | { kind: 'opt'; id: string; index: number } | { kind: 'stmt'; id: string; index: number };
+type Field = { kind: 'layout'; key: keyof PaperLayout } | { kind: 'section'; id: string } | { kind: 'q'; id: string; part: 'prompt' | 'intro' | 'note' | 'text' } | { kind: 'opt'; id: string; index: number } | { kind: 'stmt'; id: string; index: number };
 
 interface Editing {
   field: Field;
@@ -95,6 +95,7 @@ export function PaperInlineEditor({
       }
       if (kind === 'S') return open({ kind: 'section', id }, 'Tên phần (đổi cho cả phần)', q.section ?? '', false);
       if (part === 'prompt') return open({ kind: 'q', id, part: 'prompt' }, 'Nội dung câu hỏi', q.prompt, true);
+      if (part === 'note') return open({ kind: 'q', id, part: 'note' }, 'Khung chú thích (để trống = bỏ khung)', q.note ?? '', true);
       if (part === 'intro') return open({ kind: 'q', id, part: 'intro' }, 'Đoạn dẫn / lời dẫn (dùng chung cho các câu sau)', q.intro ?? '', true);
       if (part === 'text' && q.type === 'FILL_BLANK') return open({ kind: 'q', id, part: 'text' }, 'Đoạn điền khuyết — đáp án đặt trong [ngoặc vuông]', q.text, true);
       const shown = el.dataset.text ?? '';
@@ -137,7 +138,7 @@ export function PaperInlineEditor({
     }
     const q = questions.find((x) => x.id === f.id);
     if (!q) return setEditing(null);
-    if (f.kind !== 'q' || f.part !== 'intro') {
+    if (f.kind !== 'q' || (f.part !== 'intro' && f.part !== 'note')) {
       if (!value.trim() && f.kind !== 'section') return toast.error('Nội dung không được để trống');
     }
     setSaving(true);
@@ -151,7 +152,7 @@ export function PaperInlineEditor({
       for (let j = i - 1; j >= 0 && next[j].section === old; j--) next[j] = { ...next[j], section: value.trim() || undefined };
       ok = await onQuestions(next);
     } else if (f.kind === 'q') {
-      const patch = f.part === 'intro' ? { intro: value.trim() || undefined } : f.part === 'text' ? { text: value } : { prompt: value };
+      const patch = f.part === 'intro' ? { intro: value.trim() || undefined } : f.part === 'note' ? { note: value.trim() || undefined } : f.part === 'text' ? { text: value } : { prompt: value };
       ok = await saveQuestion({ ...q, ...patch } as AssessmentQuestion);
     } else if (f.kind === 'opt' && (q.type === 'SINGLE_CHOICE' || q.type === 'MULTIPLE_CHOICE')) {
       ok = await saveQuestion({ ...q, options: q.options.map((o, k) => (k === f.index ? value : o)) });
