@@ -164,7 +164,117 @@ export interface PaperLayout {
   subtitle: string;
   /** Kiểu phiếu trả lời tờ riêng: phiếu chung hoặc phiếu tô HSK (答题卡) như kỳ thi thật */
   sheetStyle: SheetStyle;
+  /**
+   * Định dạng riêng từng chỗ trên tờ đề (sửa trực tiếp): khoá = mã chỗ sửa `data-edit`
+   * (L:school, S:<id câu>, Q:<id>:note, Q:<id>:prompt, Q:<id>:opt:1…).
+   */
+  styles: Record<string, EditStyle>;
 }
+
+// ───────── Định dạng từng chỗ trên tờ đề ─────────
+
+/** Kiểu viền khung: không viền / mảnh / đậm / nét đứt / chấm / viền đôi */
+export const EDIT_BORDERS = ['none', 'thin', 'thick', 'dashed', 'dotted', 'double'] as const;
+export type EditBorder = (typeof EDIT_BORDERS)[number];
+export const EDIT_BORDER_LABELS: Record<EditBorder, string> = { none: 'Không viền', thin: 'Mảnh', thick: 'Đậm', dashed: 'Nét đứt', dotted: 'Chấm', double: 'Viền đôi' };
+export const EDIT_ALIGNS = ['left', 'center', 'right', 'justify'] as const;
+export type EditAlign = (typeof EDIT_ALIGNS)[number];
+
+/** Phông chữ chọn được (có sẵn trên Windows/Word; chữ Hán dùng KaiTi, SimSun, Microsoft YaHei). */
+export const EDIT_FONTS: { key: string; name: string; css: string }[] = [
+  { key: 'times', name: 'Times New Roman', css: '"Times New Roman", Times, serif' },
+  { key: 'arial', name: 'Arial', css: 'Arial, Helvetica, sans-serif' },
+  { key: 'calibri', name: 'Calibri', css: 'Calibri, Carlito, sans-serif' },
+  { key: 'cambria', name: 'Cambria', css: 'Cambria, Caladea, serif' },
+  { key: 'tahoma', name: 'Tahoma', css: 'Tahoma, Verdana, sans-serif' },
+  { key: 'verdana', name: 'Verdana', css: 'Verdana, sans-serif' },
+  { key: 'georgia', name: 'Georgia', css: 'Georgia, serif' },
+  { key: 'segoe', name: 'Segoe UI', css: '"Segoe UI", Arial, sans-serif' },
+  { key: 'courier', name: 'Courier New', css: '"Courier New", Courier, monospace' },
+  { key: 'kaiti', name: 'KaiTi 楷体', css: 'KaiTi, STKaiti, "楷体", serif' },
+  { key: 'simsun', name: 'SimSun 宋体', css: 'SimSun, "宋体", serif' },
+  { key: 'yahei', name: 'Microsoft YaHei 微软雅黑', css: '"Microsoft YaHei", "微软雅黑", "PingFang SC", sans-serif' },
+];
+export const EDIT_SIZES = [9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 40] as const;
+
+export interface EditStyle {
+  /** màu chữ #rrggbb */
+  color?: string;
+  /** màu nền / tô khung #rrggbb */
+  bg?: string;
+  /** màu viền #rrggbb */
+  borderColor?: string;
+  border?: EditBorder;
+  /** khoá trong EDIT_FONTS */
+  font?: string;
+  /** cỡ chữ, pt (8–40) */
+  size?: number;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  align?: EditAlign;
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const MAX_STYLES = 600;
+
+/** Làm sạch một định dạng; trả null nếu rỗng. */
+export function normalizeEditStyle(v: unknown): EditStyle | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Record<string, unknown>;
+  const s: EditStyle = {};
+  for (const k of ['color', 'bg', 'borderColor'] as const) if (typeof r[k] === 'string' && HEX.test(r[k] as string)) s[k] = (r[k] as string).toLowerCase();
+  if (EDIT_BORDERS.includes(r.border as EditBorder)) s.border = r.border as EditBorder;
+  if (typeof r.font === 'string' && EDIT_FONTS.some((f) => f.key === r.font)) s.font = r.font;
+  const size = Number(r.size);
+  if (r.size !== undefined && Number.isFinite(size)) s.size = Math.min(40, Math.max(8, Math.round(size * 2) / 2));
+  for (const k of ['bold', 'italic', 'underline'] as const) if (typeof r[k] === 'boolean') s[k] = r[k] as boolean;
+  if (EDIT_ALIGNS.includes(r.align as EditAlign)) s.align = r.align as EditAlign;
+  return Object.keys(s).length ? s : null;
+}
+
+export function normalizeEditStyles(v: unknown): Record<string, EditStyle> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  const out: Record<string, EditStyle> = {};
+  for (const [k, raw] of Object.entries(v).slice(0, MAX_STYLES)) {
+    if (k.length > 90 || !/^[LSQ]:/.test(k)) continue;
+    const s = normalizeEditStyle(raw);
+    if (s) out[k] = s;
+  }
+  return out;
+}
+
+const BORDER_CSS: Record<EditBorder, (c: string) => string> = {
+  none: () => 'none',
+  thin: (c) => `1px solid ${c}`,
+  thick: (c) => `2.25px solid ${c}`,
+  dashed: (c) => `1px dashed ${c}`,
+  dotted: (c) => `1.5px dotted ${c}`,
+  double: (c) => `3px double ${c}`,
+};
+
+/**
+ * CSS (tên thuộc tính kiểu React) của một định dạng — dùng chung cho xem trước, in, PDF và Word.
+ * Viền: chọn màu viền mà chưa chọn kiểu → giữ kiểu viền sẵn có, chỉ đổi màu.
+ */
+export function editStyleCss(s: EditStyle | undefined): Record<string, string> {
+  if (!s) return {};
+  const css: Record<string, string> = {};
+  if (s.color) css.color = s.color;
+  if (s.bg) css.backgroundColor = s.bg;
+  if (s.border) css.border = BORDER_CSS[s.border](s.borderColor ?? '#000000');
+  else if (s.borderColor) css.borderColor = s.borderColor;
+  if (s.font) css.fontFamily = EDIT_FONTS.find((f) => f.key === s.font)?.css ?? '';
+  if (s.size) css.fontSize = `${s.size}pt`;
+  if (s.bold !== undefined) css.fontWeight = s.bold ? 'bold' : 'normal';
+  if (s.italic !== undefined) css.fontStyle = s.italic ? 'italic' : 'normal';
+  if (s.underline !== undefined) css.textDecoration = s.underline ? 'underline' : 'none';
+  if (s.align) css.textAlign = s.align;
+  return css;
+}
+
+/** Định dạng có tô nền hoặc viền (chữ ngắn trên một dòng cần thêm khoảng đệm cho đẹp). */
+export const editStyleBoxed = (s: EditStyle | undefined) => !!s && (!!s.bg || (!!s.border && s.border !== 'none'));
 
 export const LOGO_POSITIONS = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'] as const;
 export type LogoPos = (typeof LOGO_POSITIONS)[number];
@@ -314,6 +424,7 @@ export function defaultPaperLayout(ctx: { school?: string | null; schoolYear?: s
     paperStyle: 'exam',
     subtitle: '',
     sheetStyle: 'standard',
+    styles: {},
   };
 }
 
@@ -360,6 +471,7 @@ export function normalizePaperLayout(saved: unknown, defaults: PaperLayout): Pap
   if (s.sheetStyle === undefined && /^hsk\d$/.test(out.examTemplate)) out.sheetStyle = 'hsk';
   if (!SHEET_STYLES.includes(out.sheetStyle)) out.sheetStyle = defaults.sheetStyle;
   out.subtitle = out.subtitle.slice(0, 200);
+  out.styles = normalizeEditStyles(s.styles);
   return out;
 }
 
@@ -375,6 +487,11 @@ export function validatePaperLayout(v: unknown): string[] {
   for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
     if (k === 'codes') {
       errors.push(...validateCodes(val));
+      continue;
+    }
+    if (k === 'styles') {
+      if (!val || typeof val !== 'object' || Array.isArray(val) || Object.keys(val).length > MAX_STYLES || Object.keys(val).some((x) => x.length > 90)) errors.push('Định dạng tờ đề không hợp lệ');
+      else if (Object.values(val).some((x) => !x || typeof x !== 'object' || Array.isArray(x) || Object.keys(x).length > 12)) errors.push('Định dạng tờ đề không hợp lệ');
       continue;
     }
     if (k === 'printCodes') {

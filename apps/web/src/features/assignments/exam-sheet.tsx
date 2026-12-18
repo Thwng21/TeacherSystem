@@ -2,10 +2,12 @@
  * Tờ đề kiểm tra để in / xuất Word. Chỉ dùng style nội tuyến + bảng (không dùng Tailwind/flex)
  * để cùng một HTML hiển thị đúng khi in trình duyệt và khi mở bằng Microsoft Word.
  */
-import { Fragment, type CSSProperties, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, type CSSProperties, type ReactNode } from 'react';
 import {
   answerKeyText,
   blankText,
+  editStyleBoxed,
+  editStyleCss,
   examGroups,
   printVersions,
   lettersOnly,
@@ -15,6 +17,7 @@ import {
   questionImageUrl,
   questionNumbers,
   type AssessmentQuestion,
+  type EditStyle,
   type ExamGroup,
   type PaperLayout,
   type PartKey,
@@ -42,6 +45,25 @@ const S = {
   pageBreak: { pageBreakBefore: 'always', breakBefore: 'page' } as CSSProperties,
 };
 
+/** Định dạng riêng từng chỗ (sửa trực tiếp trên tờ đề): layout.styles theo mã `data-edit`. */
+const NO_STYLES: Record<string, EditStyle> = {};
+const StylesCtx = createContext<Record<string, EditStyle>>(NO_STYLES);
+
+/**
+ * sx(key) → style định dạng riêng của chỗ `key` (đặt SAU style gốc để đè lên).
+ * `inline` = chữ ngắn trên một dòng: có tô nền / viền thì thêm khoảng đệm cho đẹp.
+ */
+function useSx() {
+  const styles = useContext(StylesCtx);
+  return (key: string | undefined, inline = false): CSSProperties => {
+    if (!key) return {};
+    const s = styles[key];
+    if (!s) return {};
+    const css = editStyleCss(s) as CSSProperties;
+    return inline && editStyleBoxed(s) ? { padding: '1pt 3pt', ...css } : css;
+  };
+}
+
 /** Ảnh trong đề in: cỡ theo % bề rộng vùng chữ khổ A4 (~640px), có thuộc tính width để Word hiểu đúng cỡ. */
 function PrintImg({ id, pct, float }: { id: string; pct: number; float?: 'left' | 'right' }) {
   const w = Math.round(6.4 * pct);
@@ -59,17 +81,18 @@ function PrintImg({ id, pct, float }: { id: string; pct: number; float?: 'left' 
 }
 
 function Header({ layout, code, totalPoints }: { layout: PaperLayout; code: number | null; totalPoints: number }) {
+  const sx = useSx();
   return (
     <table style={S.table}>
       <tbody>
         <tr>
           <td style={{ ...S.cell, ...S.center, width: '42%' }}>
             {layout.agency && (
-              <p data-edit="L:agency" style={{ ...S.p, textTransform: 'uppercase' }}>
+              <p data-edit="L:agency" style={{ ...S.p, textTransform: 'uppercase', ...sx('L:agency') }}>
                 {layout.agency}
               </p>
             )}
-            <p data-edit="L:school" style={{ ...S.p, fontWeight: 'bold', textTransform: 'uppercase' }}>
+            <p data-edit="L:school" style={{ ...S.p, fontWeight: 'bold', textTransform: 'uppercase', ...sx('L:school') }}>
               {layout.school || '…………………………'}
             </p>
             {/* Gạch ngang ngắn dưới tên trường: viền trên của một ô bảng — Word và trình duyệt vẽ giống nhau */}
@@ -91,15 +114,15 @@ function Header({ layout, code, totalPoints }: { layout: PaperLayout; code: numb
             )}
           </td>
           <td style={{ ...S.cell, ...S.center }}>
-            <p data-edit="L:examName" style={{ ...S.p, fontWeight: 'bold', textTransform: 'uppercase' }}>
+            <p data-edit="L:examName" style={{ ...S.p, fontWeight: 'bold', textTransform: 'uppercase', ...sx('L:examName') }}>
               {layout.examName}
             </p>
             <p style={{ ...S.p, fontWeight: 'bold' }}>
-              Môn: <span data-edit="L:subject">{layout.subject}</span>
+              Môn: <span data-edit="L:subject" style={sx('L:subject', true)}>{layout.subject}</span>
               {layout.gradeLabel ? (
                 <>
                   {' – '}
-                  <span data-edit="L:gradeLabel">{layout.gradeLabel}</span>
+                  <span data-edit="L:gradeLabel" style={sx('L:gradeLabel', true)}>{layout.gradeLabel}</span>
                 </>
               ) : (
                 ''
@@ -107,15 +130,15 @@ function Header({ layout, code, totalPoints }: { layout: PaperLayout; code: numb
             </p>
             {layout.schoolYear && (
               <p style={S.p}>
-                Năm học: <span data-edit="L:schoolYear">{layout.schoolYear}</span>
+                Năm học: <span data-edit="L:schoolYear" style={sx('L:schoolYear', true)}>{layout.schoolYear}</span>
               </p>
             )}
             <p style={S.p}>
-              Thời gian làm bài: <span data-edit="L:duration">{layout.duration}</span>
+              Thời gian làm bài: <span data-edit="L:duration" style={sx('L:duration', true)}>{layout.duration}</span>
               {totalPoints !== 10 ? ` · Thang điểm ${totalPoints}` : ''}
             </p>
             {layout.note && (
-              <p data-edit="L:note" style={{ ...S.p, fontStyle: 'italic' }}>
+              <p data-edit="L:note" style={{ ...S.p, fontStyle: 'italic', ...sx('L:note') }}>
                 {layout.note}
               </p>
             )}
@@ -427,13 +450,14 @@ function Lines({ n }: { n: number }) {
 
 /** Khung chú thích in trước câu: bảng một ô có viền (Word và trình duyệt vẽ giống nhau). */
 function NoteBox({ q }: { q: AssessmentQuestion }) {
+  const sx = useSx();
   const text = q.note?.trim();
   if (!text) return null;
   return (
     <table style={{ ...S.table, margin: '6pt 0 3pt', pageBreakAfter: 'avoid' }}>
       <tbody>
         <tr>
-          <td data-edit={`Q:${q.id}:note`} data-text={q.note} style={{ border: '1px solid #000', padding: '4pt 7pt', whiteSpace: 'pre-wrap', verticalAlign: 'top' }}>
+          <td data-edit={`Q:${q.id}:note`} data-text={q.note} style={{ border: '1px solid #000', padding: '4pt 7pt', whiteSpace: 'pre-wrap', verticalAlign: 'top', ...sx(`Q:${q.id}:note`) }}>
             {text}
           </td>
         </tr>
@@ -443,6 +467,7 @@ function NoteBox({ q }: { q: AssessmentQuestion }) {
 }
 
 function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; layout: PaperLayout }) {
+  const sx = useSx();
   const img = q.image;
   const align = img?.align ?? 'left';
   const beside = !!img && !!img.wrap && align !== 'center';
@@ -452,7 +477,7 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
       {beside && <PrintImg id={img.id} pct={Math.min(img.width ?? 40, 60)} float={align === 'right' ? 'right' : 'left'} />}
       <p style={{ ...S.p, marginTop: '5pt', whiteSpace: 'pre-wrap' }}>
         <b>{qLabel(layout, no)}</b>
-        {layout.showPoints && (q.type === 'ESSAY' || q.type === 'TRUE_FALSE') ? <b> ({pt(q.points)} điểm)</b> : null}. <span data-edit={`Q:${q.id}:prompt`}>{q.type === 'FILL_BLANK' ? q.prompt || 'Điền vào chỗ trống:' : q.prompt}</span>
+        {layout.showPoints && (q.type === 'ESSAY' || q.type === 'TRUE_FALSE') ? <b> ({pt(q.points)} điểm)</b> : null}. <span data-edit={`Q:${q.id}:prompt`} style={sx(`Q:${q.id}:prompt`, true)}>{q.type === 'FILL_BLANK' ? q.prompt || 'Điền vào chỗ trống:' : q.prompt}</span>
         {q.type === 'MULTIPLE_CHOICE' && <i> (Có thể có nhiều đáp án đúng)</i>}
       </p>
       {img && !beside && (
@@ -489,7 +514,7 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
                       {/* Dấu cách không ngắt: chữ "A." luôn dính với nội dung phương án */}
                       <b>{L(k)}.</b>
                       {' '}
-                      <span data-edit={`Q:${q.id}:opt:${k}`} data-text={q.options[k]}>{q.options[k]}</span>
+                      <span data-edit={`Q:${q.id}:opt:${k}`} data-text={q.options[k]} style={sx(`Q:${q.id}:opt:${k}`, true)}>{q.options[k]}</span>
                       {q.optionImages?.[k] && (
                         <>
                           <br />
@@ -520,7 +545,7 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
               {q.statements.map((s, i) => (
                 <tr key={i}>
                   <td style={{ ...S.bordered, ...S.center }}>{String.fromCharCode(97 + i)})</td>
-                  <td data-edit={`Q:${q.id}:stmt:${i}`} data-text={s.text} style={S.bordered}>
+                  <td data-edit={`Q:${q.id}:stmt:${i}`} data-text={s.text} style={{ ...S.bordered, ...sx(`Q:${q.id}:stmt:${i}`) }}>
                     {s.text}
                   </td>
                   <td style={S.bordered} />
@@ -535,7 +560,7 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
       return (
         <div style={{ pageBreakInside: 'avoid' }}>
           {head}
-          <p data-edit={`Q:${q.id}:text`} style={{ ...S.p, paddingLeft: '12pt', whiteSpace: 'pre-wrap' }}>
+          <p data-edit={`Q:${q.id}:text`} style={{ ...S.p, paddingLeft: '12pt', whiteSpace: 'pre-wrap', ...sx(`Q:${q.id}:text`) }}>
             {blankText(q.text)}
           </p>
         </div>
@@ -570,6 +595,7 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
 }
 
 function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQuestion[]; layout: PaperLayout; totalPoints: number }) {
+  const sx = useSx();
   const groups = examGroups(questions);
   const nums = questionNumbers(questions, layout.restartNumbering, layout.startNumber);
   const raw = questions.reduce((t, q) => t + q.points, 0);
@@ -606,7 +632,7 @@ function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQue
           <div key={g.id} style={{ marginTop: '9pt' }}>
             {title && (
               <p style={{ ...S.p, fontWeight: 'bold' }}>
-                {g.kind ? title : <span data-edit={`S:${g.questions[0].id}`}>{title}</span>}
+                {g.kind ? title : <span data-edit={`S:${g.questions[0].id}`} style={sx(`S:${g.questions[0].id}`, true)}>{title}</span>}
                 {layout.showPoints ? ` (${pt(scale(g.points))} điểm)` : ''}
               </p>
             )}
@@ -615,7 +641,7 @@ function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQue
               <Fragment key={q.id}>
                 <NoteBox q={q} />
                 {q.intro?.trim() && (
-                  <p data-edit={`Q:${q.id}:intro`} style={{ ...S.p, marginTop: '6pt', whiteSpace: 'pre-wrap' }}>
+                  <p data-edit={`Q:${q.id}:intro`} style={{ ...S.p, marginTop: '6pt', whiteSpace: 'pre-wrap', ...sx(`Q:${q.id}:intro`) }}>
                     {q.intro.trim()}
                   </p>
                 )}
@@ -630,7 +656,7 @@ function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQue
       })}
       {layout.endText && (
         <p style={{ ...S.p, ...S.center, marginTop: '12pt', fontWeight: 'bold' }}>
-          <span data-edit="L:endText">{layout.endText}</span>
+          <span data-edit="L:endText" style={sx('L:endText', true)}>{layout.endText}</span>
         </p>
       )}
       {layout.numberLabel !== '' && (layout.infoSbd || layout.showProctors || layout.scoreStyle !== 'none') && (
@@ -772,15 +798,16 @@ const wsBar = (i: number) => (i % 2 ? WS_ORANGE : WS_NAVY);
 const HAS_BLANK = /_{3,}|…{2,}|\.{4,}|[（(]\s{0,3}[）)]/;
 
 function WorksheetHeader({ layout, code }: { layout: PaperLayout; code: number | null }) {
+  const sx = useSx();
   const fields = [layout.infoName && ['Họ và tên', '……………………………………………………'], layout.infoClass && ['Lớp', '………………………'], layout.infoSbd && ['Số báo danh', '…………']].filter(Boolean) as [string, string][];
   return (
     <>
       {code !== null && <p style={{ ...S.p, textAlign: 'right', fontWeight: 'bold', color: WS_NAVY }}>Mã đề: {code}</p>}
-      <p data-edit="L:examName" style={{ ...S.p, ...S.center, fontFamily: WS_SERIF, fontWeight: 'bold', fontSize: '1.6em', color: WS_NAVY, marginTop: '6pt', textTransform: 'uppercase' }}>
+      <p data-edit="L:examName" style={{ ...S.p, ...S.center, fontFamily: WS_SERIF, fontWeight: 'bold', fontSize: '1.6em', color: WS_NAVY, marginTop: '6pt', textTransform: 'uppercase', ...sx('L:examName') }}>
         {layout.examName}
       </p>
       {layout.subtitle && (
-        <p data-edit="L:subtitle" style={{ ...S.p, ...S.center, fontFamily: WS_SERIF, fontWeight: 'bold', fontSize: '1.1em', color: WS_NAVY, textTransform: 'uppercase' }}>
+        <p data-edit="L:subtitle" style={{ ...S.p, ...S.center, fontFamily: WS_SERIF, fontWeight: 'bold', fontSize: '1.1em', color: WS_NAVY, textTransform: 'uppercase', ...sx('L:subtitle') }}>
           {layout.subtitle}
         </p>
       )}
@@ -819,7 +846,7 @@ function WorksheetHeader({ layout, code }: { layout: PaperLayout; code: number |
         </table>
       )}
       {layout.note && (
-        <p data-edit="L:note" style={{ ...S.p, ...S.center, fontFamily: WS_SERIF, fontStyle: 'italic', color: '#64748b', margin: '0 18pt 4pt' }}>
+        <p data-edit="L:note" style={{ ...S.p, ...S.center, fontFamily: WS_SERIF, fontStyle: 'italic', color: '#64748b', margin: '0 18pt 4pt', ...sx('L:note') }}>
           {layout.note}
         </p>
       )}
@@ -828,12 +855,13 @@ function WorksheetHeader({ layout, code }: { layout: PaperLayout; code: number |
 }
 
 function WorksheetBar({ title, count, i, edit }: { title: string; count: number; i: number; edit?: string }) {
+  const sx = useSx();
   const label = /\(\s*\d+\s*CÂU\s*\)\s*$/i.test(title) ? title : `${title} (${count} CÂU)`;
   return (
     <table style={{ ...S.table, margin: '14pt 0 8pt', pageBreakAfter: 'avoid' }}>
       <tbody>
         <tr>
-          <td data-edit={edit} style={{ background: wsBar(i), color: '#fff', padding: '8pt 11pt', fontFamily: WS_SERIF, fontSize: '1.08em', borderRadius: '5px', textTransform: 'uppercase' }}>
+          <td data-edit={edit} style={{ background: wsBar(i), color: '#fff', padding: '8pt 11pt', fontFamily: WS_SERIF, fontSize: '1.08em', borderRadius: '5px', textTransform: 'uppercase', ...sx(edit) }}>
             {label}
           </td>
         </tr>
@@ -844,13 +872,14 @@ function WorksheetBar({ title, count, i, edit }: { title: string; count: number;
 
 /** Lời dẫn của phần trong phiếu bài tập: khung nền nhạt, viền trái cam; chữ trước dấu ":" in đậm */
 function WorksheetIntro({ text, edit }: { text: string; edit?: string }) {
+  const sx = useSx();
   const m = /^([^:\n]{2,40}):\s*([\s\S]*)$/.exec(text);
   return (
     <table style={{ ...S.table, margin: '2pt 0 8pt' }}>
       <tbody>
         <tr>
           <td style={{ width: '4px', background: WS_ORANGE, padding: 0 }} />
-          <td data-edit={edit} style={{ background: '#f1f5f9', padding: '8pt 12pt', whiteSpace: 'pre-wrap' }}>
+          <td data-edit={edit} style={{ background: '#f1f5f9', padding: '8pt 12pt', whiteSpace: 'pre-wrap', ...sx(edit) }}>
             {m ? (
               <>
                 <b>{m[1]}:</b> {m[2]}
@@ -978,6 +1007,7 @@ export function ExamSheet({ seed, title, questions, layout, totalPoints, pageWra
   // Phiếu bài tập: thân chữ không chân như phiếu mẫu; giữ màu nền khi in
   const page: CSSProperties = ws ? { ...S.page(layout.fontSize), fontFamily: 'Arial, "Microsoft YaHei", "PingFang SC", sans-serif', lineHeight: 1.5, color: '#1f2937', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' } : S.page(layout.fontSize);
   return (
+    <StylesCtx.Provider value={layout.styles ?? NO_STYLES}>
     <div style={page}>
       {versions.map((v, i) => (
         <Fragment key={i}>
@@ -1017,5 +1047,6 @@ export function ExamSheet({ seed, title, questions, layout, totalPoints, pageWra
       ))}
       {!ws && layout.includeKey && questions.length > 0 && wrap(<KeyPage versions={versions} layout={layout} totalPoints={totalPoints} title={title} />, 'key')}
     </div>
+    </StylesCtx.Provider>
   );
 }

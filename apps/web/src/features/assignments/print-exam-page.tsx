@@ -1,8 +1,29 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowLeft, Check, FileDown, ImagePlus, Loader2, PencilLine, Printer, RotateCcw, Save } from 'lucide-react';
+import { useEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  FileDown,
+  Hash,
+  Heading,
+  IdCard,
+  Image as ImageIcon,
+  ImagePlus,
+  KeyRound,
+  LayoutTemplate,
+  ListChecks,
+  Loader2,
+  PencilLine,
+  PenLine,
+  Printer,
+  RotateCcw,
+  Save,
+  Stamp,
+  Type,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import {
   ANSWER_SHEET_LABELS,
@@ -202,6 +223,15 @@ function keepLineBreaks(root: HTMLElement) {
 export async function buildExamWord(clone: HTMLElement, layout: PaperLayout, title: string): Promise<string> {
   // Chữ chìm và logo không đi theo HTML vào Word được → vẽ thành một ảnh phủ trang, đặt ở đầu trang Word
   clone.querySelectorAll('.exam-watermark, .exam-logo').forEach((w) => w.remove());
+  // Nền trắng của tờ đề: Word biến thành "tô nền trắng" cho TỪNG đoạn văn → che mất chữ chìm/logo ở đầu trang
+  // (chỉ còn thấy trong các khung bảng). Giấy vốn trắng nên bỏ hẳn nền trắng đi.
+  const WHITE = /^(#fff|#ffffff|white|rgb\(255,\s*255,\s*255\))$/i;
+  [clone, ...Array.from(clone.querySelectorAll<HTMLElement>('[style*="background"]'))].forEach((el) => {
+    if (WHITE.test(el.style.backgroundColor.trim()) || WHITE.test(el.style.background.trim())) {
+      el.style.removeProperty('background');
+      el.style.removeProperty('background-color');
+    }
+  });
   // Khung lề in (bảng thead/tfoot) chỉ dùng cho trình duyệt — Word có lề trang riêng
   clone.querySelectorAll<HTMLElement>('table.print-frame').forEach((t) => {
     const cell = t.querySelector(':scope > tbody > tr > td');
@@ -353,8 +383,7 @@ function LogoField({ layout, set }: { layout: PaperLayout; set: <K extends keyof
     }
   };
   return (
-    <div className="space-y-3 border-t border-ivory-200 pt-3">
-      <p className="text-[12.5px] font-medium text-muted">Logo chìm</p>
+    <div className="space-y-3">
       <input
         ref={input}
         type="file"
@@ -463,7 +492,7 @@ function Chip({ on, onClick, radio, title, children }: { on: boolean; onClick: (
       type="button"
       role={radio ? 'radio' : 'checkbox'}
       aria-checked={on}
-      title={title}
+      title={title ?? (typeof children === 'string' ? children : undefined)}
       onClick={onClick}
       className={cn(
         'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-left text-[13px] transition',
@@ -471,8 +500,69 @@ function Chip({ on, onClick, radio, title, children }: { on: boolean; onClick: (
       )}
     >
       {on ? <Check aria-hidden className="size-3.5 shrink-0" /> : <span aria-hidden className={cn('size-3.5 shrink-0 border border-ivory-300 bg-white', radio ? 'rounded-full' : 'rounded-[3px]')} />}
-      <span className="min-w-0 break-words">{children}</span>
+      {/* Chữ dài quá bề ngang → hiện "…", rê chuột xem đủ */}
+      <span className="min-w-0 truncate">{children}</span>
     </button>
+  );
+}
+
+/**
+ * Một khung công cụ gập/mở: dòng tiêu đề (biểu tượng + tên + tóm tắt lựa chọn hiện tại),
+ * bấm vào thì xổ xuống các nút chỉnh phần đó.
+ */
+function Panel({
+  id,
+  open,
+  onToggle,
+  icon: Icon,
+  title,
+  summary,
+  tone,
+  children,
+}: {
+  id: string;
+  open: boolean;
+  onToggle: (id: string) => void;
+  icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
+  title: string;
+  summary: string;
+  tone?: 'sun';
+  children: ReactNode;
+}) {
+  const bodyId = `print-panel-${id}`;
+  return (
+    <section
+      className={cn(
+        'overflow-hidden rounded-sm border transition-shadow',
+        tone === 'sun' ? 'border-sun-500/40 bg-sun-100' : 'bg-white',
+        open ? (tone === 'sun' ? 'shadow-sm' : 'border-navy-300 shadow-sm') : tone === 'sun' ? '' : 'border-ivory-300',
+      )}
+    >
+      <h3>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => onToggle(id)}
+          title={`${title}: ${summary}`}
+          className={cn('flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors', tone === 'sun' ? 'hover:bg-sun-500/10' : 'hover:bg-ivory-50')}
+        >
+          <span className={cn('grid size-8 shrink-0 place-items-center rounded-xs', open ? 'bg-navy-700 text-white' : tone === 'sun' ? 'bg-white/70 text-navy-800' : 'bg-ivory-100 text-navy-700')}>
+            <Icon aria-hidden className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13.5px] font-semibold text-ink">{title}</span>
+            <span className="block truncate text-[12px] text-muted">{summary}</span>
+          </span>
+          <ChevronDown aria-hidden className={cn('size-4 shrink-0 text-subtle transition-transform duration-200', open && 'rotate-180')} />
+        </button>
+      </h3>
+      {open && (
+        <div id={bodyId} className={cn('space-y-3 border-t px-3.5 pb-4 pt-3', tone === 'sun' ? 'border-sun-500/30' : 'border-ivory-200')}>
+          {children}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -496,6 +586,9 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
   const [actualSize, setActualSize] = useState(false);
   const [busy, setBusy] = useState<null | 'pdf' | 'word'>(null);
   const [editMode, setEditMode] = useState(true);
+  // Khung công cụ đang mở (mỗi lúc một khung cho gọn); bấm lại tiêu đề để gập
+  const [panel, setPanel] = useState<string | null>('template');
+  const togglePanel = (p: string) => setPanel((cur) => (cur === p ? null : p));
   useEffect(() => {
     if (!previewEl) return;
     const measure = () => setFit(Math.min(1, Math.max(0.35, (previewEl.clientWidth - 34) / 794)));
@@ -525,6 +618,21 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
     setLayout({ ...layout, [k]: v, template: 'custom' });
     setDirty(true);
   };
+
+  // Tóm tắt lựa chọn hiện tại, hiện dưới tên từng khung khi khung đang gập
+  const codesSummary = layout.codes.length
+    ? `${layout.codes.length} mã đã lưu · in ${layout.printCodes.length ? layout.printCodes.join(', ') : 'tất cả'}`
+    : layout.versions === 1 && !layout.showCode
+      ? 'Không in mã đề'
+      : `${layout.versions} mã · từ ${layout.firstCode}`;
+  const studentSummary = [
+    [layout.infoName && 'Họ tên', layout.infoClass && 'Lớp', layout.infoSbd && 'SBD', layout.infoRoom && 'Phòng thi', layout.showProctors && 'Giám thị'].filter(Boolean).join(', ') || 'Không in thông tin',
+    SCORE_STYLE_SHORT[layout.scoreStyle],
+  ].join(' · ');
+  const spaceSummary = [
+    `Tự luận: ${layout.essayStyle === 'lines' ? 'dòng kẻ' : layout.essayStyle === 'box' ? 'khung' : 'giấy riêng'}`,
+    `Trả lời ngắn: ${layout.answerLinesShort ? `${layout.shortLines} dòng` : 'không kẻ'}`,
+  ].join(' · ');
 
   const save = async (silent = false) => {
     try {
@@ -673,93 +781,314 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
           </Link>
         </p>
       )}
-      <div className="mt-4 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <aside className="print:hidden xl:sticky xl:top-4 xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto xl:pr-1">
-          {/* Bảng chỉnh chia 2 cột: trái = mẫu in, tiêu đề, trình bày; phải = chọn từng mục, chữ chìm & logo */}
-          <div className="grid gap-4 md:grid-cols-2 md:items-start xl:grid-cols-1 2xl:grid-cols-2">
-            <div className="min-w-0 space-y-4">
-              <section className="space-y-2 rounded-sm border border-sun-500/40 bg-sun-100 p-4">
-                <label htmlFor="paper-template" className="eyebrow block !text-navy-800">
-                  Mẫu in
-                </label>
-                <Select
-                  id="paper-template"
-                  value={PAPER_TEMPLATES.some((t) => t.key === layout.template) ? layout.template : 'custom'}
-                  onChange={(e) => {
-                    if (e.target.value === 'custom') set('template', 'custom');
-                    else {
-                      setLayout(applyPaperTemplate(layout, e.target.value));
-                      setDirty(true);
-                    }
-                  }}
-                >
-                  {PAPER_TEMPLATES.map((t) => (
-                    <option key={t.key} value={t.key}>
-                      {t.name}
-                    </option>
-                  ))}
-                  <option value="custom">Tự chỉnh — chọn từng mục bên dưới</option>
-                </Select>
-                <p className="break-words text-[12.5px] leading-snug text-muted">
-                  {PAPER_TEMPLATES.find((t) => t.key === layout.template)?.desc ?? 'Thầy cô bấm chọn từng mục bên dưới; xem trước bên phải đổi ngay.'}
-                </p>
-              </section>
-              <section className="space-y-3 rounded-sm border border-ivory-300 bg-white p-4">
-                <p className="eyebrow !text-navy-800">Tiêu đề đề kiểm tra</p>
-                <Field label="Đơn vị chủ quản" hint="Ví dụ: PHÒNG GD&ĐT HUYỆN … (có thể để trống)">
-                  {(p) => <Input {...p} value={layout.agency} onChange={(e) => set('agency', e.target.value)} />}
+      <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]">
+        <aside className="print:hidden lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
+          {/* Mỗi nhóm công cụ là một khung riêng: bấm tên khung để mở các nút chỉnh phần đó (mỗi lúc mở một khung cho gọn) */}
+          <div className="space-y-2">
+            <Panel id="template" open={panel === 'template'} onToggle={togglePanel} icon={LayoutTemplate} title="Mẫu in" summary={PAPER_TEMPLATES.find((t) => t.key === layout.template)?.name ?? 'Tự chỉnh từng mục'} tone="sun">
+              <Select
+                id="paper-template"
+                aria-label="Mẫu in"
+                value={PAPER_TEMPLATES.some((t) => t.key === layout.template) ? layout.template : 'custom'}
+                onChange={(e) => {
+                  if (e.target.value === 'custom') set('template', 'custom');
+                  else {
+                    setLayout(applyPaperTemplate(layout, e.target.value));
+                    setDirty(true);
+                  }
+                }}
+              >
+                {PAPER_TEMPLATES.map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.name}
+                  </option>
+                ))}
+                <option value="custom">Tự chỉnh từng mục</option>
+              </Select>
+              <p className="break-words text-[12.5px] leading-snug text-muted">
+                {PAPER_TEMPLATES.find((t) => t.key === layout.template)?.desc ?? 'Thầy cô mở từng khung bên dưới để chỉnh; xem trước bên phải đổi ngay.'}
+              </p>
+            </Panel>
+
+            <Panel id="header" open={panel === 'header'} onToggle={togglePanel} icon={Heading} title="Tiêu đề đề kiểm tra" summary={[layout.school, layout.examName].filter(Boolean).join(' · ') || 'Chưa điền tên trường, tên đề'}>
+              <Field label="Đơn vị chủ quản" hint="Ví dụ: PHÒNG GD&ĐT HUYỆN … (có thể để trống)">
+                {(p) => <Input {...p} value={layout.agency} onChange={(e) => set('agency', e.target.value)} />}
+              </Field>
+              <Field label="Tên trường">{(p) => <Input {...p} value={layout.school} onChange={(e) => set('school', e.target.value)} />}</Field>
+              <Field label="Tên đề">{(p) => <Input {...p} value={layout.examName} onChange={(e) => set('examName', e.target.value)} />}</Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Môn">{(p) => <Input {...p} value={layout.subject} onChange={(e) => set('subject', e.target.value)} />}</Field>
+                <Field label="Lớp / khối">{(p) => <Input {...p} value={layout.gradeLabel} onChange={(e) => set('gradeLabel', e.target.value)} />}</Field>
+                <Field label="Năm học">{(p) => <Input {...p} value={layout.schoolYear} onChange={(e) => set('schoolYear', e.target.value)} />}</Field>
+                <Field label="Thời gian">{(p) => <Input {...p} value={layout.duration} onChange={(e) => set('duration', e.target.value)} />}</Field>
+              </div>
+              {layout.paperStyle === 'worksheet' && (
+                <Field label="Dòng phụ dưới tên phiếu" hint="Vd: ÔN TẬP NGỮ PHÁP & TỪ VỰNG CHUYÊN SÂU">
+                  {(p) => <Input {...p} value={layout.subtitle} onChange={(e) => set('subtitle', e.target.value)} />}
                 </Field>
-                <Field label="Tên trường">{(p) => <Input {...p} value={layout.school} onChange={(e) => set('school', e.target.value)} />}</Field>
-                <Field label="Tên đề">{(p) => <Input {...p} value={layout.examName} onChange={(e) => set('examName', e.target.value)} />}</Field>
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="Môn">{(p) => <Input {...p} value={layout.subject} onChange={(e) => set('subject', e.target.value)} />}</Field>
-                  <Field label="Lớp / khối">{(p) => <Input {...p} value={layout.gradeLabel} onChange={(e) => set('gradeLabel', e.target.value)} />}</Field>
-                  <Field label="Năm học">{(p) => <Input {...p} value={layout.schoolYear} onChange={(e) => set('schoolYear', e.target.value)} />}</Field>
-                  <Field label="Thời gian">{(p) => <Input {...p} value={layout.duration} onChange={(e) => set('duration', e.target.value)} />}</Field>
-                </div>
-                {layout.paperStyle === 'worksheet' && (
-                  <Field label="Dòng phụ dưới tên phiếu" hint="Vd: ÔN TẬP NGỮ PHÁP & TỪ VỰNG CHUYÊN SÂU">
-                    {(p) => <Input {...p} value={layout.subtitle} onChange={(e) => set('subtitle', e.target.value)} />}
-                  </Field>
+              )}
+              <Field label={layout.paperStyle === 'worksheet' ? 'Lời nhắc dưới tiêu đề' : 'Ghi chú dưới tiêu đề'}>{(p) => <Input {...p} value={layout.note} onChange={(e) => set('note', e.target.value)} />}</Field>
+            </Panel>
+
+            <Panel id="codes" open={panel === 'codes'} onToggle={togglePanel} icon={Hash} title="Mã đề" summary={codesSummary}>
+              {layout.codes.length > 0 ? (
+                <OptGroup label={`Mã đề cần in (${layout.printCodes.length || layout.codes.length}/${layout.codes.length})`} hint="bấm một mã để in riêng mã đó, bấm thêm để in nhiều mã">
+                  <Chip radio on={!layout.printCodes.length} onClick={() => set('printCodes', [])}>
+                    In tất cả
+                  </Chip>
+                  {layout.codes.map((c) => {
+                    const all = !layout.printCodes.length;
+                    return (
+                      <Chip
+                        key={c.code}
+                        on={!all && layout.printCodes.includes(c.code)}
+                        onClick={() => {
+                          // Đang "in tất cả" → bấm một mã = chỉ in mã đó; sau đó bấm để thêm / bỏ
+                          const next = all ? [c.code] : layout.printCodes.includes(c.code) ? layout.printCodes.filter((n) => n !== c.code) : [...layout.printCodes, c.code];
+                          set('printCodes', next.length === layout.codes.length ? [] : layout.codes.map((x) => x.code).filter((n) => next.includes(n)));
+                        }}
+                        title={`Mã đề ${c.code}`}
+                      >
+                        Mã {c.code}
+                      </Chip>
+                    );
+                  })}
+                  <Link href={`/teacher/assignments/${id}?tab=codes`} className="inline-flex h-8 items-center px-1 text-[12.5px] font-medium text-sky-700 underline-offset-2 hover:underline">
+                    Xem / sửa mã đề →
+                  </Link>
+                </OptGroup>
+              ) : (
+                <>
+                  <OptGroup label="Số mã đề" hint="từ mã thứ 2 trở đi đảo câu và phương án">
+                    <Chip
+                      radio
+                      on={layout.versions === 1 && !layout.showCode}
+                      onClick={() => {
+                        setLayout({ ...layout, versions: 1, showCode: false, template: 'custom' });
+                        setDirty(true);
+                      }}
+                    >
+                      Không in mã đề
+                    </Chip>
+                    {[1, 2, 3, 4].map((n) => (
+                      <Chip
+                        key={n}
+                        radio
+                        on={layout.versions === n && (n > 1 || layout.showCode)}
+                        onClick={() => {
+                          setLayout({ ...layout, versions: n, showCode: true, template: 'custom' });
+                          setDirty(true);
+                        }}
+                      >
+                        {n} mã đề
+                      </Chip>
+                    ))}
+                  </OptGroup>
+                  {(layout.versions > 1 || layout.showCode) && (
+                    <label className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
+                      Mã đề bắt đầu từ
+                      <Input
+                        aria-label="Mã đề đầu"
+                        type="number"
+                        min={1}
+                        max={9990}
+                        className="h-8 w-24 text-[13px]"
+                        value={layout.firstCode}
+                        onChange={(e) => set('firstCode', Number(e.target.value))}
+                      />
+                      <span className="min-w-0 break-words text-subtle">→ {Array.from({ length: layout.versions }, (_, i) => layout.firstCode + i).join(', ')}</span>
+                    </label>
+                  )}
+                  <p className="text-[12.5px] text-muted">
+                    Muốn tạo nhiều mã (tới {MAX_CODES}), xem lại và sửa riêng từng mã:{' '}
+                    <Link href={`/teacher/assignments/${id}?tab=codes`} className="font-medium text-sky-700 underline-offset-2 hover:underline">
+                      Tạo và lưu mã đề →
+                    </Link>
+                  </p>
+                </>
+              )}
+            </Panel>
+
+            <Panel id="student" open={panel === 'student'} onToggle={togglePanel} icon={IdCard} title="Thông tin học sinh & khung điểm" summary={studentSummary}>
+              <OptGroup label="Thông tin học sinh" hint="bấm để bật / tắt">
+                <Chip on={layout.infoName} onClick={() => setOpt('infoName', !layout.infoName)}>
+                  Họ và tên
+                </Chip>
+                <Chip on={layout.infoClass} onClick={() => setOpt('infoClass', !layout.infoClass)}>
+                  Lớp
+                </Chip>
+                <Chip on={layout.infoSbd} onClick={() => setOpt('infoSbd', !layout.infoSbd)}>
+                  Số báo danh
+                </Chip>
+                <Chip on={layout.infoRoom} onClick={() => setOpt('infoRoom', !layout.infoRoom)}>
+                  Phòng thi
+                </Chip>
+                <Chip on={layout.showProctors} onClick={() => setOpt('showProctors', !layout.showProctors)}>
+                  Chữ ký giám thị
+                </Chip>
+              </OptGroup>
+              <OptGroup label="Khung điểm">
+                {SCORE_STYLES.map((k) => (
+                  <Chip key={k} radio on={layout.scoreStyle === k} onClick={() => setOpt('scoreStyle', k)} title={SCORE_STYLE_LABELS[k]}>
+                    {SCORE_STYLE_SHORT[k]}
+                  </Chip>
+                ))}
+              </OptGroup>
+            </Panel>
+
+            <Panel id="sheet" open={panel === 'sheet'} onToggle={togglePanel} icon={ListChecks} title="Kiểu đề & phiếu trả lời" summary={`${layout.paperStyle === 'exam' ? 'Đề kiểm tra' : 'Phiếu bài tập'} · ${ANSWER_SHEET_SHORT[layout.answerSheet]}`}>
+              <OptGroup label="Kiểu trình bày">
+                {PAPER_STYLES.map((k) => (
+                  <Chip key={k} radio on={layout.paperStyle === k} onClick={() => setOpt('paperStyle', k)} title={PAPER_STYLE_LABELS[k]}>
+                    {k === 'exam' ? 'Đề kiểm tra (đen trắng)' : 'Phiếu bài tập (màu, DẠNG 1, 2…)'}
+                  </Chip>
+                ))}
+              </OptGroup>
+              <OptGroup label="Phiếu / khung trả lời">
+                {ANSWER_SHEET_PLACES.map((k) => (
+                  <Chip key={k} radio on={layout.answerSheet === k} onClick={() => setOpt('answerSheet', k)} title={ANSWER_SHEET_LABELS[k]}>
+                    {ANSWER_SHEET_SHORT[k]}
+                  </Chip>
+                ))}
+              </OptGroup>
+              {layout.answerSheet === 'separate' && (
+                <OptGroup label="Mẫu phiếu trả lời tờ riêng">
+                  {SHEET_STYLES.map((k) => (
+                    <Chip key={k} radio on={layout.sheetStyle === k} onClick={() => setOpt('sheetStyle', k)} title={SHEET_STYLE_LABELS[k]}>
+                      {k === 'standard' ? 'Phiếu chung' : 'Phiếu tô HSK 答题卡'}
+                    </Chip>
+                  ))}
+                </OptGroup>
+              )}
+              {layout.answerSheet !== 'none' && (
+                <OptGroup label="Ô trả lời trắc nghiệm">
+                  {BUBBLE_STYLES.map((k) => (
+                    <Chip key={k} radio on={layout.bubbleStyle === k} onClick={() => setOpt('bubbleStyle', k)} title={BUBBLE_STYLE_LABELS[k]}>
+                      {k === 'boxes' ? 'Ô viết chữ cái' : 'Khoanh Ⓐ Ⓑ Ⓒ Ⓓ'}
+                    </Chip>
+                  ))}
+                  <Chip on={layout.sheetAllParts} onClick={() => setOpt('sheetAllParts', !layout.sheetAllParts)}>
+                    Thêm Đúng/Sai & trả lời ngắn
+                  </Chip>
+                </OptGroup>
+              )}
+            </Panel>
+
+            <Panel id="space" open={panel === 'space'} onToggle={togglePanel} icon={PenLine} title="Chỗ làm bài" summary={spaceSummary}>
+              <OptGroup label="Chỗ làm tự luận">
+                {ESSAY_STYLES.map((k) => (
+                  <Chip key={k} radio on={layout.essayStyle === k} onClick={() => setOpt('essayStyle', k)} title={ESSAY_STYLE_LABELS[k]}>
+                    {k === 'lines' ? 'Dòng kẻ chấm' : k === 'box' ? 'Khung trống' : 'Giấy riêng'}
+                  </Chip>
+                ))}
+              </OptGroup>
+              {layout.essayStyle !== 'none' && (
+                <>
+                  <OptGroup label={layout.essayStyle === 'box' ? 'Độ cao khung mỗi câu tự luận (dòng)' : 'Số dòng kẻ mỗi câu tự luận'}>
+                    {ESSAY_LINE_CHOICES.map((n) => (
+                      <Chip key={n} radio on={layout.essayLines === n} onClick={() => setOpt('essayLines', n)}>
+                        {n} dòng
+                      </Chip>
+                    ))}
+                    <Chip radio on={layout.essayLines === 0} onClick={() => setOpt('essayLines', 0)} title="Câu nhiều điểm được nhiều dòng hơn">
+                      Theo điểm câu
+                    </Chip>
+                    <label className="inline-flex items-center gap-1 text-[13px] text-muted">
+                      Khác:
+                      <Input
+                        aria-label="Số dòng tự nhập"
+                        type="number"
+                        min={1}
+                        max={60}
+                        className="h-8 w-16 text-[13px]"
+                        value={layout.essayLines > 0 && !ESSAY_LINE_CHOICES.includes(layout.essayLines) ? layout.essayLines : ''}
+                        placeholder="…"
+                        onChange={(e) => e.target.value && setOpt('essayLines', Math.min(60, Math.max(1, Math.round(Number(e.target.value)))))}
+                      />
+                    </label>
+                  </OptGroup>
+                  {layout.essayLines === 0 && (
+                    <OptGroup label="Số dòng cho mỗi 1 điểm">
+                      {[2, 3, 4, 5, 6, 8, 10].map((n) => (
+                        <Chip key={n} radio on={layout.linesPerPoint === n} onClick={() => setOpt('linesPerPoint', n)}>
+                          {n}
+                        </Chip>
+                      ))}
+                    </OptGroup>
+                  )}
+                </>
+              )}
+              <OptGroup label="Số dòng mỗi câu trả lời ngắn">
+                {[1, 2, 3, 4].map((n) => (
+                  <Chip
+                    key={n}
+                    radio
+                    on={layout.answerLinesShort && layout.shortLines === n}
+                    onClick={() => {
+                      setLayout({ ...layout, answerLinesShort: true, shortLines: n, template: 'custom' });
+                      setDirty(true);
+                    }}
+                  >
+                    {n} dòng
+                  </Chip>
+                ))}
+                <Chip radio on={!layout.answerLinesShort} onClick={() => setOpt('answerLinesShort', false)} title="Không kẻ dòng (ví dụ khi học sinh làm trên phiếu trả lời)">
+                  Không kẻ
+                </Chip>
+              </OptGroup>
+            </Panel>
+
+            <Panel id="text" open={panel === 'text'} onToggle={togglePanel} icon={Type} title="Chữ & đánh số câu" summary={`Cỡ ${layout.fontSize} pt · ${layout.numberLabel === 'Question' ? 'Question' : layout.numberLabel === '' ? '1. 2. 3.' : 'Câu'} ${layout.startNumber}…`}>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Cỡ chữ">
+                  {(p) => (
+                    <Select {...p} value={layout.fontSize} onChange={(e) => set('fontSize', Number(e.target.value))}>
+                      {[11, 12, 13, 14].map((n) => (
+                        <option key={n} value={n}>
+                          {n} pt
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+                <Field label="Ghi số câu">
+                  {(p) => (
+                    <Select {...p} value={['Câu', 'Question', ''].includes(layout.numberLabel) ? layout.numberLabel : 'Câu'} onChange={(e) => set('numberLabel', e.target.value)}>
+                      <option value="Câu">Câu 1, Câu 2…</option>
+                      <option value="Question">Question 1, 2…</option>
+                      <option value="">Chỉ số: 1. 2. 3.</option>
+                    </Select>
+                  )}
+                </Field>
+                <Field label="Bắt đầu từ câu" hint="TOEIC Reading: 101">
+                  {(p) => <Input {...p} type="number" min={1} max={999} value={layout.startNumber} onChange={(e) => set('startNumber', Math.max(1, Math.min(999, Math.round(Number(e.target.value)) || 1)))} />}
+                </Field>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <Chip on={layout.showPoints} onClick={() => set('showPoints', !layout.showPoints)} title="In số điểm sau tên phần và ở câu tự luận, Đúng – Sai">
+                  In điểm từng phần
+                </Chip>
+                <Chip on={layout.restartNumbering} onClick={() => set('restartNumbering', !layout.restartNumbering)} title="Mỗi phần đánh số lại từ câu 1 (như đề tốt nghiệp THPT)">
+                  Mỗi phần đánh số lại từ 1
+                </Chip>
+              </div>
+              <Field label="Dòng kết thúc">{(p) => <Input {...p} value={layout.endText} onChange={(e) => set('endText', e.target.value)} />}</Field>
+            </Panel>
+
+            <Panel id="key" open={panel === 'key'} onToggle={togglePanel} icon={KeyRound} title="Đáp án & ký duyệt" summary={layout.includeKey ? (layout.showSignatures ? 'In kèm đáp án · có ký duyệt' : 'In kèm đáp án') : 'Không in đáp án'}>
+              <div className="flex flex-wrap gap-1.5">
+                <Chip on={layout.includeKey} onClick={() => setOpt('includeKey', !layout.includeKey)}>
+                  In kèm đáp án
+                </Chip>
+                {layout.includeKey && (
+                  <Chip on={layout.showSignatures} onClick={() => setOpt('showSignatures', !layout.showSignatures)}>
+                    Ký duyệt đáp án
+                  </Chip>
                 )}
-                <Field label={layout.paperStyle === 'worksheet' ? 'Lời nhắc dưới tiêu đề' : 'Ghi chú dưới tiêu đề'}>{(p) => <Input {...p} value={layout.note} onChange={(e) => set('note', e.target.value)} />}</Field>
-              </section>
-              <section className="space-y-3 rounded-sm border border-ivory-300 bg-white p-4">
-                <p className="eyebrow !text-navy-800">Trình bày</p>
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="Cỡ chữ">
-                    {(p) => (
-                      <Select {...p} value={layout.fontSize} onChange={(e) => set('fontSize', Number(e.target.value))}>
-                        {[11, 12, 13, 14].map((n) => (
-                          <option key={n} value={n}>
-                            {n} pt
-                          </option>
-                        ))}
-                      </Select>
-                    )}
-                  </Field>
-                  <Field label="Ghi số câu">
-                    {(p) => (
-                      <Select {...p} value={['Câu', 'Question', ''].includes(layout.numberLabel) ? layout.numberLabel : 'Câu'} onChange={(e) => set('numberLabel', e.target.value)}>
-                        <option value="Câu">Câu 1, Câu 2…</option>
-                        <option value="Question">Question 1, 2…</option>
-                        <option value="">Chỉ số: 1. 2. 3.</option>
-                      </Select>
-                    )}
-                  </Field>
-                  <Field label="Bắt đầu từ câu" hint="TOEIC Reading: 101">
-                    {(p) => <Input {...p} type="number" min={1} max={999} value={layout.startNumber} onChange={(e) => set('startNumber', Math.max(1, Math.min(999, Math.round(Number(e.target.value)) || 1)))} />}
-                  </Field>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <Chip on={layout.showPoints} onClick={() => set('showPoints', !layout.showPoints)} title="In số điểm sau tên phần và ở câu tự luận, Đúng – Sai">
-                    In điểm từng phần
-                  </Chip>
-                  <Chip on={layout.restartNumbering} onClick={() => set('restartNumbering', !layout.restartNumbering)} title="Mỗi phần đánh số lại từ câu 1 (như đề tốt nghiệp THPT)">
-                    Mỗi phần đánh số lại từ 1
-                  </Chip>
-                </div>
-                {layout.showSignatures && layout.includeKey && (
+              </div>
+              {layout.showSignatures && layout.includeKey && (
+                <div>
+                  <p className="mb-1.5 text-[12.5px] font-medium text-muted">Người ký</p>
                   <div className="grid grid-cols-3 gap-2">
                     {layout.signers.map((s, i) => (
                       <Input
@@ -771,335 +1100,89 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
                       />
                     ))}
                   </div>
+                </div>
+              )}
+            </Panel>
+
+            <Panel id="watermark" open={panel === 'watermark'} onToggle={togglePanel} icon={Stamp} title="Chữ chìm (bản quyền)" summary={watermarkLines(layout.watermark).join(' ') || 'Không có'}>
+              <Field label="Nội dung chữ chìm" hint="Nhấn Enter để xuống dòng (tối đa 5 dòng) — để trống là không in">
+                {(p) => (
+                  <Textarea
+                    {...p}
+                    rows={3}
+                    maxLength={200}
+                    placeholder={'Ví dụ:\nBẢN QUYỀN\nTỔ TIN HỌC'}
+                    value={layout.watermark}
+                    onChange={(e) => set('watermark', e.target.value.split('\n').slice(0, 5).join('\n'))}
+                  />
                 )}
-                <Field label="Dòng kết thúc">{(p) => <Input {...p} value={layout.endText} onChange={(e) => set('endText', e.target.value)} />}</Field>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    // Mã đề đã lưu không thuộc phần trình bày — giữ nguyên
-                    setLayout({ ...a.layoutDefaults, codes: layout.codes, printCodes: layout.printCodes });
-                    setDirty(true);
-                  }}
-                >
-                  <RotateCcw aria-hidden className="size-3.5" /> Khôi phục mặc định
-                </Button>
-              </section>
-              <p className="text-[12px] text-subtle">
-                Nội dung câu hỏi sửa ở thẻ “Đề kiểm tra” của bài. Khi in: khổ A4, mục “Lề” chọn Mặc định (không chọn “Tuỳ chỉnh” — sẽ in thêm ngày giờ, đường dẫn trang). Đề tự có lề giấy chuẩn.
-              </p>
-            </div>
-            <div className="min-w-0 space-y-4">
-              <section className="space-y-3 rounded-sm border border-ivory-300 bg-white p-4">
-                <p className="eyebrow !text-navy-800">Chọn từng mục</p>
-                {layout.codes.length > 0 ? (
-                  <OptGroup label={`Mã đề cần in (${layout.printCodes.length || layout.codes.length}/${layout.codes.length})`} hint="bấm một mã để in riêng mã đó, bấm thêm để in nhiều mã">
-                    <Chip radio on={!layout.printCodes.length} onClick={() => set('printCodes', [])}>
-                      In tất cả
-                    </Chip>
-                    {layout.codes.map((c) => {
-                      const all = !layout.printCodes.length;
-                      return (
-                        <Chip
-                          key={c.code}
-                          on={!all && layout.printCodes.includes(c.code)}
-                          onClick={() => {
-                            // Đang "in tất cả" → bấm một mã = chỉ in mã đó; sau đó bấm để thêm / bỏ
-                            const next = all ? [c.code] : layout.printCodes.includes(c.code) ? layout.printCodes.filter((n) => n !== c.code) : [...layout.printCodes, c.code];
-                            set('printCodes', next.length === layout.codes.length ? [] : layout.codes.map((x) => x.code).filter((n) => next.includes(n)));
-                          }}
-                          title={`Mã đề ${c.code}`}
-                        >
-                          Mã {c.code}
-                        </Chip>
-                      );
-                    })}
-                    <Link href={`/teacher/assignments/${id}?tab=codes`} className="inline-flex h-8 items-center px-1 text-[12.5px] font-medium text-sky-700 underline-offset-2 hover:underline">
-                      Xem / sửa mã đề →
-                    </Link>
-                  </OptGroup>
-                ) : (
-                <>
-                <OptGroup label="Mã đề" hint="từ mã thứ 2 trở đi đảo câu và phương án">
-                  <Chip
-                    radio
-                    on={layout.versions === 1 && !layout.showCode}
-                    onClick={() => {
-                      setLayout({
-                        ...layout,
-                        versions: 1,
-                        showCode: false,
-                        template: 'custom',
-                      });
-                      setDirty(true);
-                    }}
-                  >
-                    Không in mã đề
+              </Field>
+              <div className="flex flex-wrap gap-1.5">
+                {[layout.school ? `BẢN QUYỀN – ${layout.school}` : 'BẢN QUYỀN', 'LƯU HÀNH NỘI BỘ', 'KHÔNG SAO CHÉP', 'ĐỀ CHÍNH THỨC', 'ĐỀ THAM KHẢO'].map((t) => (
+                  <Chip key={t} radio on={layout.watermark === t} onClick={() => set('watermark', t)}>
+                    {t}
                   </Chip>
-                  {[1, 2, 3, 4].map((n) => (
-                    <Chip
-                      key={n}
-                      radio
-                      on={layout.versions === n && (n > 1 || layout.showCode)}
-                      onClick={() => {
-                        setLayout({
-                          ...layout,
-                          versions: n,
-                          showCode: true,
-                          template: 'custom',
-                        });
-                        setDirty(true);
-                      }}
-                    >
-                      {n} mã đề
-                    </Chip>
-                  ))}
-                </OptGroup>
-                {(layout.versions > 1 || layout.showCode) && (
-                  <label className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
-                    Mã đề bắt đầu từ
-                    <Input
-                      aria-label="Mã đề đầu"
-                      type="number"
-                      min={1}
-                      max={9990}
-                      className="h-8 w-24 text-[13px]"
-                      value={layout.firstCode}
-                      onChange={(e) => set('firstCode', Number(e.target.value))}
-                    />
-                    <span className="min-w-0 break-words text-subtle">→ {Array.from({ length: layout.versions }, (_, i) => layout.firstCode + i).join(', ')}</span>
+                ))}
+                {layout.watermark && (
+                  <button type="button" onClick={() => set('watermark', '')} className="rounded-full px-2 text-[12.5px] text-critical hover:underline">
+                    Bỏ chữ chìm
+                  </button>
+                )}
+              </div>
+              {layout.watermark.trim() && (
+                <div className="space-y-3">
+                  <label className="block text-[12.5px] text-muted">
+                    Độ đậm: <b className="tabular text-ink">{layout.watermarkOpacity}%</b> <span className="text-subtle">(8–15% là vừa, không che chữ)</span>
+                    <input type="range" min={3} max={40} value={layout.watermarkOpacity} onChange={(e) => set('watermarkOpacity', Number(e.target.value))} className="mt-1 block w-full accent-navy-700" />
                   </label>
-                )}
-                {!layout.codes.length && (
-                  <p className="text-[12.5px] text-muted">
-                    Muốn tạo nhiều mã (tới {MAX_CODES}), xem lại và sửa riêng từng mã:{' '}
-                    <Link href={`/teacher/assignments/${id}?tab=codes`} className="font-medium text-sky-700 underline-offset-2 hover:underline">
-                      Tạo và lưu mã đề →
-                    </Link>
-                  </p>
-                )}
-                </>
-                )}
-                <OptGroup label="Thông tin học sinh" hint="bấm để bật / tắt">
-                  <Chip on={layout.infoName} onClick={() => setOpt('infoName', !layout.infoName)}>
-                    Họ và tên
-                  </Chip>
-                  <Chip on={layout.infoClass} onClick={() => setOpt('infoClass', !layout.infoClass)}>
-                    Lớp
-                  </Chip>
-                  <Chip on={layout.infoSbd} onClick={() => setOpt('infoSbd', !layout.infoSbd)}>
-                    Số báo danh
-                  </Chip>
-                  <Chip on={layout.infoRoom} onClick={() => setOpt('infoRoom', !layout.infoRoom)}>
-                    Phòng thi
-                  </Chip>
-                  <Chip on={layout.showProctors} onClick={() => setOpt('showProctors', !layout.showProctors)}>
-                    Chữ ký giám thị
-                  </Chip>
-                </OptGroup>
-                <OptGroup label="Khung điểm">
-                  {SCORE_STYLES.map((k) => (
-                    <Chip key={k} radio on={layout.scoreStyle === k} onClick={() => setOpt('scoreStyle', k)} title={SCORE_STYLE_LABELS[k]}>
-                      {SCORE_STYLE_SHORT[k]}
-                    </Chip>
-                  ))}
-                </OptGroup>
-                <OptGroup label="Kiểu trình bày">
-                  {PAPER_STYLES.map((k) => (
-                    <Chip key={k} radio on={layout.paperStyle === k} onClick={() => setOpt('paperStyle', k)} title={PAPER_STYLE_LABELS[k]}>
-                      {k === 'exam' ? 'Đề kiểm tra (đen trắng)' : 'Phiếu bài tập (màu, DẠNG 1, 2…)'}
-                    </Chip>
-                  ))}
-                </OptGroup>
-                <OptGroup label="Phiếu / khung trả lời">
-                  {ANSWER_SHEET_PLACES.map((k) => (
-                    <Chip key={k} radio on={layout.answerSheet === k} onClick={() => setOpt('answerSheet', k)} title={ANSWER_SHEET_LABELS[k]}>
-                      {ANSWER_SHEET_SHORT[k]}
-                    </Chip>
-                  ))}
-                </OptGroup>
-                {layout.answerSheet === 'separate' && (
-                  <OptGroup label="Mẫu phiếu trả lời tờ riêng">
-                    {SHEET_STYLES.map((k) => (
-                      <Chip key={k} radio on={layout.sheetStyle === k} onClick={() => setOpt('sheetStyle', k)} title={SHEET_STYLE_LABELS[k]}>
-                        {k === 'standard' ? 'Phiếu chung' : 'Phiếu tô HSK 答题卡'}
-                      </Chip>
-                    ))}
-                  </OptGroup>
-                )}
-                {layout.answerSheet !== 'none' && (
-                  <OptGroup label="Ô trả lời trắc nghiệm">
-                    {BUBBLE_STYLES.map((k) => (
-                      <Chip key={k} radio on={layout.bubbleStyle === k} onClick={() => setOpt('bubbleStyle', k)} title={BUBBLE_STYLE_LABELS[k]}>
-                        {k === 'boxes' ? 'Ô viết chữ cái' : 'Khoanh Ⓐ Ⓑ Ⓒ Ⓓ'}
-                      </Chip>
-                    ))}
-                    <Chip on={layout.sheetAllParts} onClick={() => setOpt('sheetAllParts', !layout.sheetAllParts)}>
-                      Thêm Đúng/Sai & trả lời ngắn
-                    </Chip>
-                  </OptGroup>
-                )}
-                <OptGroup label="Chỗ làm tự luận">
-                  {ESSAY_STYLES.map((k) => (
-                    <Chip key={k} radio on={layout.essayStyle === k} onClick={() => setOpt('essayStyle', k)} title={ESSAY_STYLE_LABELS[k]}>
-                      {k === 'lines' ? 'Dòng kẻ chấm' : k === 'box' ? 'Khung trống' : 'Giấy riêng'}
-                    </Chip>
-                  ))}
-                </OptGroup>
-                {layout.essayStyle !== 'none' && (
-                  <>
-                    <OptGroup label={layout.essayStyle === 'box' ? 'Độ cao khung cho mỗi câu tự luận (tính bằng dòng)' : 'Số dòng kẻ cho mỗi câu tự luận'}>
-                      {ESSAY_LINE_CHOICES.map((n) => (
-                        <Chip key={n} radio on={layout.essayLines === n} onClick={() => setOpt('essayLines', n)}>
-                          {n} dòng
+                  <label className="block text-[12.5px] text-muted">
+                    Cỡ chữ: <b className="tabular text-ink">{layout.watermarkSize} pt</b>
+                    <input type="range" min={24} max={160} step={4} value={layout.watermarkSize} onChange={(e) => set('watermarkSize', Number(e.target.value))} className="mt-1 block w-full accent-navy-700" />
+                  </label>
+                  <div>
+                    <label className="block text-[12.5px] text-muted">
+                      Góc nghiêng: <b className="tabular text-ink">{layout.watermarkAngle}°</b>
+                      <input type="range" min={-90} max={90} step={5} value={layout.watermarkAngle} onChange={(e) => set('watermarkAngle', Number(e.target.value))} className="mt-1 block w-full accent-navy-700" />
+                    </label>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {[
+                        { v: -45, t: '↗ Chéo lên 45°' },
+                        { v: -35, t: '↗ 35°' },
+                        { v: 0, t: '→ Nằm ngang' },
+                        { v: 35, t: '↘ 35°' },
+                        { v: 45, t: '↘ Chéo xuống 45°' },
+                        { v: -90, t: '↑ Dọc' },
+                      ].map(({ v, t }) => (
+                        <Chip key={v} radio on={layout.watermarkAngle === v} onClick={() => set('watermarkAngle', v)}>
+                          {t}
                         </Chip>
                       ))}
-                      <Chip radio on={layout.essayLines === 0} onClick={() => setOpt('essayLines', 0)} title="Câu nhiều điểm được nhiều dòng hơn">
-                        Theo điểm câu
-                      </Chip>
-                      <label className="inline-flex items-center gap-1 text-[13px] text-muted">
-                        Khác:
-                        <Input
-                          aria-label="Số dòng tự nhập"
-                          type="number"
-                          min={1}
-                          max={60}
-                          className="h-8 w-16 text-[13px]"
-                          value={layout.essayLines > 0 && !ESSAY_LINE_CHOICES.includes(layout.essayLines) ? layout.essayLines : ''}
-                          placeholder="…"
-                          onChange={(e) => e.target.value && setOpt('essayLines', Math.min(60, Math.max(1, Math.round(Number(e.target.value)))))}
-                        />
-                      </label>
-                    </OptGroup>
-                    {layout.essayLines === 0 && (
-                      <OptGroup label="Số dòng cho mỗi 1 điểm">
-                        {[2, 3, 4, 5, 6, 8, 10].map((n) => (
-                          <Chip key={n} radio on={layout.linesPerPoint === n} onClick={() => setOpt('linesPerPoint', n)}>
-                            {n}
-                          </Chip>
-                        ))}
-                      </OptGroup>
-                    )}
-                  </>
-                )}
-                <OptGroup label="Số dòng cho mỗi câu trả lời ngắn">
-                  {[1, 2, 3, 4].map((n) => (
-                    <Chip
-                      key={n}
-                      radio
-                      on={layout.answerLinesShort && layout.shortLines === n}
-                      onClick={() => {
-                        setLayout({
-                          ...layout,
-                          answerLinesShort: true,
-                          shortLines: n,
-                          template: 'custom',
-                        });
-                        setDirty(true);
-                      }}
-                    >
-                      {n} dòng
-                    </Chip>
-                  ))}
-                  <Chip radio on={!layout.answerLinesShort} onClick={() => setOpt('answerLinesShort', false)} title="Không kẻ dòng (ví dụ khi học sinh làm trên phiếu trả lời)">
-                    Không kẻ
-                  </Chip>
-                </OptGroup>
-                <OptGroup label="Phần khác">
-                  <Chip on={layout.includeKey} onClick={() => setOpt('includeKey', !layout.includeKey)}>
-                    In kèm đáp án
-                  </Chip>
-                  {layout.includeKey && (
-                    <Chip on={layout.showSignatures} onClick={() => setOpt('showSignatures', !layout.showSignatures)}>
-                      Ký duyệt đáp án
-                    </Chip>
-                  )}
-                </OptGroup>
-              </section>
-              <section className="space-y-3 rounded-sm border border-ivory-300 bg-white p-4">
-                <p className="eyebrow !text-navy-800">Chữ chìm (bản quyền)</p>
-                <Field label="Nội dung chữ chìm" hint="Nhấn Enter để xuống dòng (tối đa 5 dòng) — để trống là không in">
-                  {(p) => (
-                    <Textarea
-                      {...p}
-                      rows={3}
-                      maxLength={200}
-                      placeholder={'Ví dụ:\nBẢN QUYỀN\nTỔ TIN HỌC'}
-                      value={layout.watermark}
-                      onChange={(e) => set('watermark', e.target.value.split('\n').slice(0, 5).join('\n'))}
-                    />
-                  )}
-                </Field>
-                <div className="flex flex-wrap gap-1.5">
-                  {[layout.school ? `BẢN QUYỀN – ${layout.school}` : 'BẢN QUYỀN', 'LƯU HÀNH NỘI BỘ', 'KHÔNG SAO CHÉP', 'ĐỀ CHÍNH THỨC', 'ĐỀ THAM KHẢO'].map((t) => (
-                    <Chip key={t} radio on={layout.watermark === t} onClick={() => set('watermark', t)}>
-                      {t}
-                    </Chip>
-                  ))}
-                  {layout.watermark && (
-                    <button type="button" onClick={() => set('watermark', '')} className="rounded-full px-2 text-[12.5px] text-critical hover:underline">
-                      Bỏ chữ chìm
-                    </button>
-                  )}
-                </div>
-                {layout.watermark.trim() && (
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
-                    <label className="block text-[12.5px] text-muted">
-                      Độ đậm: <b className="tabular text-ink">{layout.watermarkOpacity}%</b> <span className="text-subtle">(8–15% là vừa, không che chữ)</span>
-                      <input
-                        type="range"
-                        min={3}
-                        max={40}
-                        value={layout.watermarkOpacity}
-                        onChange={(e) => set('watermarkOpacity', Number(e.target.value))}
-                        className="mt-1 block w-full accent-navy-700"
-                      />
-                    </label>
-                    <label className="block text-[12.5px] text-muted">
-                      Cỡ chữ: <b className="tabular text-ink">{layout.watermarkSize} pt</b>
-                      <input
-                        type="range"
-                        min={24}
-                        max={160}
-                        step={4}
-                        value={layout.watermarkSize}
-                        onChange={(e) => set('watermarkSize', Number(e.target.value))}
-                        className="mt-1 block w-full accent-navy-700"
-                      />
-                    </label>
-                    <div className="sm:col-span-2 xl:col-span-1">
-                      <label className="block text-[12.5px] text-muted">
-                        Góc nghiêng: <b className="tabular text-ink">{layout.watermarkAngle}°</b>
-                        <input
-                          type="range"
-                          min={-90}
-                          max={90}
-                          step={5}
-                          value={layout.watermarkAngle}
-                          onChange={(e) => set('watermarkAngle', Number(e.target.value))}
-                          className="mt-1 block w-full accent-navy-700"
-                        />
-                      </label>
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        {[
-                          { v: -45, t: '↗ Chéo lên 45°' },
-                          { v: -35, t: '↗ 35°' },
-                          { v: 0, t: '→ Nằm ngang' },
-                          { v: 35, t: '↘ 35°' },
-                          { v: 45, t: '↘ Chéo xuống 45°' },
-                          { v: -90, t: '↑ Dọc' },
-                        ].map(({ v, t }) => (
-                          <Chip key={v} radio on={layout.watermarkAngle === v} onClick={() => set('watermarkAngle', v)}>
-                            {t}
-                          </Chip>
-                        ))}
-                      </div>
                     </div>
                   </div>
-                )}
-                <LogoField layout={layout} set={set} />
-              </section>
+                </div>
+              )}
+            </Panel>
+
+            <Panel id="logo" open={panel === 'logo'} onToggle={togglePanel} icon={ImageIcon} title="Logo chìm" summary={layout.logoId ? `Có · ${LOGO_POS_LABELS[layout.logoPos]}` : 'Không có'}>
+              <LogoField layout={layout} set={set} />
+            </Panel>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  // Mã đề đã lưu không thuộc phần trình bày — giữ nguyên
+                  setLayout({ ...a.layoutDefaults, codes: layout.codes, printCodes: layout.printCodes });
+                  setDirty(true);
+                }}
+              >
+                <RotateCcw aria-hidden className="size-3.5" /> Khôi phục mặc định
+              </Button>
             </div>
+            <p className="text-[12px] leading-snug text-subtle">
+              Nội dung câu hỏi sửa ở thẻ “Đề kiểm tra” của bài. Khi in: khổ A4, mục “Lề” chọn Mặc định (không chọn “Tuỳ chỉnh” — sẽ in thêm ngày giờ, đường dẫn trang). Đề tự có lề giấy chuẩn.
+            </p>
           </div>
         </aside>
 

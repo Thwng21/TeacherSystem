@@ -1,32 +1,90 @@
 /**
  * Tạo file PDF ngay trên trình duyệt (không cần máy chủ có Chrome — ví dụ Render gói miễn phí).
- * Tờ đề được dựng trong khung ẩn rộng đúng khổ A4, tự chia trang sao cho không cắt ngang dòng chữ,
- * hàng bảng, ảnh hay khối "không ngắt" (câu hỏi), rồi chụp từng trang thành ảnh nét (2×) ghép vào PDF.
+ * Tờ đề được dựng trong khung ẩn rộng đúng khổ A4, chia trang theo quy tắc dàn trang (xem paginate),
+ * rồi chụp từng trang thành ảnh nét (3× ≈ 288 dpi) ghép vào PDF.
  */
 
 const PAGE_W = 794; // A4 ở 96 dpi
 const PAGE_H = 1123;
 const MARGIN_Y = Math.round((14 * 96) / 25.4); // lề trên/dưới 14 mm như bản in
 const CONTENT_H = PAGE_H - 2 * MARGIN_Y;
-const SCALE = 2;
+const SCALE = 3;
 
-/** Bỏ khung lề lặp của bản in (lề do PDF tự thêm), ẩn chữ chìm/logo (vẽ riêng dưới nội dung), nền trong suốt. */
+/** Bỏ khung lề lặp của bản in (lề do PDF tự thêm), ẩn chữ chìm/logo (vẽ riêng), nền trong suốt. */
 const EXTRA_CSS = `
 html, body { background: transparent !important; width: ${PAGE_W}px; }
 .print-frame > thead, .print-frame > tfoot { display: none !important; }
 .exam-watermark, .exam-logo, .exam-logo-preview { display: none !important; }
 `;
 
+type Band = [top: number, bottom: number];
+
+/** Một khối không cắt ngang trừ khi buộc phải (khi đó chỉ cắt giữa hai dòng). */
 interface Atom {
+  el: Element;
+  offset: number;
   top: number;
   bottom: number;
+  /** ngắt trang bắt buộc ngay trước khối (đáp án, phiếu trả lời, mã đề sau) */
   forced: boolean;
+  /** dính với khối ngay sau (tiêu đề phần, khung chú thích) */
   keepWithNext: boolean;
+  /** khối "không ngắt" (một câu hỏi) */
+  avoid: boolean;
+  bands?: Band[];
+}
+
+/** Các dải dòng (trên, dưới) trong một khối: dòng chữ, ảnh, hàng kẻ trống — gộp các phần chồng lên nhau. */
+function lineBands(a: Atom): Band[] {
+  if (a.bands) return a.bands;
+  const doc = a.el.ownerDocument;
+  const rects: Band[] = [];
+  const add = (r: DOMRect) => {
+    if (r.height > 0 && r.width > 0) rects.push([r.top + a.offset, r.bottom + a.offset]);
+  };
+  const walker = doc.createTreeWalker(a.el, NodeFilter.SHOW_TEXT);
+  const range = doc.createRange();
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (!n.nodeValue?.trim()) continue;
+    range.selectNodeContents(n);
+    Array.from(range.getClientRects()).forEach(add);
+  }
+  // Ảnh và dòng kẻ trống để viết (hàng bảng không có chữ) cũng là "dòng" không được cắt ngang
+  a.el.querySelectorAll('img, svg, canvas').forEach((x) => add(x.getBoundingClientRect()));
+  if (a.el.tagName === 'TR' && !a.el.textContent?.trim()) add(a.el.getBoundingClientRect());
+  a.el.querySelectorAll('tr').forEach((tr) => {
+    if (!tr.textContent?.trim()) add(tr.getBoundingClientRect());
+  });
+  rects.sort((x, y) => x[0] - y[0]);
+  const bands: Band[] = [];
+  for (const [t, b] of rects) {
+    const last = bands[bands.length - 1];
+    if (last && t < last[1] - 1) last[1] = Math.max(last[1], b);
+    else bands.push([t, b]);
+  }
+  a.bands = bands;
+  return bands;
+}
+
+/**
+ * Điểm ngắt đẹp nhất giữa hai dòng của khối `a` (phần trên vừa trang hiện tại):
+ * mỗi bên giữ ít nhất `min` dòng — không để dòng lẻ trơ trọi cuối/đầu trang. null nếu không ngắt được.
+ */
+function lineCut(a: Atom, start: number, limit: number, min: number): number | null {
+  const bands = lineBands(a).filter(([t]) => t >= start - 1); // phần khối còn lại trên trang này
+  for (let k = bands.length - 1; k >= 1; k--) {
+    if (k < min || bands.length - k < min) continue;
+    const prevBottom = bands[k - 1][1];
+    if (prevBottom > limit) continue;
+    const cut = Math.max(prevBottom, Math.min(limit, (prevBottom + bands[k][0]) / 2));
+    if (cut > start + 2) return cut;
+  }
+  return null;
 }
 
 const avoids = (v: string) => v === 'avoid' || v === 'avoid-page';
 
-/** Các khối không được cắt ngang, theo thứ tự trên → dưới. */
+/** Các khối theo thứ tự trên → dưới. */
 function collectAtoms(root: HTMLElement, win: Window, offset: number): Atom[] {
   const atoms: Atom[] = [];
   let pendingForce = false;
@@ -41,11 +99,12 @@ function collectAtoms(root: HTMLElement, win: Window, offset: number): Atom[] {
       return d !== 'none' && d !== 'inline' && d !== 'contents';
     });
     const small = r.height <= CONTENT_H;
-    const atomic = el.tagName === 'IMG' || el.tagName === 'TR' || el.tagName === 'svg' || blockKids.length === 0 || (small && (avoids(cs.breakInside) || avoids(cs.pageBreakInside)));
+    const avoid = avoids(cs.breakInside) || avoids(cs.pageBreakInside);
+    const atomic = el.tagName === 'IMG' || el.tagName === 'TR' || el.tagName === 'svg' || blockKids.length === 0 || (small && avoid);
     const keep = avoids(cs.breakAfter) || avoids(cs.pageBreakAfter);
     if (atomic && (small || blockKids.length === 0)) {
       if (r.height > 0) {
-        atoms.push({ top: r.top + offset, bottom: r.bottom + offset, forced: pendingForce, keepWithNext: keep });
+        atoms.push({ el, offset, top: r.top + offset, bottom: r.bottom + offset, forced: pendingForce, keepWithNext: keep, avoid });
         pendingForce = false;
       }
     } else {
@@ -57,10 +116,39 @@ function collectAtoms(root: HTMLElement, win: Window, offset: number): Atom[] {
   return atoms.sort((a, b) => a.top - b.top || a.bottom - b.bottom);
 }
 
-/** Điểm bắt đầu của từng trang trong một tờ đề. */
+/**
+ * "Điểm xấu" cộng thêm cho từng cách ngắt (đơn vị: px khoảng trắng bỏ phí cuối trang tương đương).
+ * Mỗi chỗ ngắt chọn cách có tổng (khoảng trắng + điểm xấu) nhỏ nhất — cùng ý tưởng với Word/InDesign:
+ * ưu tiên giữ khối nguyên vẹn, nhưng không đổi lấy một khoảng trắng lớn.
+ */
+const COST = {
+  /** chia một khung/đoạn thường (khung chú thích dài, đoạn dẫn) giữa hai dòng */
+  splitBlock: 70,
+  /** chia một câu hỏi (khối "không ngắt") giữa hai dòng */
+  splitQuestion: 160,
+  /** để khung chú thích/tiêu đề nhiều dòng ở cuối trang, câu đi kèm sang trang sau */
+  strand: 110,
+  /** để tiêu đề ngắn (1–2 dòng) trơ trọi cuối trang */
+  strandHeading: 600,
+  /** chỉ giữ 1 dòng ở một bên chỗ ngắt (dòng lẻ) */
+  widow: 300,
+  /** cắt ngang (khối cao hơn cả trang, không có chỗ ngắt giữa dòng) */
+  hard: 100_000,
+};
+
+/** Các trang [đầu, cuối] của một tờ đề. */
 function paginate(atoms: Atom[], top: number, bottom: number): Array<[number, number]> {
   const starts = [top];
   let start = top;
+
+  /** Không cắt ngang khối nằm song song (cột phương án…); lùi vào khoảng trắng để dấu thanh (ế, ữ…) không lọt sang trang trước. */
+  const tidy = (cut: number) => {
+    for (const b of atoms) if (b.top < cut && b.bottom > cut && b.top > start + 2 && b.bottom - b.top <= CONTENT_H) cut = b.top;
+    let above = start + 2;
+    for (const b of atoms) if (b.bottom <= cut && b.bottom > above) above = b.bottom;
+    return Math.max(above, cut - 8);
+  };
+
   for (let i = 0; i < atoms.length; i++) {
     const a = atoms[i];
     if (a.forced && a.top > start + 2) {
@@ -69,21 +157,37 @@ function paginate(atoms: Atom[], top: number, bottom: number): Array<[number, nu
     }
     let guard = 0;
     while (a.bottom > start + CONTENT_H && guard++ < 500) {
-      let cut = a.top;
-      // Tiêu đề phần/câu "dính" với khối ngay sau
+      const limit = start + CONTENT_H;
+      const options: Array<{ cut: number | null; cost: number }> = [];
       const prev = atoms[i - 1];
-      if (prev?.keepWithNext && prev.top > start + 2 && a.top - prev.bottom < 40) cut = Math.min(cut, prev.top);
-      // Không cắt ngang khối nằm song song (cột đáp án, phương án chia cột…)
-      for (const b of atoms) if (b.top < cut && b.bottom > cut && b.top > start + 2 && b.bottom - b.top <= CONTENT_H) cut = b.top;
-      if (cut <= start + 2) cut = start + CONTENT_H; // khối cao hơn cả trang → đành cắt
-      else {
-        // Dấu thanh tiếng Việt (ế, ữ, ả…) nhô lên trên khung chữ → lùi điểm cắt vào khoảng trắng phía trên
-        // (không lấn vào khối đã nằm trọn ở trang này)
-        let above = start + 2;
-        for (const b of atoms) if (b.bottom <= cut && b.bottom > above) above = b.bottom;
-        cut = Math.max(above, cut - 8);
+      const glued = !!prev?.keepWithNext && prev.top > start + 2 && a.top - prev.bottom < 40;
+      const splitCost = a.avoid ? COST.splitQuestion : COST.splitBlock;
+
+      // 1) Đẩy nguyên khối (kèm khối dính trước nó) sang trang sau
+      if (a.top > start + 2) options.push({ cut: tidy(glued ? prev.top : a.top), cost: 0 });
+      if (glued) {
+        // 2) Chia khung chú thích: ≥2 dòng cuối của khung đi cùng câu hỏi sang trang sau
+        options.push({ cut: lineCut(prev, start, limit, 2), cost: COST.splitBlock });
+        // 3) Để nguyên khung ở trang này, câu hỏi sang trang sau
+        options.push({ cut: tidy(a.top), cost: lineBands(prev).length <= 2 ? COST.strandHeading : COST.strand });
       }
-      start = cut;
+      // 4) Chia chính khối này giữa hai dòng (mỗi bên ≥2 dòng; bất đắc dĩ mới chịu 1 dòng)
+      options.push({ cut: lineCut(a, start, limit, 2), cost: splitCost });
+      options.push({ cut: lineCut(a, start, limit, 1), cost: splitCost + COST.widow });
+      // 5) Cắt ngang
+      options.push({ cut: limit, cost: COST.hard });
+
+      let best = limit;
+      let bestScore = Infinity;
+      for (const o of options) {
+        if (o.cut === null || o.cut <= start + 2 || o.cut > limit) continue;
+        const score = limit - o.cut + o.cost;
+        if (score < bestScore) {
+          bestScore = score;
+          best = o.cut;
+        }
+      }
+      start = best;
       starts.push(start);
     }
   }
@@ -174,7 +278,7 @@ export async function buildPdfInBrowser(html: string, overlayPng: Uint8Array | n
         ctx.globalCompositeOperation = 'source-over';
       }
       if (i > 0) pdf.addPage('a4', 'portrait');
-      pdf.addImage(sheet.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+      pdf.addImage(sheet.toDataURL('image/jpeg', 0.85), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
       onPage?.(i + 1, pages.length);
     }
     overlay?.close();

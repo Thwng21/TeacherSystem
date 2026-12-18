@@ -5,6 +5,7 @@ import {
   planPoints,
   splitPoints,
   defaultPaperLayout,
+  editStyleCss,
   examParts,
   examVersion,
   normalizePaperLayout,
@@ -202,6 +203,31 @@ describe('bố cục in đề giấy', () => {
     expect(n.logoOpacity).toBe(3);
     const ok = normalizePaperLayout({ logoId: '0f8fad5b-d9cb-469f-a165-70867728950e', logoPos: 'br' }, d);
     expect(ok).toMatchObject({ logoId: '0f8fad5b-d9cb-469f-a165-70867728950e', logoPos: 'br' });
+  });
+
+  it('định dạng từng chỗ trên tờ đề: chỉ giữ giá trị hợp lệ, CSS đúng cho in/Word', () => {
+    const d = defaultPaperLayout({ school: 'A' });
+    expect(d.styles).toEqual({});
+    const n = normalizePaperLayout(
+      {
+        styles: {
+          'Q:a:note': { color: '#C00000', bg: '#fff2cc', border: 'dashed', borderColor: '#1a37a8', font: 'kaiti', size: 99, bold: true, align: 'center' },
+          'L:school': { color: 'red; background:url(x)', font: 'Comic', border: 'wavy', bold: 'yes' },
+          'X:hack': { color: '#000000' },
+        },
+      },
+      d,
+    );
+    expect(n.styles['Q:a:note']).toEqual({ color: '#c00000', bg: '#fff2cc', border: 'dashed', borderColor: '#1a37a8', font: 'kaiti', size: 40, bold: true, align: 'center' });
+    expect(n.styles['L:school']).toBeUndefined();
+    expect(n.styles['X:hack']).toBeUndefined();
+    const css = editStyleCss(n.styles['Q:a:note']);
+    expect(css).toMatchObject({ color: '#c00000', backgroundColor: '#fff2cc', border: '1px dashed #1a37a8', fontSize: '40pt', fontWeight: 'bold', textAlign: 'center' });
+    expect(css.fontFamily).toContain('KaiTi');
+    // chỉ đổi màu viền → giữ kiểu viền sẵn có
+    expect(editStyleCss({ borderColor: '#2e7d32' })).toEqual({ borderColor: '#2e7d32' });
+    expect(validatePaperLayout({ styles: [] })).toHaveLength(1);
+    expect(validatePaperLayout({ styles: { 'Q:a:note': { color: '#000000' } } })).toEqual([]);
   });
 });
 
