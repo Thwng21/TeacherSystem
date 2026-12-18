@@ -1146,14 +1146,14 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
                     {...p}
                     rows={3}
                     maxLength={200}
-                    placeholder={'Ví dụ:\nBẢN QUYỀN\nTỔ TIN HỌC'}
+                    placeholder={'Ví dụ:\nBẢN QUYỀN\nTHUONG-COMPUTER SCIENCES'}
                     value={layout.watermark}
                     onChange={(e) => set('watermark', e.target.value.split('\n').slice(0, 5).join('\n'))}
                   />
                 )}
               </Field>
               <div className="flex flex-wrap gap-1.5">
-                {[layout.school ? `BẢN QUYỀN – ${layout.school}` : 'BẢN QUYỀN', 'LƯU HÀNH NỘI BỘ', 'KHÔNG SAO CHÉP', 'ĐỀ CHÍNH THỨC', 'ĐỀ THAM KHẢO'].map((t) => (
+                {['BẢN QUYỀN – THUONG-COMPUTER SCIENCES', 'BẢN QUYỀN', 'LƯU HÀNH NỘI BỘ', 'KHÔNG SAO CHÉP', 'ĐỀ CHÍNH THỨC', 'ĐỀ THAM KHẢO'].map((t) => (
                   <Chip key={t} radio on={layout.watermark === t} onClick={() => set('watermark', t)}>
                     {t}
                   </Chip>
