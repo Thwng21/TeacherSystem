@@ -601,7 +601,8 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
 
   useEffect(() => {
     if (!q.data || layout) return;
-    const l = q.data.paperLayout;
+    // API bản cũ (chưa deploy xong) trả bố cục thiếu `styles` → coi như chưa có định dạng riêng
+    const l = { ...q.data.paperLayout, styles: q.data.paperLayout.styles ?? {} };
     // Mở từ thẻ "Mã đề" → "In mã này": chỉ chọn mã đó (chưa lưu, thầy cô vẫn đổi được)
     setLayout(onlyCode && l.codes.some((c) => c.code === onlyCode) ? { ...l, printCodes: [onlyCode] } : l);
   }, [q.data, layout, onlyCode]);
@@ -1173,7 +1174,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
                 size="sm"
                 onClick={() => {
                   // Mã đề đã lưu không thuộc phần trình bày — giữ nguyên
-                  setLayout({ ...a.layoutDefaults, codes: layout.codes, printCodes: layout.printCodes });
+                  setLayout({ ...a.layoutDefaults, styles: {}, codes: layout.codes, printCodes: layout.printCodes });
                   setDirty(true);
                 }}
               >

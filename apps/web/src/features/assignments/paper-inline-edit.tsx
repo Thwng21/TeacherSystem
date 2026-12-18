@@ -181,10 +181,10 @@ export function PaperInlineEditor({
           saving={saving}
           onCancel={() => setEditing(null)}
           onSave={(v) => void commit(v)}
-          style={layout.styles[editing.key]}
+          style={layout.styles?.[editing.key]}
           onStyle={(s) => {
             // Định dạng áp ngay lên tờ đề (lưu cùng bố cục: "Lưu bố cục", hoặc tự lưu khi in / tải file)
-            const next = { ...latest.current.layout.styles };
+            const next = { ...(latest.current.layout.styles ?? {}) };
             if (s && Object.keys(s).length) next[editing.key] = s;
             else delete next[editing.key];
             onLayout('styles', next);
