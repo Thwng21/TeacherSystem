@@ -87,7 +87,7 @@ export function NotesPicker({ className, compact, labels, hints }: { className?:
         ? (hints?.section ?? KIND.section.hint)
         : notes.question
           ? (hints?.question ?? KIND.question.hint)
-          : 'Không chèn khung chú thích — bật “Mỗi phần”, “Mỗi câu” hoặc cả hai.';
+          : `Không chèn khung chú thích — bật “${labels?.section ?? KIND.section.label}”, “${labels?.question ?? KIND.question.label}” hoặc cả hai.`;
   return (
     <div className={cn('min-w-0', className)}>
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Chèn khung chú thích">

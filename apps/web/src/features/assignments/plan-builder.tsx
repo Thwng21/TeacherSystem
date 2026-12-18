@@ -30,6 +30,8 @@ interface Group {
   name: string;
   type: AssessmentQuestionType;
   count: number;
+  /** Số câu do thầy cô tự đặt: giữ nguyên khi sửa dạng khác (các dạng còn lại tự chia phần dư) */
+  fixed?: boolean;
 }
 
 const MAX_GROUPS = 10;
@@ -55,10 +57,60 @@ function resplit(groups: Group[], total: number, n: number): Group[] {
   const k = Math.max(1, Math.min(MAX_GROUPS, Math.round(n) || 1, t));
   const base = Math.floor(t / k);
   return Array.from({ length: k }, (_, i) => ({
-    name: groups[i]?.name ?? defaultName(i),
+    // Tên mặc định "Dạng k" đánh số lại theo vị trí mới (khi xoá / thêm dạng)
+    name: groups[i] && !/^Dạng \d+$/.test(groups[i].name.trim()) ? groups[i].name : defaultName(i),
     type: groups[i]?.type ?? groups[groups.length - 1]?.type ?? 'SHORT_ANSWER',
     count: base + (i < t % k ? 1 : 0),
   }));
+}
+
+/**
+ * Đổi số câu dạng `i`, giữ nguyên tổng: phần chênh lệch chia đều cho các dạng chưa cố định
+ * (không đủ chỗ thì chia lại cho mọi dạng khác). Dạng vừa sửa được cố định.
+ */
+function setCount(groups: Group[], i: number, c: number): Group[] {
+  const n = groups.length;
+  if (n === 1) return [{ ...groups[0], count: Math.max(1, Math.min(MAX_QUESTIONS, Math.round(c) || 1)) }];
+  const total = groups.reduce((t, g) => t + g.count, 0);
+  const v = Math.max(1, Math.min(total - (n - 1), Math.round(c) || 1));
+  const others = groups.map((_, k) => k).filter((k) => k !== i);
+  let free = others.filter((k) => !groups[k].fixed);
+  const keptSum = (fr: number[]) => others.filter((k) => !fr.includes(k)).reduce((t, k) => t + groups[k].count, 0);
+  if (!free.length || total - v - keptSum(free) < free.length) {
+    // Mọi dạng khác đã cố định: chỉ dạng liền kề (sau, hoặc trước nếu là dạng cuối) nhận phần chênh lệch
+    const nb = i + 1 < n ? i + 1 : i - 1;
+    free = groups[nb].count + groups[i].count - v >= 1 ? [nb] : others;
+  }
+  const rest = total - v - keptSum(free);
+  const base = Math.floor(rest / free.length);
+  return groups.map((g, k) => {
+    if (k === i) return { ...g, count: v, fixed: true };
+    const at = free.indexOf(k);
+    if (at < 0) return g;
+    return { ...g, count: base + (at < rest % free.length ? 1 : 0), fixed: free === others ? false : g.fixed };
+  });
+}
+
+/** Ô số câu: gõ đến đâu áp dụng đến đó (số hợp lệ), rời ô thì hiện lại số thật. */
+function CountInput({ value, onValue, label, fixed }: { value: number; onValue: (n: number) => void; label: string; fixed?: boolean }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <Input
+      aria-label={label}
+      type="number"
+      min={1}
+      max={MAX_QUESTIONS}
+      value={draft ?? String(value)}
+      title={fixed ? 'Đã cố định số câu — sửa dạng khác thì dạng này giữ nguyên' : undefined}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        const n = Number(e.target.value);
+        if (Number.isInteger(n) && n >= 1) onValue(n);
+      }}
+      onBlur={() => setDraft(null)}
+      className={cn('h-8 text-[13px]', fixed && 'border-grape-600 font-semibold text-grape-600')}
+    />
+  );
 }
 
 export function PlanBuilder({ onInsert }: { onInsert: (text: string) => void }) {
@@ -69,12 +121,20 @@ export function PlanBuilder({ onInsert }: { onInsert: (text: string) => void }) 
   const [notes] = useNotesPref();
   const total = groups.reduce((t, g) => t + g.count, 0);
   const single = groups.length === 1;
-  // Ô tổng số câu: gõ xong (rời ô / Enter) mới chia lại, để gõ "12" không bị chia theo "1" trước
+  // Ô tổng số câu: gõ đến đâu chia đều đến đó; số nhỏ hơn số dạng (vd đang gõ "1" của "12") chờ rời ô mới giảm số dạng
   const [totalDraft, setTotalDraft] = useState<string | null>(null);
+  const draftN = totalDraft === null ? total : Number(totalDraft);
+  const onTotal = (v: string) => {
+    setTotalDraft(v);
+    const n = Number(v);
+    if (Number.isInteger(n) && n >= groups.length && n <= MAX_QUESTIONS) setGroups(resplit(groups, n, groups.length));
+  };
   const commitTotal = () => {
-    if (totalDraft !== null && Number(totalDraft) > 0) setGroups(resplit(groups, Number(totalDraft), groups.length));
+    const n = Number(totalDraft);
+    if (totalDraft !== null && Number.isInteger(n) && n >= 1 && n < groups.length) setGroups(resplit(groups, n, n));
     setTotalDraft(null);
   };
+  const anyFixed = groups.some((g) => g.fixed);
 
   const { sample, skeleton, prompt } = useMemo(() => {
     const blocks: ExamBlock[] = groups.map((g, i) => ({
@@ -139,7 +199,7 @@ export function PlanBuilder({ onInsert }: { onInsert: (text: string) => void }) 
             min={1}
             max={MAX_QUESTIONS}
             value={totalDraft ?? String(total)}
-            onChange={(e) => setTotalDraft(e.target.value)}
+            onChange={(e) => onTotal(e.target.value)}
             onBlur={commitTotal}
             onKeyDown={(e) => e.key === 'Enter' && commitTotal()}
             className="mt-1 h-9 w-24 text-[13px]"
@@ -159,7 +219,20 @@ export function PlanBuilder({ onInsert }: { onInsert: (text: string) => void }) 
             </button>
           </div>
         </div>
-        <span className="pb-2 text-[12px] text-muted">→ chia đều {total % groups.length ? 'gần' : ''} {Math.floor(total / groups.length)} câu / dạng; sửa số câu từng dạng bên dưới.</span>
+        <span className="min-w-0 flex-1 basis-56 pb-1 text-[12px] leading-4 text-muted">
+          {totalDraft !== null && Number.isInteger(draftN) && draftN >= 1 && draftN < groups.length ? (
+            <span className="text-coral-600">
+              {draftN} câu ít hơn {groups.length} dạng — rời ô sẽ giảm còn {draftN} dạng.
+            </span>
+          ) : (
+            <>Sửa số câu một dạng: tổng giữ nguyên, các dạng khác tự chia lại{anyFixed ? ' (dạng đã sửa được giữ cố định)' : ''}.</>
+          )}
+        </span>
+        {anyFixed && (
+          <Button size="sm" variant="ghost" className="h-9" onClick={() => setGroups(resplit(groups, total, groups.length))}>
+            Chia đều lại
+          </Button>
+        )}
       </div>
 
       {/* Từng dạng bài */}
@@ -186,15 +259,7 @@ export function PlanBuilder({ onInsert }: { onInsert: (text: string) => void }) 
             </select>
             <span className="flex shrink-0 items-center gap-1">
               <span className="block w-16">
-                <Input
-                  aria-label={`Số câu của dạng ${i + 1}`}
-                  type="number"
-                  min={1}
-                  max={MAX_QUESTIONS}
-                  value={g.count}
-                  onChange={(e) => setGroup(i, { count: Math.max(1, Math.min(MAX_QUESTIONS, Math.round(Number(e.target.value)) || 1)) })}
-                  className="h-8 text-[13px]"
-                />
+                <CountInput label={`Số câu của dạng ${i + 1}`} value={g.count} fixed={g.fixed && !single} onValue={(n) => setGroups((cur) => setCount(cur, i, n))} />
               </span>
               <span className="text-[12px] text-muted">câu</span>
             </span>
@@ -202,7 +267,7 @@ export function PlanBuilder({ onInsert }: { onInsert: (text: string) => void }) 
               type="button"
               aria-label={`Xoá dạng ${i + 1}`}
               disabled={single}
-              onClick={() => setGroups(groups.filter((_, k) => k !== i))}
+              onClick={() => setGroups(resplit(groups.filter((_, k) => k !== i), total, groups.length - 1))}
               className="grid size-8 place-items-center rounded-xs text-muted hover:bg-coral-100 hover:text-coral-600 disabled:opacity-30"
             >
               <Trash2 aria-hidden className="size-4" />
@@ -212,7 +277,7 @@ export function PlanBuilder({ onInsert }: { onInsert: (text: string) => void }) 
       </ol>
       <div className="mt-1.5 flex flex-wrap items-center gap-2">
         {groups.length < MAX_GROUPS && (
-          <Button size="sm" variant="ghost" onClick={() => setGroups([...groups, { name: defaultName(groups.length), type: groups[groups.length - 1].type, count: 5 }])}>
+          <Button size="sm" variant="ghost" disabled={groups.length >= total} onClick={() => setGroups(resplit(groups, total, groups.length + 1))}>
             <Plus aria-hidden className="size-4" /> Thêm dạng bài
           </Button>
         )}
