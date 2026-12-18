@@ -481,7 +481,8 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
     <>
       {/* Ảnh cạnh chữ: đặt trước đoạn văn, thả trôi trái/phải để chữ và phương án chạy bên cạnh */}
       {beside && <PrintImg id={img.id} pct={Math.min(img.width ?? 40, 60)} float={align === 'right' ? 'right' : 'left'} />}
-      <p style={{ ...S.p, marginTop: '5pt', whiteSpace: 'pre-wrap' }}>
+      {/* Q:<id>:head = cả dòng câu hỏi (số câu + lời câu) — định dạng nhiều câu cùng lúc */}
+      <p style={{ ...S.p, marginTop: '5pt', whiteSpace: 'pre-wrap', ...sx(`Q:${q.id}:head`) }}>
         <b>{qLabel(layout, no)}</b>
         {layout.showPoints && (q.type === 'ESSAY' || q.type === 'TRUE_FALSE') ? <b> ({pt(q.points)} điểm)</b> : null}. <span data-edit={`Q:${q.id}:prompt`} style={sx(`Q:${q.id}:prompt`, true)}>{q.type === 'FILL_BLANK' ? q.prompt || 'Điền vào chỗ trống:' : q.prompt}</span>
         {q.type === 'MULTIPLE_CHOICE' && <i> (Có thể có nhiều đáp án đúng)</i>}

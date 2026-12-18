@@ -59,7 +59,10 @@ export function PaperInlineEditor({
   questions,
   onLayout,
   onQuestions,
+  onPick,
 }: {
+  /** Chế độ chọn câu (định dạng nhiều câu): bấm vào câu trên tờ đề = chọn / bỏ chọn câu đó, không mở ô sửa */
+  onPick?: (id: string) => void;
   enabled: boolean;
   containerRef: RefObject<HTMLElement | null>;
   layout: PaperLayout;
@@ -71,8 +74,8 @@ export function PaperInlineEditor({
   const [full, setFull] = useState<AssessmentQuestion | null>(null);
   const [saving, setSaving] = useState(false);
   // Giữ dữ liệu mới nhất cho trình nghe sự kiện gắn một lần
-  const latest = useRef({ layout, questions });
-  latest.current = { layout, questions };
+  const latest = useRef({ layout, questions, onPick });
+  latest.current = { layout, questions, onPick };
 
   useEffect(() => {
     const root = containerRef.current;
@@ -82,8 +85,13 @@ export function PaperInlineEditor({
       if (!el || !root.contains(el)) return;
       e.preventDefault();
       e.stopPropagation();
-      const { layout: l, questions: qs } = latest.current;
+      const { layout: l, questions: qs, onPick: pick } = latest.current;
       const [kind, id, part, idx] = (el.dataset.edit ?? '').split(':');
+      if (pick) {
+        // Chọn câu: bấm vào bất kỳ chỗ nào của câu (hoặc tên phần → câu đầu phần)
+        if ((kind === 'Q' || kind === 'S') && qs.some((x) => x.id === id)) pick(id);
+        return;
+      }
       const rect = el.getBoundingClientRect();
       const open = (field: Field, label: string, value: string, multiline: boolean) =>
         setEditing({ field, label, value, multiline, rect, el, key: el.dataset.edit ?? '', box: el.tagName === 'TD' || el.tagName === 'P' || el.tagName === 'DIV' });
@@ -367,7 +375,7 @@ const FILL_COLORS = ['#fff2cc', '#fde9d9', '#fce4ec', '#deebf7', '#ddf4f7', '#e2
 const BORDER_COLORS = ['#000000', '#1a37a8', '#c00000', '#e36c09', '#2e7d32', '#7030a0', '#7f7f7f'];
 
 /** Thanh định dạng: đổi đến đâu tờ đề đổi ngay đến đó. Ô "Mặc định" = bỏ định dạng riêng, dùng kiểu sẵn của tờ đề. */
-function FormatBar({ style, box, onChange }: { style: EditStyle | undefined; box: boolean; onChange: (s: EditStyle | null) => void }) {
+export function FormatBar({ style, box, onChange }: { style: EditStyle | undefined; box: boolean; onChange: (s: EditStyle | null) => void }) {
   const s = style ?? {};
   const put = (patch: Partial<EditStyle>) => {
     const next: EditStyle = { ...s, ...patch };

@@ -61,6 +61,7 @@ import { api, saveBlob } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { useAssignment, useUpdateAssignment } from './api';
 import { buildPdfInBrowser } from './client-pdf';
+import { BulkFormatPanel, SelectedOutline } from './paper-bulk-format';
 import { PaperInlineEditor } from './paper-inline-edit';
 import { ExamSheet } from './exam-sheet';
 import { useUploadQuestionImage } from './question-image';
@@ -586,6 +587,10 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
   const [actualSize, setActualSize] = useState(false);
   const [busy, setBusy] = useState<null | 'pdf' | 'word'>(null);
   const [editMode, setEditMode] = useState(true);
+  // Định dạng nhiều câu: khung nổi, các câu đang chọn, chế độ bấm câu trên trang để chọn
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkSel, setBulkSel] = useState<Set<string>>(() => new Set());
+  const [picking, setPicking] = useState(false);
   // Khung công cụ đang mở (mỗi lúc một khung cho gọn); bấm lại tiêu đề để gập
   const [panel, setPanel] = useState<string | null>('template');
   const togglePanel = (p: string) => setPanel((cur) => (cur === p ? null : p));
@@ -737,12 +742,41 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
     <div>
       <style>{PRINT_CSS}</style>
       <style>{INLINE_EDIT_CSS}</style>
+      {editMode && bulkOpen && (
+        <>
+          <SelectedOutline ids={bulkSel} />
+          <BulkFormatPanel
+            questions={a.questions}
+            layout={layout}
+            onLayout={set}
+            selected={bulkSel}
+            onSelected={setBulkSel}
+            picking={picking}
+            onPicking={setPicking}
+            onClose={() => {
+              setBulkOpen(false);
+              setPicking(false);
+            }}
+          />
+        </>
+      )}
       <PaperInlineEditor
         enabled={editMode}
         containerRef={sheetRef}
         layout={layout}
         questions={a.questions}
         onLayout={set}
+        onPick={
+          editMode && bulkOpen && picking
+            ? (id) =>
+                setBulkSel((cur) => {
+                  const next = new Set(cur);
+                  if (next.has(id)) next.delete(id);
+                  else next.add(id);
+                  return next;
+                })
+            : undefined
+        }
         onQuestions={async (questions) => {
           try {
             await update.mutateAsync({ questions });
@@ -1196,12 +1230,30 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
                 onClick={() => setEditMode((v) => !v)}
                 title="Bấm vào chữ bất kỳ trên trang đề để sửa ngay tại chỗ"
                 className={cn(
-                  'mr-auto inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-1 font-medium transition-colors',
+                  'inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-1 font-medium transition-colors',
+                  !editMode && 'mr-auto',
                   editMode ? 'border-sky-600 bg-sky-600 text-white' : 'border-ivory-300 bg-white text-navy-800 hover:bg-ivory-100',
                 )}
               >
                 <PencilLine aria-hidden className="size-3.5" /> Sửa trực tiếp trên trang {editMode ? 'đang bật' : 'đang tắt'}
               </button>
+              {editMode && (
+                <button
+                  type="button"
+                  aria-pressed={bulkOpen}
+                  onClick={() => {
+                    setBulkOpen((v) => !v);
+                    setPicking(false);
+                  }}
+                  title="Chọn tất cả / theo phần / từng câu rồi đổi phông, cỡ, màu, căn lề, đậm, nghiêng… cho cả loạt"
+                  className={cn(
+                    'mr-auto inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-1 font-medium transition-colors',
+                    bulkOpen ? 'border-navy-700 bg-navy-700 text-white' : 'border-ivory-300 bg-white text-navy-800 hover:bg-ivory-100',
+                  )}
+                >
+                  <ListChecks aria-hidden className="size-3.5" /> Định dạng nhiều câu
+                </button>
+              )}
               <span className="text-muted">Xem trước:</span>
               <span className="inline-flex rounded-sm border border-ivory-300 bg-white" role="group" aria-label="Cỡ xem trước">
                 <button type="button" aria-pressed={!actualSize} onClick={() => setActualSize(false)} className={cn('rounded-l-sm px-2.5 py-1', !actualSize ? 'bg-navy-700 text-white' : 'hover:bg-ivory-100')}>

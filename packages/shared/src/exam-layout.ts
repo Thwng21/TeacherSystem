@@ -216,7 +216,8 @@ export interface EditStyle {
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
-const MAX_STYLES = 4000;
+/** Đủ cho đề 1.000 câu định dạng hàng loạt (dòng câu + phương án + khung…) */
+const MAX_STYLES = 20000;
 
 /** Làm sạch một định dạng; trả null nếu rỗng. */
 export function normalizeEditStyle(v: unknown): EditStyle | null {
