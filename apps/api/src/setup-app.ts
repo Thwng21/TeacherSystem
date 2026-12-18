@@ -14,7 +14,7 @@ export function setupApp(app: INestApplication, config: AppConfig): void {
   express.set('trust proxy', /^\d+$/.test(tp) ? Number(tp) : tp === 'true' ? true : tp === 'false' ? false : config.trustProxy);
   express.disable('x-powered-by');
   // Xuất PDF gửi kèm HTML tờ đề (vài trăm KB) — nới giới hạn JSON mặc định 100 KB
-  express.useBodyParser('json', { limit: '4mb' });
+  express.useBodyParser('json', { limit: '16mb' }); // đề tới 1.000 câu
 
   app.setGlobalPrefix('api');
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });

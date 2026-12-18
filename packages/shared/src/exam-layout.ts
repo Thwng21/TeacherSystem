@@ -3,7 +3,7 @@
  * tiêu đề hai cột (đơn vị chủ quản – trường | tên đề – môn – thời gian), ô thông tin học sinh,
  * ô điểm/lời phê, các phần I, II, III…, "HẾT", trang đáp án – hướng dẫn chấm.
  */
-import { isFileId, isSectioned, parseBlanks, seededShuffle, validateQuestions, type AssessmentQuestion, type AssessmentQuestionType } from './assessment';
+import { isFileId, isSectioned, MAX_QUESTIONS, parseBlanks, seededShuffle, validateQuestions, type AssessmentQuestion, type AssessmentQuestionType } from './assessment';
 
 /**
  * Một mã đề đã lưu. Không chép cả đề: chỉ ghi thứ tự câu, thứ tự phương án và câu thay riêng,
@@ -59,11 +59,11 @@ function validateCodes(v: unknown): string[] {
     if (!Number.isInteger(code) || code < 1 || code > 9999) errors.push(`Mã đề thứ ${i + 1}: số mã không hợp lệ (1–9999)`);
     else if (seen.has(code)) errors.push(`Mã đề ${code} bị trùng`);
     seen.add(code);
-    if (!Array.isArray(r.order) || r.order.length > 200 || r.order.some((x) => typeof x !== 'string' || x.length > 60)) errors.push(`Mã đề ${code}: thứ tự câu không hợp lệ`);
+    if (!Array.isArray(r.order) || r.order.length > MAX_QUESTIONS || r.order.some((x) => typeof x !== 'string' || x.length > 60)) errors.push(`Mã đề ${code}: thứ tự câu không hợp lệ`);
     if (r.options !== undefined && (typeof r.options !== 'object' || r.options === null || Object.values(r.options).some((p) => !Array.isArray(p) || p.length > 8 || p.some((n) => !Number.isInteger(n)))))
       errors.push(`Mã đề ${code}: thứ tự phương án không hợp lệ`);
     if (r.replace !== undefined) {
-      if (typeof r.replace !== 'object' || r.replace === null || Object.keys(r.replace).length > 200) errors.push(`Mã đề ${code}: câu thay riêng không hợp lệ`);
+      if (typeof r.replace !== 'object' || r.replace === null || Object.keys(r.replace).length > MAX_QUESTIONS) errors.push(`Mã đề ${code}: câu thay riêng không hợp lệ`);
       else {
         const e = validateQuestions(Object.values(r.replace));
         if (e.length) errors.push(`Mã đề ${code}: ${e[0]}`);
@@ -216,7 +216,7 @@ export interface EditStyle {
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
-const MAX_STYLES = 600;
+const MAX_STYLES = 4000;
 
 /** Làm sạch một định dạng; trả null nếu rỗng. */
 export function normalizeEditStyle(v: unknown): EditStyle | null {

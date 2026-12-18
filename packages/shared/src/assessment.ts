@@ -117,7 +117,8 @@ export interface SheetGrade {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 export const roundScore = round2;
 
-export const MAX_QUESTIONS = 200;
+/** Số câu tối đa một đề / bài kiểm tra (đề luyện tập lớn, ngân hàng câu hỏi). */
+export const MAX_QUESTIONS = 1000;
 
 export function normalizeText(s: string): string {
   return s.normalize('NFC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi').replace(/[.;,!]+$/, '');

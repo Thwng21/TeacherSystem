@@ -8,8 +8,10 @@ import {
   makeCodes,
   materializeCode,
   normalizePaperLayout,
+  parseAssessmentText,
   printVersions,
   validatePaperLayout,
+  validateQuestions,
   type AssessmentQuestion,
   type ExamCode,
 } from '@teacheros/shared';
@@ -36,6 +38,17 @@ describe('Mã đề lưu lại', () => {
         expect(correct(q)).toBe(correct(o));
       }
     }
+  });
+
+  it('de lon 600 cau: luu duoc, tao ma de duoc, bo cuc co ma de hop le, dan van ban nhan du cau', () => {
+    const big = Array.from({ length: 600 }, (_, i) => choice(`b${i}`, i % 4));
+    expect(validateQuestions(big)).toEqual([]);
+    const codes = makeCodes(big, 4, 101, { seed: 'big' });
+    expect(codes.every((c) => c.order.length === 600)).toBe(true);
+    expect(validatePaperLayout({ ...defaultPaperLayout({ school: 'A' }), codes })).toEqual([]);
+    const text = Array.from({ length: 600 }, (_, i) => `Câu ${i + 1}. Hỏi ${i + 1}\nA. a\nB. b\nĐáp án: B`).join('\n');
+    expect(parseAssessmentText(text).questions).toHaveLength(600);
+    expect(validateQuestions(Array.from({ length: 1001 }, (_, i) => choice(`x${i}`, 0)))).toContain('Tối đa 1000 câu hỏi');
   });
 
   it('giữ đúng các mã đang in tự động trước đây', () => {

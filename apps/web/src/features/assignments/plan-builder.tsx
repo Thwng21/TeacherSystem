@@ -34,7 +34,7 @@ interface Group {
   fixed?: boolean;
 }
 
-const MAX_GROUPS = 10;
+const MAX_GROUPS = 30;
 const LANGS: { v: SampleLang; label: string }[] = [
   { v: 'vi', label: 'Tiếng Việt' },
   { v: 'en', label: 'Tiếng Anh' },

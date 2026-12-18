@@ -7,7 +7,7 @@ import { PdfService } from './pdf.service';
 export class PdfExportDto {
   /** Toàn bộ HTML tờ đề (kèm CSS in) */
   @IsString()
-  @MaxLength(3_000_000)
+  @MaxLength(12_000_000)
   html!: string;
 
   @IsOptional()
