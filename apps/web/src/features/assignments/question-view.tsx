@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, X } from 'lucide-react';
-import { parseBlanks, QUESTION_TYPE_INFO, type AssessmentQuestion, type PublicQuestion, type QuestionAnswer, type QuestionGrade } from '@teacheros/shared';
+import { noteBoxes, parseBlanks, QUESTION_TYPE_INFO, type AssessmentQuestion, type PublicQuestion, type QuestionAnswer, type QuestionGrade } from '@teacheros/shared';
 import { cn } from '@/lib/cn';
 import { QImg } from './question-image';
 import { fmtScore } from './shared-ui';
@@ -39,8 +39,17 @@ export function QuestionIntro({ text }: { text?: string }) {
 
 /** Khung chú thích phía trên câu (lưu ý, gợi ý…): khung viền vàng nhạt. */
 export function QuestionNote({ text }: { text?: string }) {
-  if (!text?.trim()) return null;
-  return <div className="mb-3 whitespace-pre-wrap break-words rounded-xs border-2 border-amber-600/40 bg-amber-100/50 px-3 py-2 text-[14px] leading-6 text-ink">{text.trim()}</div>;
+  const boxes = noteBoxes(text);
+  if (!boxes.length) return null;
+  return (
+    <div className="mb-3 space-y-2">
+      {boxes.map((b, i) => (
+        <div key={i} className="whitespace-pre-wrap break-words rounded-xs border-2 border-amber-600/40 bg-amber-100/50 px-3 py-2 text-[14px] leading-6 text-ink">
+          {b}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /** Học sinh trả lời một câu. */

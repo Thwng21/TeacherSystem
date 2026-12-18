@@ -224,7 +224,10 @@ export function parseAssessment(paragraphs: ExamParagraph[]): AssessmentImportRe
     }
     const nt = NOTE_TAG.exec(t);
     if (nt) {
-      note = nt[1].trim() ? [nt[1].trim()] : [];
+      // Khung thứ hai trước cùng một câu (vd khung của phần rồi khung của câu) → khung riêng, ngăn bằng "---"
+      if (note?.length) note.push('---');
+      else note = [];
+      if (nt[1].trim()) note.push(nt[1].trim());
       noteOpen = true;
       cur = null;
       continue;

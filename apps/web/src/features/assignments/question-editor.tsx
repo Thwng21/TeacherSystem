@@ -7,7 +7,7 @@ import {
   ASSESSMENT_IMPORT_EXAMPLES,
   draftCount,
   examAiPrompt,
-  type PromptNotes,
+  type NoteOptions,
   examGroups,
   fillDrafts,
   isSectioned,
@@ -115,7 +115,7 @@ function downloadSkeleton(text: string, name: string) {
   saveBlob(textToDocx([...head, text].join('\n')), `${name}.docx`);
 }
 
-type ImportTarget = { title: string; drafts: number; example: string; skeleton: string; count: number; prompt: (notes: PromptNotes) => string };
+type ImportTarget = { title: string; drafts: number; example: string; skeleton: string; count: number; prompt: (notes: NoteOptions) => string };
 
 /** Mẫu cách soạn đúng phần đang dán (theo dạng câu, ngôn ngữ, đoạn dẫn của phần). */
 function SectionSample({ target, onInsert }: { target: ImportTarget; onInsert: (text: string) => void }) {
@@ -485,7 +485,7 @@ export function QuestionCard({
           <div className="mb-1 flex items-center gap-2">
             <StickyNote aria-hidden className="size-4 shrink-0 text-amber-600" />
             <span className="text-[12.5px] font-medium text-navy-800">Khung chú thích phía trên câu này</span>
-            <span className="hidden text-[12px] text-subtle sm:inline">— in trong một khung viền</span>
+            <span className="hidden text-[12px] text-subtle sm:inline">— in trong khung viền; dòng chỉ có --- tách thành khung riêng</span>
             <Button
               variant="ghost"
               size="sm"

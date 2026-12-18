@@ -23,20 +23,49 @@ export interface ExamPromptInfo {
   restart?: boolean;
   /** Số câu đầu tiên (TOEIC Reading: 101) */
   start?: number;
-  /** Yêu cầu AI chèn khung chú thích: không / đầu mỗi phần / trước mỗi câu */
-  notes?: PromptNotes;
+  /** Yêu cầu AI chèn khung chú thích: đầu mỗi phần và / hoặc trước mỗi câu (bật riêng từng loại) */
+  notes?: PromptNotes | NoteOptions;
   /** Ngôn ngữ viết câu hỏi (bỏ trống: đoán theo nội dung câu khung) */
   lang?: SampleLang;
   /** Tên phần chỉ là "Dạng 1", "Dạng 2"…: AI tự đặt tên dạng bài theo chủ đề (giữ tiền tố "Dạng k:") */
   nameSections?: boolean;
 }
 
-export const PROMPT_NOTES = ['none', 'section', 'question'] as const;
-export type PromptNotes = (typeof PROMPT_NOTES)[number];
-export const PROMPT_NOTES_LABELS: Record<PromptNotes, string> = { none: 'Không chèn', section: 'Mỗi phần', question: 'Mỗi câu' };
+/** Cách viết gọn (cũ): không / mỗi phần / mỗi câu / cả hai. */
+export type PromptNotes = 'none' | 'section' | 'question' | 'both';
+/** Khung chú thích AI cần chèn: hai loại bật độc lập, kèm nội dung mong muốn của từng loại. */
+export interface NoteOptions {
+  /** Khung đầu mỗi phần / dạng bài (vd cấu trúc ngữ pháp) */
+  section?: boolean;
+  /** Khung riêng phía trên từng câu (vd từ vựng của câu) */
+  question?: boolean;
+  /** Nội dung khung của phần, vd "cấu trúc ngữ pháp + ví dụ" */
+  sectionWhat?: string;
+  /** Nội dung khung của câu, vd "từ vựng mới trong câu" */
+  questionWhat?: string;
+}
+
+export function noteOptions(n?: PromptNotes | NoteOptions): NoteOptions {
+  if (!n) return {};
+  if (typeof n === 'string') return { section: n === 'section' || n === 'both', question: n === 'question' || n === 'both' };
+  return n;
+}
+
+/** Dòng "---" trong khung chú thích tách thành nhiều khung riêng (vd khung của phần + khung của câu). */
+const NOTE_BOX_SPLIT = /\n[ \t]*-{3,}[ \t]*(?=\n|$)/;
+export function noteBoxes(note?: string): string[] {
+  return (note ?? '')
+    .split(NOTE_BOX_SPLIT)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+const what = (s?: string) => s?.trim().replace(/\s+/g, ' ').slice(0, 160) || '';
 
 /** Nội dung mẫu của khung chú thích theo ngôn ngữ đề ([…] = chỗ AI viết nội dung thật). */
-function noteSample(lang: string, perQuestion: boolean): string[] {
+function noteSample(lang: string, perQuestion: boolean, hint?: string): string[] {
+  const h = what(hint);
+  if (h) return perQuestion ? ['[Chú thích]', `[${h} — riêng cho câu này]`] : ['[Chú thích]', `[${h} — trọng tâm của phần]`, '[ví dụ mẫu / ghi chú thêm]'];
   if (lang === 'zh')
     return perQuestion
       ? ['[Chú thích]', '[语法点 / từ khoá của câu này]', '例句：[một câu ví dụ ngắn] — [nghĩa tiếng Việt]']
@@ -54,22 +83,23 @@ const QUESTION_LINE = /^(?:(?:Câu|Question)\s+\d+|第\s*\d+\s*题)/;
 
 /**
  * Chèn khung chú thích mẫu vào văn bản định dạng nhập đề (ví dụ hoặc khung cả đề):
- * mỗi phần — trước câu đầu tiên của từng phần (sau "[Phần]", trước "[Đoạn dẫn]"); mỗi câu — trên từng câu.
+ * khung của phần — trước câu đầu tiên của từng phần (sau "[Phần]", trước "[Đoạn dẫn]");
+ * khung của câu — ngay trên từng câu (câu đầu phần có cả hai: khung phần rồi khung câu).
  */
-export function addNoteSamples(example: string, mode: PromptNotes, lang: string): string {
-  if (mode === 'none') return example;
+export function addNoteSamples(example: string, mode: PromptNotes | NoteOptions | undefined, lang: string): string {
+  const o = noteOptions(mode);
+  if (!o.section && !o.question) return example;
   const lines = example.split('\n');
   const out: string[] = [];
   let placed = false;
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    if (/^\[Phần\]/i.test(l.trim())) placed = false;
-    if (mode === 'question' && QUESTION_LINE.test(l.trim())) out.push(...noteSample(lang, true));
-    // Mỗi phần: khung đặt trước câu đầu tiên của phần (sau dòng "[Phần]" và trước "[Đoạn dẫn]" nếu có)
-    if (mode === 'section' && !placed && (QUESTION_LINE.test(l.trim()) || /^\[Đoạn dẫn\]/i.test(l.trim()))) {
-      out.push(...noteSample(lang, false));
+  for (const l of lines) {
+    const t = l.trim();
+    if (/^\[Phần\]/i.test(t)) placed = false;
+    if (o.section && !placed && (QUESTION_LINE.test(t) || /^\[Đoạn dẫn\]/i.test(t))) {
+      out.push(...noteSample(lang, false, o.sectionWhat));
       placed = true;
     }
+    if (o.question && QUESTION_LINE.test(t)) out.push(...noteSample(lang, true, o.questionWhat));
     out.push(l);
   }
   return out.join('\n');
@@ -160,16 +190,20 @@ export function examAiPrompt(questions: AssessmentQuestion[], info: ExamPromptIn
   if (types.has('SHORT_ANSWER')) rules.push('Trả lời ngắn: ghi nhãn [Trả lời ngắn] sau số câu; đáp án "Đáp án: …" (nhiều cách viết đúng thì ngăn bằng dấu |, ví dụ "Đáp án: 2,5 | 2.5").');
   if (types.has('FILL_BLANK')) rules.push('Điền khuyết: ghi nhãn [Điền khuyết] sau số câu; viết đáp án trong ngoặc vuông ngay tại chỗ trống, ví dụ "Nước sôi ở [100] °C".');
   if (types.has('ESSAY')) rules.push('Tự luận: ghi nhãn [Tự luận] sau số câu; sau đề bài ghi dòng "Hướng dẫn chấm:" rồi các ý chấm, mỗi ý một dòng kèm số điểm, tổng đúng bằng điểm của câu.');
-  const notes = info.notes ?? 'none';
+  const notes = noteOptions(info.notes);
   const qMark = [langs.has('vi') && '"Câu N."', langs.has('en') && '"Question N."', langs.has('zh') && '"第N题"'].filter(Boolean).join(' / ');
-  if (notes === 'section')
+  const secWhat = what(notes.sectionWhat);
+  const qWhat = what(notes.questionWhat);
+  if (notes.section)
     rules.push(
-      `KHUNG CHÚ THÍCH — BẮT BUỘC ở MỖI phần: ngay trước câu đầu tiên của phần (sau dòng "[Phần] …", trước "[Đoạn dẫn]" nếu có) viết một dòng "[Chú thích]", các dòng tiếp theo là nội dung khung (3–8 dòng): kiến thức / công thức / cấu trúc trọng tâm của phần và 1–2 ví dụ mẫu. Khung kết thúc khi gặp dòng ${qMark} (hoặc "[Đoạn dẫn]"). Trong khung KHÔNG ghi đáp án của các câu; dòng ví dụ được phép đánh số "1. …".`,
+      `KHUNG CHÚ THÍCH CỦA PHẦN — BẮT BUỘC ở MỖI phần: ngay trước câu đầu tiên của phần (sau dòng "[Phần] …", trước "[Đoạn dẫn]" nếu có) viết một dòng "[Chú thích]", các dòng tiếp theo là nội dung khung (3–8 dòng): ${secWhat ? `${secWhat} — dùng chung cho cả phần, kèm 1–2 ví dụ mẫu` : 'kiến thức / công thức / cấu trúc trọng tâm của phần và 1–2 ví dụ mẫu'}. Khung kết thúc khi gặp dòng ${qMark}${notes.question ? ', dòng "[Chú thích]" kế tiếp' : ''} hoặc "[Đoạn dẫn]". Trong khung KHÔNG ghi đáp án của các câu; dòng ví dụ được phép đánh số "1. …".`,
     );
-  if (notes === 'question')
+  if (notes.question)
     rules.push(
-      `KHUNG CHÚ THÍCH — BẮT BUỘC trước MỖI câu: ngay trên dòng ${qMark} viết một dòng "[Chú thích]", dòng tiếp theo là 1–3 dòng gợi ý / lưu ý / kiến thức cần nhớ RIÊNG cho câu đó (không lặp lại nguyên văn câu, KHÔNG để lộ đáp án). Khung kết thúc khi gặp dòng ${qMark}.`,
+      `KHUNG CHÚ THÍCH CỦA CÂU — BẮT BUỘC trước MỖI câu: ngay trên dòng ${qMark} viết một dòng "[Chú thích]", tiếp theo 1–4 dòng ${qWhat ? `${qWhat} — RIÊNG cho câu đó` : 'gợi ý / lưu ý / kiến thức cần nhớ RIÊNG cho câu đó'} (không lặp lại nguyên văn câu, KHÔNG để lộ đáp án). Khung kết thúc khi gặp dòng ${qMark}.`,
     );
+  if (notes.section && notes.question)
+    rules.push('Câu đầu tiên của mỗi phần có HAI khung liền nhau: khung của phần viết trước, khung của câu viết sau — mỗi khung mở bằng một dòng "[Chú thích]" riêng (hai khung được in tách riêng).');
   rules.push('Có thể thêm dòng "Giải thích: …" sau dòng đáp án của câu trắc nghiệm.');
   rules.push('KHÔNG dùng bảng, KHÔNG dùng định dạng markdown (**, ##, ```), không đánh số kiểu khác, không viết lời mở đầu / kết luận ngoài đề.');
   rules.forEach((r, i) => out.push(`${i + 1}. ${r}`));
@@ -184,7 +218,8 @@ export function examAiPrompt(questions: AssessmentQuestion[], info: ExamPromptIn
     kinds.forEach((k) => shown.add(k));
     examples.push([run[0].section ? `[Phần] ${run[0].section}` : '', addNoteSamples(sectionExample(run, nums.get(run[0].id) ?? s + 1, info.lang), notes, info.lang ?? sampleLang(run))].filter(Boolean).join('\n'));
   }
-  out.push('', 'VÍ DỤ ĐÚNG ĐỊNH DẠNG (chỉ minh hoạ cách viết, không chép nội dung):', '---', examples.join('\n\n'), '---');
-  out.push('', `Hãy trả về TOÀN BỘ đề (đủ ${questions.length} câu${notes === 'section' ? ', mỗi phần có khung [Chú thích]' : notes === 'question' ? ', câu nào cũng có khung [Chú thích] phía trên' : ''}) theo đúng cấu trúc và định dạng trên${named ? ', bắt đầu bằng dòng "[Phần] …" đầu tiên' : ''}. Nếu đề quá dài, viết lần lượt từng phần và dừng lại hỏi "Tiếp tục?" giữa các phần.`);
+  out.push('', 'VÍ DỤ ĐÚNG ĐỊNH DẠNG (chỉ minh hoạ cách viết, không chép nội dung):', '=== BẮT ĐẦU VÍ DỤ ===', examples.join('\n\n'), '=== HẾT VÍ DỤ ===');
+  const noteAsk = [notes.section && 'mỗi phần có khung [Chú thích] của phần', notes.question && 'câu nào cũng có khung [Chú thích] riêng phía trên'].filter(Boolean).join(', ');
+  out.push('', `Hãy trả về TOÀN BỘ đề (đủ ${questions.length} câu${noteAsk ? `, ${noteAsk}` : ''}) theo đúng cấu trúc và định dạng trên${named ? ', bắt đầu bằng dòng "[Phần] …" đầu tiên' : ''}. Nếu đề quá dài, viết lần lượt từng phần và dừng lại hỏi "Tiếp tục?" giữa các phần.`);
   return out.join('\n');
 }

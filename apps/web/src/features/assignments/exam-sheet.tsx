@@ -21,6 +21,7 @@ import {
   type ExamGroup,
   type PaperLayout,
   type PartKey,
+  noteBoxes,
 } from '@teacheros/shared';
 import { HskAnswerCard } from './hsk-answer-card';
 
@@ -451,18 +452,23 @@ function Lines({ n }: { n: number }) {
 /** Khung chú thích in trước câu: bảng một ô có viền (Word và trình duyệt vẽ giống nhau). */
 function NoteBox({ q }: { q: AssessmentQuestion }) {
   const sx = useSx();
-  const text = q.note?.trim();
-  if (!text) return null;
+  // Dòng "---" tách nhiều khung (vd khung ngữ pháp của phần + khung từ vựng của câu); sửa trên đề mở cả nội dung
+  const boxes = noteBoxes(q.note);
+  if (!boxes.length) return null;
   return (
-    <table style={{ ...S.table, margin: '6pt 0 3pt', pageBreakAfter: 'avoid' }}>
-      <tbody>
-        <tr>
-          <td data-edit={`Q:${q.id}:note`} data-text={q.note} style={{ border: '1px solid #000', padding: '4pt 7pt', whiteSpace: 'pre-wrap', verticalAlign: 'top', ...sx(`Q:${q.id}:note`) }}>
-            {text}
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <>
+      {boxes.map((text, i) => (
+        <table key={i} style={{ ...S.table, margin: i ? '0 0 3pt' : '6pt 0 3pt', pageBreakAfter: 'avoid' }}>
+          <tbody>
+            <tr>
+              <td data-edit={`Q:${q.id}:note`} data-text={q.note} style={{ border: '1px solid #000', padding: '4pt 7pt', whiteSpace: 'pre-wrap', verticalAlign: 'top', ...sx(`Q:${q.id}:note`) }}>
+                {text}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      ))}
+    </>
   );
 }
 

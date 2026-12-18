@@ -8,6 +8,7 @@ import {
   editStyleCss,
   examAiPrompt,
   addNoteSamples,
+  noteBoxes,
   buildExamQuestions,
   skeletonText,
   parseAssessment,
@@ -361,6 +362,18 @@ describe('khung chu thich khi soan de bang AI', () => {
       expect(r.questions.map((q, i) => (q.note ? i + 1 : 0)).filter(Boolean)).toEqual([1, 6, 11, 16]);
       expect([...new Set(r.headings)]).toEqual(['Dạng 1', 'Dạng 2', 'Dạng 3', 'Dạng 4']);
     }
+    // Cả hai: khung ngữ pháp mỗi phần + khung từ vựng mỗi câu → câu đầu phần có hai khung riêng
+    const both = { section: true, question: true, sectionWhat: 'cấu trúc ngữ pháp', questionWhat: 'từ vựng mới' };
+    const r2 = parseAssessment(textToParagraphs(addNoteSamples(skeletonText(qs, { lang: 'zh' }), both, 'zh')));
+    expect(r2.questions).toHaveLength(20);
+    expect(r2.questions.map((q) => noteBoxes(q.note).length)).toEqual(Array.from({ length: 20 }, (_, i) => (i % 5 === 0 ? 2 : 1)));
+    expect(noteBoxes(r2.questions[0].note)[0]).toContain('cấu trúc ngữ pháp');
+    expect(noteBoxes(r2.questions[0].note)[1]).toContain('từ vựng mới');
+    const pb = examAiPrompt(qs, { notes: both });
+    expect(pb).toContain('HAI khung');
+    expect(pb).toContain('cấu trúc ngữ pháp');
+    expect(pb).toContain('từ vựng mới');
+    expect(noteBoxes('a\n---\nb\n\n---  \nc')).toEqual(['a', 'b', 'c']);
     const p = examAiPrompt(qs, { notes: 'section', nameSections: true });
     expect(p).toContain('tự đặt tên');
     expect(p).toContain('Câu 16–20');
