@@ -21,6 +21,8 @@ export interface AppConfig {
   registrationRequiresApproval: boolean;
   /** Mã thiết lập bắt buộc khi tạo tài khoản quản trị ở trang đăng ký quản trị. Không đặt → tắt chức năng đó. */
   adminSetupKey: string | null;
+  /** Nhật ký hoạt động cũ hơn số ngày này bị xoá tự động (AUDIT_RETENTION_DAYS, mặc định 2). */
+  auditRetentionDays: number;
   smtpUrl: string | null;
   mailFrom: string;
   /** Trợ lý AI (Claude). Không có ANTHROPIC_API_KEY → tắt. */
@@ -85,6 +87,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     // Production: mặc định phải chờ quản trị duyệt → người lạ trên Internet không tự tạo tài khoản giáo viên (và dùng AI) được.
     registrationRequiresApproval: bool(env.REGISTRATION_REQUIRES_APPROVAL, nodeEnv === 'production'),
     adminSetupKey: adminKey(env.ADMIN_SETUP_KEY),
+    auditRetentionDays: int(env.AUDIT_RETENTION_DAYS, 2, 'AUDIT_RETENTION_DAYS'),
     smtpUrl: env.SMTP_URL ? env.SMTP_URL : null,
     mailFrom: env.MAIL_FROM ?? 'TeacherOS <no-reply@localhost>',
     ai: {

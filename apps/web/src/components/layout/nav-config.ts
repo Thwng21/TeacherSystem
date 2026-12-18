@@ -102,6 +102,8 @@ export const ADMIN_NAV: NavGroup[] = [
   {
     items: [
       { label: 'Tài khoản', href: '/admin', icon: Users, exact: true, tint: 'rose' },
+      { label: 'Tổng quan & dung lượng', href: '/admin/overview', icon: LayoutDashboard, tint: 'teal' },
+      { label: 'Nội dung', href: '/admin/content', icon: FolderOpen, tint: 'grape' },
       { label: 'Năm học & trường', href: '/admin/academic-years', icon: CalendarDays, tint: 'sky' },
       { label: 'Nhật ký hoạt động', href: '/admin/audit', icon: ScrollText, tint: 'amber' },
     ],

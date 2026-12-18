@@ -15,6 +15,8 @@ const GROUPS: [string, string][] = [
   ['user.', 'Tài khoản'],
   ['academic_year.', 'Năm học'],
   ['school.', 'Trường'],
+  ['assignment.', 'Đề & bài tập'],
+  ['admin.', 'Thao tác quản trị'],
 ];
 
 export function AuditPage() {
@@ -27,7 +29,7 @@ export function AuditPage() {
       <PageHeader
         eyebrow="Quản trị hệ thống"
         title="Nhật ký hoạt động"
-        description="Ghi lại thao tác quan trọng: ai, làm gì, lúc nào. Không lưu mật khẩu, token hay thông tin cá nhân chi tiết của học sinh."
+        description="Ghi lại thao tác quan trọng: ai, làm gì, lúc nào. Không lưu mật khẩu, token hay thông tin cá nhân chi tiết của học sinh. Nhật ký cũ hơn 2 ngày được xoá tự động cho nhẹ database."
       />
       <Select aria-label="Nhóm hoạt động" value={action} onChange={(e) => (setAction(e.target.value), setPage(1))} className="mt-6 w-64">
         {GROUPS.map(([v, l]) => (
