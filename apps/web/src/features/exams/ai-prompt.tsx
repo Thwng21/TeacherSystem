@@ -49,7 +49,7 @@ const NOTES_HINT: Record<PromptNotes, string> = {
 };
 
 /** Chọn có yêu cầu AI chèn khung chú thích hay không: không / mỗi phần / mỗi câu. */
-export function NotesPicker({ className, compact }: { className?: string; compact?: boolean }) {
+export function NotesPicker({ className, compact, labels, hints }: { className?: string; compact?: boolean; labels?: Partial<Record<PromptNotes, string>>; hints?: Partial<Record<PromptNotes, string>> }) {
   const [notes, setNotes] = useNotesPref();
   return (
     <div className={cn('min-w-0', className)}>
@@ -63,18 +63,18 @@ export function NotesPicker({ className, compact }: { className?: string; compac
             type="button"
             role="radio"
             aria-checked={notes === n}
-            title={NOTES_HINT[n]}
+            title={hints?.[n] ?? NOTES_HINT[n]}
             onClick={() => setNotes(n)}
             className={cn(
               'h-7 rounded-full border px-2.5 text-[12px] font-semibold transition-colors',
               notes === n ? 'border-grape-600 bg-grape-600 text-white' : 'border-grape-600/30 bg-white text-grape-600 hover:bg-grape-100',
             )}
           >
-            {PROMPT_NOTES_LABELS[n]}
+            {labels?.[n] ?? PROMPT_NOTES_LABELS[n]}
           </button>
         ))}
       </div>
-      {!compact && <p className="mt-1 text-[11.5px] leading-4 text-muted">{NOTES_HINT[notes]}</p>}
+      {!compact && <p className="mt-1 text-[11.5px] leading-4 text-muted">{hints?.[notes] ?? NOTES_HINT[notes]}</p>}
     </div>
   );
 }

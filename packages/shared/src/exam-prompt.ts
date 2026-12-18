@@ -3,7 +3,7 @@
  * và định dạng nhập đề của TeacherOS — AI trả về văn bản dán thẳng vào "Nhập từ Word / dán đề".
  */
 import { QUESTION_TYPE_INFO, type AssessmentQuestion } from './assessment';
-import { hasFixedOptions, sampleLang, sectionExample, sectionRuns } from './exam-fill';
+import { hasFixedOptions, sampleLang, sectionExample, sectionRuns, type SampleLang } from './exam-fill';
 import { lettersOnly, questionNumbers } from './exam-layout';
 
 export interface ExamPromptInfo {
@@ -25,6 +25,10 @@ export interface ExamPromptInfo {
   start?: number;
   /** Yêu cầu AI chèn khung chú thích: không / đầu mỗi phần / trước mỗi câu */
   notes?: PromptNotes;
+  /** Ngôn ngữ viết câu hỏi (bỏ trống: đoán theo nội dung câu khung) */
+  lang?: SampleLang;
+  /** Tên phần chỉ là "Dạng 1", "Dạng 2"…: AI tự đặt tên dạng bài theo chủ đề (giữ tiền tố "Dạng k:") */
+  nameSections?: boolean;
 }
 
 export const PROMPT_NOTES = ['none', 'section', 'question'] as const;
@@ -48,14 +52,18 @@ function noteSample(lang: string, perQuestion: boolean): string[] {
 
 const QUESTION_LINE = /^(?:(?:Câu|Question)\s+\d+|第\s*\d+\s*题)/;
 
-/** Chèn khung chú thích mẫu vào ví dụ định dạng: sau "[Phần]" (mỗi phần) hoặc trước mỗi câu (mỗi câu). */
-function withNotes(example: string, mode: PromptNotes, lang: string): string {
+/**
+ * Chèn khung chú thích mẫu vào văn bản định dạng nhập đề (ví dụ hoặc khung cả đề):
+ * mỗi phần — trước câu đầu tiên của từng phần (sau "[Phần]", trước "[Đoạn dẫn]"); mỗi câu — trên từng câu.
+ */
+export function addNoteSamples(example: string, mode: PromptNotes, lang: string): string {
   if (mode === 'none') return example;
   const lines = example.split('\n');
   const out: string[] = [];
   let placed = false;
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
+    if (/^\[Phần\]/i.test(l.trim())) placed = false;
     if (mode === 'question' && QUESTION_LINE.test(l.trim())) out.push(...noteSample(lang, true));
     // Mỗi phần: khung đặt trước câu đầu tiên của phần (sau dòng "[Phần]" và trước "[Đoạn dẫn]" nếu có)
     if (mode === 'section' && !placed && (QUESTION_LINE.test(l.trim()) || /^\[Đoạn dẫn\]/i.test(l.trim()))) {
@@ -106,7 +114,7 @@ function describeRun(run: AssessmentQuestion[], nums: Map<string, number>): stri
 export function examAiPrompt(questions: AssessmentQuestion[], info: ExamPromptInfo = {}): string {
   const nums = questionNumbers(questions, info.restart ?? false, info.start ?? 1);
   const runs = sectionRuns(questions);
-  const langs = new Set(runs.map(([s, e]) => sampleLang(questions.slice(s, e + 1))));
+  const langs = new Set(info.lang ? [info.lang] : runs.map(([s, e]) => sampleLang(questions.slice(s, e + 1))));
   const types = new Set(questions.map((q) => q.type));
   const fixed = questions.some((q) => hasFixedOptions(q));
   const listening = questions.some((q) => (q.type === 'SINGLE_CHOICE' || q.type === 'MULTIPLE_CHOICE') && lettersOnly(q.options));
@@ -135,7 +143,12 @@ export function examAiPrompt(questions: AssessmentQuestion[], info: ExamPromptIn
 
   out.push('', 'ĐỊNH DẠNG BẮT BUỘC (để nhập thẳng vào phần mềm chấm thi — viết văn bản thuần, mỗi mục một dòng):');
   const rules: string[] = [];
-  if (named) rules.push('Mỗi phần mở bằng một dòng "[Phần] <tên phần>" — chép NGUYÊN VĂN tên phần như trong cấu trúc trên.');
+  if (named)
+    rules.push(
+      info.nameSections
+        ? 'Mỗi dạng bài mở bằng một dòng "[Phần] …": dạng đã có tên trong cấu trúc thì chép NGUYÊN VĂN; dạng chỉ ghi "Dạng k" thì bạn tự đặt tên ngắn gọn theo chủ đề, viết "[Phần] Dạng k: <tên dạng bài>" (vd "Dạng 2: Câu hỏi với 几"). Các dạng phải KHÁC NHAU về kiến thức / kỹ năng, giữ đúng số câu và thứ tự từng dạng.'
+        : 'Mỗi phần mở bằng một dòng "[Phần] <tên phần>" — chép NGUYÊN VĂN tên phần như trong cấu trúc trên.',
+    );
   if (hasIntro || langs.has('en'))
     rules.push('Bài đọc, đoạn hội thoại, lời hướng dẫn dùng chung cho nhiều câu: viết một dòng "[Đoạn dẫn]", các dòng tiếp theo là nội dung, đặt ngay trước câu đầu tiên dùng nó. Chỗ trong ngoặc vuông […] ở đoạn dẫn mẫu là chỗ bạn phải viết nội dung thật.');
   rules.push(`Mỗi câu bắt đầu bằng ${[langs.has('vi') && '"Câu N."', langs.has('en') && '"Question N."', langs.has('zh') && '"第N题"'].filter(Boolean).join(' hoặc ')} với N đúng số câu trong cấu trúc.`);
@@ -169,7 +182,7 @@ export function examAiPrompt(questions: AssessmentQuestion[], info: ExamPromptIn
     const kinds = [...new Set(run.map((q) => q.type + (hasFixedOptions(q) ? 'F' : '')))];
     if (kinds.every((k) => shown.has(k)) || examples.length >= 3) continue;
     kinds.forEach((k) => shown.add(k));
-    examples.push([run[0].section ? `[Phần] ${run[0].section}` : '', withNotes(sectionExample(run, nums.get(run[0].id) ?? s + 1), notes, sampleLang(run))].filter(Boolean).join('\n'));
+    examples.push([run[0].section ? `[Phần] ${run[0].section}` : '', addNoteSamples(sectionExample(run, nums.get(run[0].id) ?? s + 1, info.lang), notes, info.lang ?? sampleLang(run))].filter(Boolean).join('\n'));
   }
   out.push('', 'VÍ DỤ ĐÚNG ĐỊNH DẠNG (chỉ minh hoạ cách viết, không chép nội dung):', '---', examples.join('\n\n'), '---');
   out.push('', `Hãy trả về TOÀN BỘ đề (đủ ${questions.length} câu${notes === 'section' ? ', mỗi phần có khung [Chú thích]' : notes === 'question' ? ', câu nào cũng có khung [Chú thích] phía trên' : ''}) theo đúng cấu trúc và định dạng trên${named ? ', bắt đầu bằng dòng "[Phần] …" đầu tiên' : ''}. Nếu đề quá dài, viết lần lượt từng phần và dừng lại hỏi "Tiếp tục?" giữa các phần.`);

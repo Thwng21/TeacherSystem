@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ArrowLeft, BookOpenCheck, Headphones, Info, Laptop, ClipboardPen, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -40,6 +40,7 @@ interface EBlock extends ExamBlock {
 
 let uidSeq = 0;
 const uid = () => `b${++uidSeq}`;
+const OTHER = '__other__';
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 const isChoice = (t: AssessmentQuestionType) => t === 'SINGLE_CHOICE' || t === 'MULTIPLE_CHOICE';
 const LISTENING = /listening|nghe|听力|듣기/i;
@@ -208,6 +209,9 @@ function Builder({ t }: { t: ExamTemplate }) {
   const router = useRouter();
   const create = useCreateAssignment();
   const [subject, setSubject] = useState(t.subject);
+  // Môn ngoài danh sách gợi ý của mẫu (gõ tự do)
+  const [otherSubject, setOtherSubject] = useState(() => !!t.subjects && !t.subjects.includes(t.subject));
+  const otherRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState(defaultTitle(t, t.subject));
   const [titleTouched, setTitleTouched] = useState(false);
   const [gradeLabel, setGradeLabel] = useState(t.gradeLabel ?? '');
@@ -269,7 +273,7 @@ function Builder({ t }: { t: ExamTemplate }) {
       ...t.layout,
       template: t.layout ? 'custom' : 'standard',
       examTemplate: t.key,
-      subject,
+      subject: subject.trim() || t.subject,
       gradeLabel,
       examName,
       duration: `${minutes} phút`,
@@ -334,18 +338,44 @@ function Builder({ t }: { t: ExamTemplate }) {
               <Field label="Môn">
                 {(p) =>
                   t.subjects ? (
-                    <Select
-                      {...p}
-                      value={subject}
-                      onChange={(e) => {
-                        setSubject(e.target.value);
-                        if (!titleTouched) setTitle(defaultTitle(t, e.target.value));
-                      }}
-                    >
-                      {t.subjects.map((s) => (
-                        <option key={s}>{s}</option>
-                      ))}
-                    </Select>
+                    <div className="flex flex-wrap gap-2">
+                      <Select
+                        {...p}
+                        className="min-w-0 flex-1 basis-40"
+                        value={otherSubject ? OTHER : subject}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v === OTHER) {
+                            // Môn ngoài danh sách: gõ tự do ở ô bên cạnh
+                            setOtherSubject(true);
+                            requestAnimationFrame(() => otherRef.current?.focus());
+                            return;
+                          }
+                          setOtherSubject(false);
+                          setSubject(v);
+                          if (!titleTouched) setTitle(defaultTitle(t, v));
+                        }}
+                      >
+                        {t.subjects.map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                        <option value={OTHER}>Môn khác (tự nhập)…</option>
+                      </Select>
+                      {otherSubject && (
+                        <Input
+                          ref={otherRef}
+                          aria-label="Tên môn"
+                          className="min-w-0 flex-1 basis-40"
+                          value={subject}
+                          maxLength={100}
+                          placeholder="Vd: Tiếng Trung, Lịch sử – Địa lí…"
+                          onChange={(e) => {
+                            setSubject(e.target.value);
+                            if (!titleTouched) setTitle(defaultTitle(t, e.target.value.trim() || '…'));
+                          }}
+                        />
+                      )}
+                    </div>
                   ) : (
                     <Input {...p} value={subject} maxLength={100} onChange={(e) => setSubject(e.target.value)} />
                   )

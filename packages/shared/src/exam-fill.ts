@@ -351,13 +351,13 @@ const EXAMPLES: Record<
  * Khung soạn đề cho một dãy câu (một phần hoặc cả đề): mỗi phần mở bằng "[Phần] tên phần",
  * đoạn dẫn mở bằng "[Đoạn dẫn]". Câu được đánh số liên tục theo vị trí trong đề (`startNo`).
  */
-export function skeletonText(qs: AssessmentQuestion[], opts: { startNo?: number; headings?: boolean } = {}): string {
+export function skeletonText(qs: AssessmentQuestion[], opts: { startNo?: number; headings?: boolean; lang?: SampleLang } = {}): string {
   const lines: string[] = [];
   const start = opts.startNo ?? 1;
   qs.forEach((q, i) => {
     const newRun = i === 0 || sec(qs[i - 1]) !== sec(q);
     if (newRun && opts.headings !== false && sec(q)) lines.push('', `[Phần] ${sec(q)}`);
-    const lang = sampleLang(qs.slice(sectionStart(qs, i), sectionStart(qs, i) + 6));
+    const lang = opts.lang ?? sampleLang(qs.slice(sectionStart(qs, i), sectionStart(qs, i) + 6));
     if (q.intro?.trim()) lines.push('', '[Đoạn dẫn]', ...q.intro.trim().split('\n'));
     lines.push('', ...questionText(q, start + i, lang, false));
   });
@@ -374,9 +374,9 @@ function sectionStart(qs: AssessmentQuestion[], i: number) {
  * Mẫu cách soạn một phần: 2 câu đầu của phần (kèm đoạn dẫn), viết bằng nội dung ví dụ,
  * thêm câu đầu của nhóm có đoạn dẫn kế tiếp (bài đọc / hội thoại thứ hai) nếu có.
  */
-export function sectionExample(run: AssessmentQuestion[], startNo = 1): string {
+export function sectionExample(run: AssessmentQuestion[], startNo = 1, forceLang?: SampleLang): string {
   if (!run.length) return '';
-  const lang = sampleLang(run);
+  const lang = forceLang ?? sampleLang(run);
   const pick: number[] = [0];
   if (run.length > 1 && !run[1].intro) pick.push(1);
   const nextGroup = run.findIndex((q, i) => i > 1 && !!q.intro);

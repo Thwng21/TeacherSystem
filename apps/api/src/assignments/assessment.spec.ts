@@ -7,6 +7,9 @@ import {
   defaultPaperLayout,
   editStyleCss,
   examAiPrompt,
+  addNoteSamples,
+  buildExamQuestions,
+  skeletonText,
   parseAssessment,
   textToParagraphs,
   examParts,
@@ -347,5 +350,19 @@ describe('khung chu thich khi soan de bang AI', () => {
     expect(r.questions[1].note).toBe('Gợi ý: 是 nối hai danh từ.');
     expect(r.questions[2].note).toBeUndefined();
     expect(r.headings?.[0]).toBe('I. Trắc nghiệm');
+  });
+
+  it('20 cau tra loi ngan chia 4 dang: khung du cau co khung chu thich o cau 1, 6, 11, 16', () => {
+    const qs = buildExamQuestions([0, 1, 2, 3].map((i) => ({ section: `Dạng ${i + 1}`, type: 'SHORT_ANSWER' as const, count: 5, points: 1 })));
+    for (const lang of ['vi', 'zh'] as const) {
+      const r = parseAssessment(textToParagraphs(addNoteSamples(skeletonText(qs, { lang }), 'section', lang)));
+      expect(r.questions).toHaveLength(20);
+      expect(r.questions.every((q) => q.type === 'SHORT_ANSWER')).toBe(true);
+      expect(r.questions.map((q, i) => (q.note ? i + 1 : 0)).filter(Boolean)).toEqual([1, 6, 11, 16]);
+      expect([...new Set(r.headings)]).toEqual(['Dạng 1', 'Dạng 2', 'Dạng 3', 'Dạng 4']);
+    }
+    const p = examAiPrompt(qs, { notes: 'section', nameSections: true });
+    expect(p).toContain('tự đặt tên');
+    expect(p).toContain('Câu 16–20');
   });
 });

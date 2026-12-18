@@ -35,6 +35,7 @@ import { useImportAssessmentFile } from '@/features/games/api';
 import { saveBlob } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { textToDocx } from '@/lib/docx-lite';
+import { PlanBuilder } from './plan-builder';
 import { PointsDialog } from './points-dialog';
 import { OptionImageButton, QuestionImageField, QuestionPrompt, usePasteImage, useUploadQuestionImage } from './question-image';
 import { AnswerInput, QuestionContext, QuestionHead, QuestionIntro, QuestionNote } from './question-view';
@@ -78,12 +79,14 @@ function ImportExamples({ onInsert }: { onInsert: (text: string) => void }) {
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <p className="w-full min-w-0 text-[13px] text-ink sm:w-auto sm:flex-1">
           Mỗi câu bắt đầu bằng <b>“Câu 1.”</b>. Dạng câu được nhận ra tự động; muốn chắc chắn thì thêm nhãn như <code className="rounded-xs bg-white px-1">[Tự luận]</code>, <code className="rounded-xs bg-white px-1">[Trả lời ngắn]</code>, hoặc đặt dưới tiêu đề phần
-          (“PHẦN III. TỰ LUẬN”). Điểm từng câu: <code className="rounded-xs bg-white px-1">Câu 5 (1,5 điểm).</code>
+          (“PHẦN III. TỰ LUẬN”). Điểm từng câu: <code className="rounded-xs bg-white px-1">Câu 5 (1,5 điểm).</code> Khung chú thích: dòng <code className="rounded-xs bg-white px-1">[Chú thích]</code> ngay trên câu, các dòng sau là nội dung khung.
         </p>
         <Button size="sm" variant="secondary" onClick={() => onInsert(ASSESSMENT_IMPORT_EXAMPLES.map((e) => e.text).join('\n\n'))}>
           <Plus aria-hidden className="size-4" /> Chèn cả 6 ví dụ
         </Button>
       </div>
+      <PlanBuilder onInsert={onInsert} />
+      <p className="mb-1.5 mt-3 text-[12.5px] font-semibold text-navy-800">Ví dụ từng dạng câu</p>
       <ul className="grid max-h-[46vh] gap-2.5 overflow-y-auto pr-1 md:grid-cols-2">
         {ASSESSMENT_IMPORT_EXAMPLES.map((ex) => (
           <li key={ex.type} className={cn('flex min-w-0 flex-col rounded-sm border bg-white', TYPE_TINT[ex.type].split(' ').find((c) => c.startsWith('border-')))}>
@@ -1241,7 +1244,19 @@ export function QuestionEditor({
       <ImportDialog
         open={importing}
         onClose={() => setImporting(false)}
-        onImport={(add, r) => (drafts > 0 ? fillFrom(add, r) : update([...qs, ...add.map((q) => (q.prompt.trim() || q.type === 'FILL_BLANK' ? q : ({ ...q, prompt: '…' } as AssessmentQuestion)))]))}
+        onImport={(add, r) =>
+          drafts > 0
+            ? fillFrom(add, r)
+            : update([
+                ...qs,
+                ...add.map((q, k) => {
+                  // Dòng "[Phần] Dạng 1: …" trong bài dán → tên phần của câu (đề tự soạn, không có câu khung)
+                  const h = r.headings?.[k]?.trim();
+                  const withSec = h && !q.section ? ({ ...q, section: h.slice(0, 200) } as AssessmentQuestion) : q;
+                  return withSec.prompt.trim() || withSec.type === 'FILL_BLANK' ? withSec : ({ ...withSec, prompt: '…' } as AssessmentQuestion);
+                }),
+              ])
+        }
       />
       <ImportDialog
         open={pasteAt !== null && pasteAt < qs.length}
