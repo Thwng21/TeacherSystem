@@ -76,6 +76,13 @@ function paginate(atoms: Atom[], top: number, bottom: number): Array<[number, nu
       // Không cắt ngang khối nằm song song (cột đáp án, phương án chia cột…)
       for (const b of atoms) if (b.top < cut && b.bottom > cut && b.top > start + 2 && b.bottom - b.top <= CONTENT_H) cut = b.top;
       if (cut <= start + 2) cut = start + CONTENT_H; // khối cao hơn cả trang → đành cắt
+      else {
+        // Dấu thanh tiếng Việt (ế, ữ, ả…) nhô lên trên khung chữ → lùi điểm cắt vào khoảng trắng phía trên
+        // (không lấn vào khối đã nằm trọn ở trang này)
+        let above = start + 2;
+        for (const b of atoms) if (b.bottom <= cut && b.bottom > above) above = b.bottom;
+        cut = Math.max(above, cut - 8);
+      }
       start = cut;
       starts.push(start);
     }
@@ -98,7 +105,7 @@ const waitImages = (doc: Document) =>
 
 /**
  * @param html trang tờ đề đầy đủ (frameDocument)
- * @param overlayPng ảnh trong suốt cỡ trang A4 chứa chữ chìm + logo (vẽ dưới nội dung mọi trang)
+ * @param overlayPng ảnh trong suốt cỡ trang A4 chứa chữ chìm + logo (in chồng lên mọi trang)
  */
 export async function buildPdfInBrowser(html: string, overlayPng: Uint8Array | null, onPage?: (done: number, total: number) => void): Promise<Blob> {
   const [{ jsPDF }, { default: html2canvas }] = await Promise.all([import('jspdf'), import('html2canvas-pro')]);
@@ -158,8 +165,14 @@ export async function buildPdfInBrowser(html: string, overlayPng: Uint8Array | n
       });
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, sheet.width, sheet.height);
-      if (overlay) ctx.drawImage(overlay, 0, 0, sheet.width, sheet.height);
       ctx.drawImage(shot, 0, MARGIN_Y * SCALE);
+      // Tờ đề có nền trắng riêng → vẽ chữ chìm/logo LÊN TRÊN kiểu "multiply": giấy trắng hiện chữ chìm mờ,
+      // chữ đen của đề vẫn đen nguyên (giống mực in chồng lên nhau), không bị nền trắng che mất.
+      if (overlay) {
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.drawImage(overlay, 0, 0, sheet.width, sheet.height);
+        ctx.globalCompositeOperation = 'source-over';
+      }
       if (i > 0) pdf.addPage('a4', 'portrait');
       pdf.addImage(sheet.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
       onPage?.(i + 1, pages.length);
