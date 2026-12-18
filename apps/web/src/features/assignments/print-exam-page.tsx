@@ -39,6 +39,7 @@ import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { api, saveBlob } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { useAssignment, useUpdateAssignment } from './api';
+import { buildPdfInBrowser } from './client-pdf';
 import { PaperInlineEditor } from './paper-inline-edit';
 import { ExamSheet } from './exam-sheet';
 import { useUploadQuestionImage } from './question-image';
@@ -101,6 +102,9 @@ export function frameDocument(inner: string, title: string) {
   const safeTitle = title.replace(/[<>&]/g, '');
   return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>${safeTitle}</title><style>${FRAME_PRINT_CSS}</style></head><body><div class="sheet">${inner}</div></body></html>`;
 }
+
+/** Máy chủ đã báo không tạo được PDF (không có Chrome) → các lần sau tạo thẳng trên trình duyệt. */
+let serverPdfBroken = false;
 
 const fileName = (title: string, ext: string) => `${title.replace(/[\\/:*?"<>|]+/g, '-').trim().slice(0, 80) || 'de-kiem-tra'}.${ext}`;
 
@@ -561,12 +565,38 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
     const clone = printableClone();
     if (!clone) return;
     setBusy('pdf');
+    const html = frameDocument(clone.innerHTML, a.title);
     try {
-      const blob = await api<Blob>('/exports/pdf', { method: 'POST', body: { html: frameDocument(clone.innerHTML, a.title), title: a.title }, blob: true });
-      saveBlob(blob, fileName(a.title, 'pdf'));
-      toast.success('Đã tải file PDF');
+      // 1) Máy chủ dựng PDF (chữ sắc nét, chọn/chép được) — nếu máy chủ không có Chrome thì lần sau bỏ qua luôn
+      if (!serverPdfBroken) {
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), 25_000);
+        try {
+          const blob = await api<Blob>('/exports/pdf', { method: 'POST', body: { html, title: a.title }, blob: true, signal: ctl.signal });
+          saveBlob(blob, fileName(a.title, 'pdf'));
+          toast.success('Đã tải file PDF');
+          return;
+        } catch {
+          serverPdfBroken = true;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      // 2) Trình duyệt của thầy cô tự tạo PDF (gói hosting miễn phí không có Chrome)
+      const tid = toast.loading('Đang tạo file PDF…');
+      try {
+        const overlay = await renderOverlay(layout).catch(() => null);
+        const blob = await buildPdfInBrowser(html, overlay, (done, total) => toast.loading(`Đang tạo file PDF… trang ${done}/${total}`, { id: tid }));
+        saveBlob(blob, fileName(a.title, 'pdf'));
+        toast.success('Đã tải file PDF', { id: tid });
+        return;
+      } catch (e) {
+        toast.dismiss(tid);
+        console.error('Tạo PDF trên trình duyệt lỗi', e);
+      }
+      throw new Error('pdf');
     } catch {
-      // Máy chủ không có trình duyệt dựng PDF (gói hosting miễn phí, hết bộ nhớ…) → dùng ngay trình duyệt của thầy cô
+      // 3) Cả hai cách đều lỗi → mở hộp thoại in, chọn "Lưu dưới dạng PDF"
       setBusy(null);
       toast.info('Chọn máy in “Lưu dưới dạng PDF” (Save as PDF) rồi bấm Lưu', {
         description: 'Máy chủ chưa tạo được PDF nên hệ thống mở hộp thoại in — file PDF giống hệt bản in.',
