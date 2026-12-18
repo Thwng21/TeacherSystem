@@ -26,7 +26,7 @@ function TemplateCard({ t }: { t: ExamTemplate }) {
     <li className="relative min-w-0">
       <CopyPromptButton
         className="absolute right-3 top-3 z-10"
-        build={() =>
+        build={(notes) =>
           examAiPrompt(buildExamQuestions(t.blocks, { restart: t.layout?.restartNumbering, start: t.layout?.startNumber, sectionTotals: t.sectionTotals }), {
             templateName: t.name,
             basis: t.basis,
@@ -35,6 +35,7 @@ function TemplateCard({ t }: { t: ExamTemplate }) {
             gradeLabel: t.gradeLabel,
             minutes: t.minutes,
             totalPoints: t.totalPoints,
+            notes,
             restart: t.layout?.restartNumbering,
             start: t.layout?.startNumber,
           })

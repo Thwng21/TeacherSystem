@@ -524,7 +524,7 @@ function Builder({ t }: { t: ExamTemplate }) {
             <AiPromptPanel
               className="mt-4"
               note="Prompt theo đúng cấu trúc đang chỉnh ở bên (số câu, điểm, tên phần). Có thể chép ngay bây giờ, bấm Tạo khung đề, rồi dán kết quả AI vào."
-              build={(topic) =>
+              build={(topic, notes) =>
                 examAiPrompt(
                   buildExamQuestions(blocks, {
                     restart: !!t.layout?.restartNumbering,
@@ -540,6 +540,7 @@ function Builder({ t }: { t: ExamTemplate }) {
                   minutes,
                   totalPoints: scale,
                   topic,
+                  notes,
                   restart: !!t.layout?.restartNumbering,
                   start: t.layout?.startNumber ?? 1,
                   },

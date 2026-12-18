@@ -52,6 +52,8 @@ interface Block {
   section: Kind | null;
   points: number | null;
   intro: string;
+  /** Khung chú thích in phía trên câu ("[Chú thích]" đứng trước câu) */
+  note: string;
   heading: string | null;
 }
 
@@ -77,6 +79,10 @@ const INLINE_OPT = /(?:^|\s)(\*?)\s*\(?([A-H])\s*[.)]\s+/g;
 /** Dòng đánh dấu rõ: "[Đoạn dẫn]" mở đoạn dẫn / bài đọc; "[Phần] Tên phần" mở một phần của đề. */
 const INTRO_TAG = /^\[\s*(?:đoạn dẫn|doan dan|bài đọc|bai doc|đoạn văn|doan van|ngữ liệu|ngu lieu|passage|intro|阅读材料|材料)\s*\]\s*(.*)$/i;
 const HEADING_TAG = /^\[\s*(?:phần|phan|part|section|部分)\s*\]\s*(.*)$/i;
+/** "[Chú thích]" mở khung chú thích (kiến thức, công thức, ví dụ…) in trong khung viền phía trên câu kế tiếp. */
+const NOTE_TAG = /^\[\s*(?:khung chú thích|khung chu thich|chú thích|chu thich|ghi chú|ghi chu|lưu ý|luu y|note|notes|tip|注释|注意|提示|说明)\s*\]\s*(.*)$/i;
+/** "[Hết chú thích]" (không bắt buộc) đóng khung chú thích khi câu sau không mở bằng "Câu N." */
+const NOTE_END = /^\[\s*(?:\/\s*(?:chú thích|chu thich|ghi chú|ghi chu|note)|hết chú thích|het chu thich|end note)\s*\]$/i;
 /** Dòng mở đầu một đoạn dẫn dùng chung cho các câu sau (đặt giữa hai câu hỏi). */
 const INTRO_START = [
   /^questions?\s+\d{1,3}\s*(?:[-–—~]|to|and)\s*\d{1,3}\b/i,
@@ -185,13 +191,18 @@ export function parseAssessment(paragraphs: ExamParagraph[]): AssessmentImportRe
   let heading: string | null = null;
   /** Đoạn dẫn đang gom (bài đọc, hướng dẫn nhóm câu) — gắn vào câu kế tiếp */
   let intro: string[] | null = null;
+  /** Khung chú thích đang gom — gắn vào câu kế tiếp; noteOpen = các dòng sau vẫn thuộc khung */
+  let note: string[] | null = null;
+  let noteOpen = false;
   /** Vừa qua tiêu đề phần: chỉ dòng có dạng đoạn dẫn mới được gom (bỏ lời dặn kiểu "Thí sinh trả lời…") */
   let afterHeading = false;
   let mode: 'prompt' | 'opts' | 'stmts' | 'answer' | 'explain' | 'guide' = 'prompt';
   const start = (no: number | null, head: string) => {
-    cur = { no, head, more: [], opts: [], stmts: [], answer: null, answerMore: [], explain: '', guide: '', tag: null, section, points: null, intro: intro ? tidy(intro.join('\n')) : '', heading };
+    cur = { no, head, more: [], opts: [], stmts: [], answer: null, answerMore: [], explain: '', guide: '', tag: null, section, points: null, intro: intro ? tidy(intro.join('\n')) : '', note: note ? tidy(note.join('\n')) : '', heading };
     blocks.push(cur);
     intro = null;
+    note = null;
+    noteOpen = false;
     afterHeading = false;
     mode = 'prompt';
   };
@@ -206,13 +217,32 @@ export function parseAssessment(paragraphs: ExamParagraph[]): AssessmentImportRe
       section = heading ? kindOfLabel(heading) : null;
       cur = null;
       intro = null;
+      note = null;
+      noteOpen = false;
       afterHeading = true;
+      continue;
+    }
+    const nt = NOTE_TAG.exec(t);
+    if (nt) {
+      note = nt[1].trim() ? [nt[1].trim()] : [];
+      noteOpen = true;
+      cur = null;
+      continue;
+    }
+    if (NOTE_END.test(t)) {
+      noteOpen = false;
       continue;
     }
     const it = INTRO_TAG.exec(t);
     if (it) {
       intro = it[1].trim() ? [it[1].trim()] : [];
+      noteOpen = false;
       cur = null;
+      continue;
+    }
+    // Trong khung chú thích: mọi dòng (kể cả "1. 我是学生。", "A + 是 + B") thuộc khung, đến khi gặp "Câu N." / "第N题"
+    if (noteOpen && note && !Q_START.test(t)) {
+      note.push(t);
       continue;
     }
     // Tiêu đề phần: quyết định dạng câu bên dưới
@@ -415,6 +445,7 @@ export function parseAssessment(paragraphs: ExamParagraph[]): AssessmentImportRe
     }
     if (questions.length >= MAX) return;
     if (b.intro) q = { ...q, intro: b.intro.slice(0, 12000) };
+    if (b.note) q = { ...q, note: b.note.slice(0, 4000) };
     questions.push(q);
     headings.push(b.heading);
     answered.push(noAnswer.length === missingBefore && (q.type !== 'ESSAY' || !!q.guide));

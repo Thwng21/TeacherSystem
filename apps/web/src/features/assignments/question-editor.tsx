@@ -7,6 +7,7 @@ import {
   ASSESSMENT_IMPORT_EXAMPLES,
   draftCount,
   examAiPrompt,
+  type PromptNotes,
   examGroups,
   fillDrafts,
   isSectioned,
@@ -29,7 +30,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input, Textarea } from '@/components/ui/field';
 import { SectionRule } from '@/components/ui/page';
 import { EmptyState } from '@/components/ui/states';
-import { AiPromptPanel, CopyPromptButton } from '@/features/exams/ai-prompt';
+import { AiPromptPanel, CopyPromptButton, NotesPicker } from '@/features/exams/ai-prompt';
 import { useImportAssessmentFile } from '@/features/games/api';
 import { saveBlob } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
@@ -111,7 +112,7 @@ function downloadSkeleton(text: string, name: string) {
   saveBlob(textToDocx([...head, text].join('\n')), `${name}.docx`);
 }
 
-type ImportTarget = { title: string; drafts: number; example: string; skeleton: string; count: number; prompt: () => string };
+type ImportTarget = { title: string; drafts: number; example: string; skeleton: string; count: number; prompt: (notes: PromptNotes) => string };
 
 /** Mẫu cách soạn đúng phần đang dán (theo dạng câu, ngôn ngữ, đoạn dẫn của phần). */
 function SectionSample({ target, onInsert }: { target: ImportTarget; onInsert: (text: string) => void }) {
@@ -119,7 +120,7 @@ function SectionSample({ target, onInsert }: { target: ImportTarget; onInsert: (
     <div className="rounded-sm border border-sun-500/40 bg-sun-100/50 p-3">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 basis-60 text-[13px] text-ink">
-          <b>Mẫu cách soạn phần này.</b> Đoạn dẫn / bài đọc đặt dưới dòng <code className="rounded-xs bg-white px-1">[Đoạn dẫn]</code>, ngay trước câu đầu tiên dùng nó. Câu có phương án cố định (TRUE / FALSE / NOT GIVEN, √ ×, chỉ chữ cái A B C) chỉ cần ghi đáp án.
+          <b>Mẫu cách soạn phần này.</b> Đoạn dẫn / bài đọc đặt dưới dòng <code className="rounded-xs bg-white px-1">[Đoạn dẫn]</code>, ngay trước câu đầu tiên dùng nó. Khung chú thích (kiến thức, công thức, ví dụ) đặt dưới dòng <code className="rounded-xs bg-white px-1">[Chú thích]</code>, ngay trên câu cần khung. Câu có phương án cố định (TRUE / FALSE / NOT GIVEN, √ ×, chỉ chữ cái A B C) chỉ cần ghi đáp án.
         </p>
       </div>
       <pre className="max-h-[34vh] overflow-auto whitespace-pre-wrap break-words rounded-xs border border-ivory-200 bg-white p-2.5 font-mono text-[12px] leading-5 text-ink">{target.example}</pre>
@@ -135,6 +136,7 @@ function SectionSample({ target, onInsert }: { target: ImportTarget; onInsert: (
         </Button>
         <CopyPromptButton build={target.prompt} label="Chép prompt AI cho phần này" className="h-8" />
       </div>
+      <NotesPicker compact className="mt-2" />
     </div>
   );
 }
@@ -958,7 +960,7 @@ export function QuestionEditor({
       example: sectionExample(run, s + 1),
       skeleton: skeletonText(run, { startNo: s + 1, headings: false }),
       count: run.length,
-      prompt: () => examAiPrompt(run, { ...promptInfo, start: promptInfo?.restart ? (promptInfo.start ?? 1) : (promptInfo?.start ?? 1) + s }),
+      prompt: (notes) => examAiPrompt(run, { ...promptInfo, notes, start: promptInfo?.restart ? (promptInfo.start ?? 1) : (promptInfo?.start ?? 1) + s }),
     };
   };
   const goFirstDraft = () => {
@@ -1252,7 +1254,7 @@ export function QuestionEditor({
           <AiPromptPanel
             title="Prompt cho cả đề"
             note={drafts > 0 ? `Kết quả AI dán vào “Nhập từ Word / dán đề”: câu tự thay ${drafts} câu khung theo đúng phần.` : 'Đề không còn câu khung: câu AI soạn sẽ được thêm vào cuối đề.'}
-            build={(topic) => examAiPrompt(qs, { ...promptInfo, topic })}
+            build={(topic, notes) => examAiPrompt(qs, { ...promptInfo, topic, notes })}
           />
         )}
       </Dialog>

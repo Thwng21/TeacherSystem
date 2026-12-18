@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import { Bot, Check, ChevronDown, Copy } from 'lucide-react';
+import { useState, useSyncExternalStore } from 'react';
+import { Bot, Check, ChevronDown, Copy, MessageSquareText } from 'lucide-react';
+import { PROMPT_NOTES, PROMPT_NOTES_LABELS, type PromptNotes } from '@teacheros/shared';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/field';
@@ -14,8 +15,72 @@ export async function copyPrompt(text: string) {
   else toast.error('Trình duyệt chặn sao chép — bấm “Xem prompt” rồi tự chọn và chép');
 }
 
-/** Nút nhỏ "Prompt AI" (dùng trên thẻ mẫu đề). */
-export function CopyPromptButton({ build, className, label = 'Prompt AI' }: { build: () => string; className?: string; label?: string }) {
+// Lựa chọn "chèn khung chú thích" nhớ chung cho mọi nút prompt (lưu trên máy)
+const NOTES_KEY = 'teacheros.promptNotes';
+const listeners = new Set<() => void>();
+function readNotes(): PromptNotes {
+  try {
+    const v = localStorage.getItem(NOTES_KEY);
+    return (PROMPT_NOTES as readonly string[]).includes(v ?? '') ? (v as PromptNotes) : 'none';
+  } catch {
+    return 'none';
+  }
+}
+function writeNotes(n: PromptNotes) {
+  try {
+    localStorage.setItem(NOTES_KEY, n);
+  } catch {
+    /* chế độ riêng tư: chỉ nhớ trong phiên */
+  }
+  listeners.forEach((l) => l());
+}
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+export function useNotesPref(): [PromptNotes, (n: PromptNotes) => void] {
+  return [useSyncExternalStore(subscribe, readNotes, () => 'none' as PromptNotes), writeNotes];
+}
+
+const NOTES_HINT: Record<PromptNotes, string> = {
+  none: 'AI chỉ soạn câu hỏi, không có khung chú thích.',
+  section: 'Đầu mỗi phần AI viết một khung [Chú thích] (kiến thức, công thức, ví dụ mẫu) — dán vào là thành khung viền phía trên câu đầu của phần.',
+  question: 'Trước mỗi câu AI viết một khung [Chú thích] ngắn (gợi ý / lưu ý riêng cho câu, không lộ đáp án) — dán vào là thành khung phía trên từng câu.',
+};
+
+/** Chọn có yêu cầu AI chèn khung chú thích hay không: không / mỗi phần / mỗi câu. */
+export function NotesPicker({ className, compact }: { className?: string; compact?: boolean }) {
+  const [notes, setNotes] = useNotesPref();
+  return (
+    <div className={cn('min-w-0', className)}>
+      <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Chèn khung chú thích">
+        <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-navy-800">
+          <MessageSquareText aria-hidden className="size-3.5 text-grape-600" /> Chèn khung chú thích:
+        </span>
+        {PROMPT_NOTES.map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={notes === n}
+            title={NOTES_HINT[n]}
+            onClick={() => setNotes(n)}
+            className={cn(
+              'h-7 rounded-full border px-2.5 text-[12px] font-semibold transition-colors',
+              notes === n ? 'border-grape-600 bg-grape-600 text-white' : 'border-grape-600/30 bg-white text-grape-600 hover:bg-grape-100',
+            )}
+          >
+            {PROMPT_NOTES_LABELS[n]}
+          </button>
+        ))}
+      </div>
+      {!compact && <p className="mt-1 text-[11.5px] leading-4 text-muted">{NOTES_HINT[notes]}</p>}
+    </div>
+  );
+}
+
+/** Nút nhỏ "Prompt AI" (dùng trên thẻ mẫu đề). uild(notes) nhận lựa chọn khung chú thích đang nhớ. */
+export function CopyPromptButton({ build, className, label = 'Prompt AI' }: { build: (notes: PromptNotes) => string; className?: string; label?: string }) {
   const [done, setDone] = useState(false);
   return (
     <button
@@ -24,7 +89,7 @@ export function CopyPromptButton({ build, className, label = 'Prompt AI' }: { bu
       onClick={async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        await copyPrompt(build());
+        await copyPrompt(build(readNotes()));
         setDone(true);
         setTimeout(() => setDone(false), 1800);
       }}
@@ -40,12 +105,13 @@ export function CopyPromptButton({ build, className, label = 'Prompt AI' }: { bu
 
 /**
  * Khung "Soạn đề bằng AI": ô chủ đề (đưa vào prompt), nút chép, xem trước prompt và 3 bước dùng.
- * `build(topic)` sinh prompt theo chủ đề đang nhập.
+ * `build(topic, notes)` sinh prompt theo chủ đề đang nhập và lựa chọn khung chú thích.
  */
-export function AiPromptPanel({ build, title = 'Soạn đề bằng AI', note, className }: { build: (topic: string) => string; title?: string; note?: string; className?: string }) {
+export function AiPromptPanel({ build, title = 'Soạn đề bằng AI', note, className }: { build: (topic: string, notes: PromptNotes) => string; title?: string; note?: string; className?: string }) {
   const [topic, setTopic] = useState('');
   const [open, setOpen] = useState(false);
-  const text = build(topic);
+  const [notes] = useNotesPref();
+  const text = build(topic, notes);
   return (
     <section className={cn('rounded-sm border border-grape-600/25 bg-grape-100/40 p-4', className)}>
       <div className="flex items-center gap-2">
@@ -66,6 +132,7 @@ export function AiPromptPanel({ build, title = 'Soạn đề bằng AI', note, c
         Chủ đề / phạm vi kiến thức
         <Input value={topic} maxLength={300} onChange={(e) => setTopic(e.target.value)} placeholder="Vd: Chương 1 – Ứng dụng đạo hàm; hoặc: chủ đề Environment, trình độ B1" className="mt-1 h-9 text-[13px]" />
       </label>
+      <NotesPicker className="mt-3" />
       <div className="mt-3 flex flex-wrap gap-2">
         <Button size="sm" onClick={() => copyPrompt(text)}>
           <Copy aria-hidden className="size-4" /> Chép prompt cho AI

@@ -6,6 +6,9 @@ import {
   splitPoints,
   defaultPaperLayout,
   editStyleCss,
+  examAiPrompt,
+  parseAssessment,
+  textToParagraphs,
   examParts,
   examVersion,
   normalizePaperLayout,
@@ -299,5 +302,50 @@ describe('xuat file Word (MHTML)', () => {
 
     const plain = buildWordMht({ title: 'x', bodyHtml: '<p>a</p>', images: [] });
     expect(plain).not.toContain('header.htm');
+  });
+});
+
+describe('khung chu thich khi soan de bang AI', () => {
+  const qs: AssessmentQuestion[] = [1, 2].map((i) => ({ id: `q${i}`, type: 'SINGLE_CHOICE', prompt: '[Soạn nội dung câu hỏi]', options: ['a', 'b', 'c', 'd'], answer: 0, points: 1 }) as AssessmentQuestion);
+
+  it('prompt chi yeu cau khung chu thich khi duoc chon', () => {
+    expect(examAiPrompt(qs)).not.toContain('[Chú thích]');
+    const sec = examAiPrompt(qs, { notes: 'section' });
+    expect(sec).toContain('BẮT BUỘC ở MỖI phần');
+    expect(sec.match(/^\[Chú thích\]$/gm)?.length).toBe(1);
+    const per = examAiPrompt(qs, { notes: 'question' });
+    expect(per).toContain('BẮT BUỘC trước MỖI câu');
+    expect(per).not.toContain('${qMark}');
+    expect(per.match(/^\[Chú thích\]$/gm)?.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('dan ket qua AI: [Chu thich] thanh khung cua cau ke tiep', () => {
+    const text = [
+      '[Phần] I. Trắc nghiệm',
+      '[Chú thích]',
+      'Công thức: Chủ ngữ + Động từ + Tân ngữ',
+      'Ví dụ:',
+      '1. 我学习汉语。',
+      'Câu 1. 我___汉语。',
+      'A. 学习',
+      'B. 是',
+      'Đáp án: A',
+      '[Ghi chú] Gợi ý: 是 nối hai danh từ.',
+      'Câu 2. 他___老师。',
+      'A. 学习',
+      'B. 是',
+      'Đáp án: B',
+      'Câu 3. Không có khung',
+      'A. x',
+      'B. y',
+      'Đáp án: A',
+    ].join('\n');
+    const r = parseAssessment(textToParagraphs(text));
+    expect(r.questions).toHaveLength(3);
+    expect(r.questions[0].note).toBe('Công thức: Chủ ngữ + Động từ + Tân ngữ\nVí dụ:\n1. 我学习汉语。');
+    expect(r.questions[0].prompt).toBe('我___汉语。');
+    expect(r.questions[1].note).toBe('Gợi ý: 是 nối hai danh từ.');
+    expect(r.questions[2].note).toBeUndefined();
+    expect(r.headings?.[0]).toBe('I. Trắc nghiệm');
   });
 });
