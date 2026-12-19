@@ -1,4 +1,4 @@
-import { noteParts, noteStarts, type AssessmentQuestion } from '@teacheros/shared';
+import { noteParts, noteStarts, validateQuestions, type AssessmentQuestion } from '@teacheros/shared';
 
 const q = (id: string, section: string, note?: string, extra: Partial<AssessmentQuestion> = {}) =>
   ({ id, type: 'ESSAY', prompt: id, points: 1, section, note, ...extra }) as AssessmentQuestion;
@@ -21,5 +21,12 @@ describe('khung chú thích: của phần và riêng của câu', () => {
   it('noteSection ghi đè cách tự nhận biết', () => {
     expect(noteParts({ ...qs[2], noteSection: 1 }, true)).toEqual({ section: ['Một khung'], question: [] });
     expect(noteParts({ ...qs[0], noteSection: 0 }, true).question).toHaveLength(2);
+  });
+});
+
+describe('vị trí khung chú thích', () => {
+  it('nhận trên (mặc định), giữa, dưới; từ chối giá trị lạ', () => {
+    for (const notePos of [undefined, 'middle', 'below'] as const) expect(validateQuestions([q('a', '', 'x', { notePos })])).toEqual([]);
+    expect(validateQuestions([q('a', '', 'x', { notePos: 'left' as never })]).join(' ')).toMatch(/vị trí khung chú thích/);
   });
 });

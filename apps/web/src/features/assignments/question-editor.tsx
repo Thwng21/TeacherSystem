@@ -42,7 +42,7 @@ import { PlanBuilder } from './plan-builder';
 import { PointsDialog } from './points-dialog';
 import { OptionImageButton, QuestionImageField, QuestionPrompt, usePasteImage, useUploadQuestionImage } from './question-image';
 import { AnswerInput, QuestionContext, QuestionHead, QuestionIntro, QuestionNote } from './question-view';
-import { isNoteBelow, NotePosPanel, NotePosToggle, withNotePos } from './note-position';
+import { NotePosPanel, NotePosToggle, notePosOf, withNotePos } from './note-position';
 import { errMsg, fmtScore } from './shared-ui';
 import { draftTime, readDraft, useLocalDraft } from '@/lib/local-draft';
 
@@ -497,7 +497,7 @@ export function QuestionCard({
             {(parts.question.length > 0 || !noteBoxes(q.note).length) && (
               <>
                 <span className="text-[12px] text-muted">{parts.section.length ? 'Chú thích câu:' : ''}</span>
-                <NotePosToggle pos={isNoteBelow(q) ? 'below' : 'above'} onChange={(p) => onChange(withNotePos([q], new Set([q.id]), p)[0])} />
+                <NotePosToggle pos={notePosOf(q)} onChange={(p) => onChange(withNotePos([q], new Set([q.id]), p)[0])} />
               </>
             )}
             <span className="hidden text-[12px] text-subtle lg:inline">— in trong khung viền; dòng chỉ có --- tách thành khung riêng</span>
@@ -1226,13 +1226,14 @@ export function QuestionEditor({
                 {noteParts(pq, starts.has(pq.id)).question.length > 0 && (
                   <div className="mb-2 flex flex-wrap items-center justify-end gap-1.5 text-[12px] text-muted">
                     Chú thích câu:
-                    <NotePosToggle size="xs" pos={isNoteBelow(pq) ? 'below' : 'above'} onChange={(p) => commit((c) => withNotePos(c, new Set([pq.id]), p))} />
+                    <NotePosToggle size="xs" pos={notePosOf(pq)} onChange={(p) => commit((c) => withNotePos(c, new Set([pq.id]), p))} />
                   </div>
                 )}
                 <QuestionNote q={pq} at="above" start={starts.has(pq.id)} />
                 <QuestionIntro text={pq.intro} />
                 <QuestionHead index={i} type={pq.type} points={pq.points} />
                 <QuestionPrompt q={pq} className="text-[15px]" />
+                <QuestionNote q={pq} at="middle" start={starts.has(pq.id)} />
                 <AnswerInput q={pq} value={undefined} onChange={() => undefined} />
                 <QuestionNote q={pq} at="below" start={starts.has(pq.id)} />
               </li>

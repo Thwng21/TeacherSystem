@@ -16,6 +16,7 @@ import {
   partOf,
   questionImageUrl,
   questionNumbers,
+  textWidthEm,
   type AssessmentQuestion,
   type EditStyle,
   type ExamGroup,
@@ -376,9 +377,9 @@ function AnswerSheet({ questions, layout, withEssay }: { questions: AssessmentQu
                   ? parseBlanks(q.text)
                       .answers.map((_, k) => `(${k + 1}) ……………………`)
                       .join('  ')
-                  : '……………………………………………………………………………………'}
+                  : DOT.repeat(dotsToFill(layout.fontSize, `${qLabel(layout, no)}: `, 0, true))}
               </p>
-              {q.type === 'SHORT_ANSWER' && layout.shortLines > 1 && <DotLines n={layout.shortLines - 1} dots={35} />}
+              {q.type === 'SHORT_ANSWER' && layout.shortLines > 1 && <DotLines n={layout.shortLines - 1} dots={dotsToFill(layout.fontSize)} />}
             </Fragment>
           ))}
         </>
@@ -416,6 +417,16 @@ function EssaySpace({ points, layout }: { points: number; layout: PaperLayout })
 }
 
 const DOT = '…';
+/** Vùng chữ khổ A4 (pt) — cùng số đo với optionColumns trong shared exam-layout. */
+const LINE_PT = 504;
+/**
+ * Số dấu "…" vừa kín một dòng: dấu "…" của Times rộng đúng 1 em, trừ phần chữ đứng trước và lề thụt.
+ * Chừa 1 dấu cho an toàn để Word không đẩy dấu cuối xuống dòng mới.
+ */
+function dotsToFill(fontSize: number, prefix = '', indentPt = 0, bold = false): number {
+  const prefixEm = textWidthEm(prefix) * (bold ? 1.08 : 1);
+  return Math.max(4, Math.floor((LINE_PT - indentPt) / fontSize - prefixEm) - 1);
+}
 /**
  * Dòng chấm "……" thêm cho câu trả lời ngắn: cùng kiểu và cùng khoảng cách với dòng chấm đầu tiên
  * (mỗi dòng đúng một dòng chữ) — đoạn văn có chữ nên Word giữ nguyên, không gộp.
@@ -454,18 +465,18 @@ function Lines({ n }: { n: number }) {
 const noteBelow = (q: AssessmentQuestion, start: boolean) => q.notePos === 'below' && noteParts(q, start).question.length > 0;
 
 /** Khung chú thích in trước (mặc định) hoặc sau câu: bảng một ô có viền (Word và trình duyệt vẽ giống nhau). */
-function NoteBox({ q, at, start }: { q: AssessmentQuestion; at: 'above' | 'below'; start: boolean }) {
+function NoteBox({ q, at, start }: { q: AssessmentQuestion; at: 'above' | 'middle' | 'below'; start: boolean }) {
   const sx = useSx();
-  // Khung của phần luôn ở trên câu; khung riêng của câu theo vị trí đã chọn (trên / dưới)
+  // Khung của phần luôn ở trên câu; khung riêng của câu theo vị trí đã chọn (trên / giữa câu hỏi và trả lời / dưới)
   const parts = noteParts(q, start);
-  const below = q.notePos === 'below';
-  const boxes = at === 'above' ? [...parts.section, ...(below ? [] : parts.question)] : below ? parts.question : [];
+  const pos = q.notePos ?? 'above';
+  const boxes = at === 'above' ? [...parts.section, ...(pos === 'above' ? parts.question : [])] : pos === at ? parts.question : [];
   // Dòng "---" tách nhiều khung (vd khung ngữ pháp của phần + khung từ vựng của câu); sửa trên đề mở cả nội dung
   if (!boxes.length) return null;
   return (
     <>
       {boxes.map((text, i) => (
-        <table key={i} style={at === 'below' ? { ...S.table, margin: '3pt 0 6pt' } : { ...S.table, margin: i ? '0 0 3pt' : '6pt 0 3pt', pageBreakAfter: 'avoid' }}>
+        <table key={i} style={at === 'below' ? { ...S.table, margin: '3pt 0 6pt' } : at === 'middle' ? { ...S.table, margin: i ? '0 0 3pt' : '3pt 0 3pt', pageBreakAfter: 'avoid' } : { ...S.table, margin: i ? '0 0 3pt' : '6pt 0 3pt', pageBreakAfter: 'avoid' }}>
           <tbody>
             <tr>
               <td data-edit={`Q:${q.id}:note`} data-text={q.note} style={{ border: '1px solid #000', padding: '4pt 7pt', whiteSpace: 'pre-wrap', verticalAlign: 'top', ...sx(`Q:${q.id}:note`) }}>
@@ -479,7 +490,7 @@ function NoteBox({ q, at, start }: { q: AssessmentQuestion; at: 'above' | 'below
   );
 }
 
-function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; layout: PaperLayout }) {
+function QuestionBlock({ q, no, layout, start = false }: { q: AssessmentQuestion; no: number; layout: PaperLayout; start?: boolean }) {
   const sx = useSx();
   const img = q.image;
   const align = img?.align ?? 'left';
@@ -500,6 +511,8 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
           <PrintImg id={img.id} pct={img.width ?? 60} />
         </p>
       )}
+      {/* Khung chú thích đặt giữa lời câu hỏi và phần trả lời */}
+      <NoteBox q={q} at="middle" start={start} />
     </>
   );
   switch (q.type) {
@@ -592,8 +605,8 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
           {head}
           {layout.answerLinesShort && !(layout.answerSheet !== 'none' && layout.sheetAllParts) && (
             <>
-              <p style={{ ...S.p, paddingLeft: '12pt' }}>Trả lời: ………………………………………………………………………</p>
-              {layout.shortLines > 1 && <DotLines n={layout.shortLines - 1} dots={31} indent="12pt" />}
+              <p style={{ ...S.p, paddingLeft: '12pt', whiteSpace: 'nowrap', overflow: 'hidden' }}>Trả lời: {DOT.repeat(dotsToFill(layout.fontSize, 'Trả lời: ', 12))}</p>
+              {layout.shortLines > 1 && <DotLines n={layout.shortLines - 1} dots={dotsToFill(layout.fontSize, '', 12)} indent="12pt" />}
             </>
           )}
         </div>
@@ -633,7 +646,7 @@ function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQue
                   <NoteBox q={q} at="above" start={starts.has(q.id)} />
                   {q.intro?.trim() && <WorksheetIntro text={q.intro.trim()} edit={`Q:${q.id}:intro`} />}
                   <div data-edit={`Q:${q.id}`} style={noteBelow(q, starts.has(q.id)) ? { pageBreakAfter: 'avoid' } : undefined}>
-                    <QuestionBlock q={q} no={nums.get(q.id) ?? 0} layout={layout} />
+                    <QuestionBlock q={q} no={nums.get(q.id) ?? 0} layout={layout} start={starts.has(q.id)} />
                   </div>
                   {q.image?.wrap && <div style={{ clear: 'both' }} />}
                   <NoteBox q={q} at="below" start={starts.has(q.id)} />
@@ -662,7 +675,7 @@ function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQue
                   </p>
                 )}
                 <div data-edit={`Q:${q.id}`} style={noteBelow(q, starts.has(q.id)) ? { pageBreakAfter: 'avoid' } : undefined}>
-                  <QuestionBlock q={q} no={nums.get(q.id) ?? 0} layout={layout} />
+                  <QuestionBlock q={q} no={nums.get(q.id) ?? 0} layout={layout} start={starts.has(q.id)} />
                 </div>
                 {q.image?.wrap && <div style={{ clear: 'both' }} />}
                 <NoteBox q={q} at="below" start={starts.has(q.id)} />

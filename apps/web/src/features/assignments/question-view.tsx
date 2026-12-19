@@ -38,14 +38,14 @@ export function QuestionIntro({ text }: { text?: string }) {
 }
 
 /** Khung chú thích của câu (lưu ý, gợi ý…): khung viền vàng nhạt, in phía trên hoặc phía dưới câu theo q.notePos. */
-export function QuestionNote({ q, at, start = false }: { q: { note?: string; notePos?: 'below'; noteSection?: number }; at: 'above' | 'below'; start?: boolean }) {
-  // Khung của phần luôn ở trên câu; khung riêng của câu theo vị trí đã chọn
+export function QuestionNote({ q, at, start = false }: { q: { note?: string; notePos?: 'middle' | 'below'; noteSection?: number }; at: 'above' | 'middle' | 'below'; start?: boolean }) {
+  // Khung của phần luôn ở trên câu; khung riêng của câu theo vị trí đã chọn (trên / giữa câu hỏi và trả lời / dưới)
   const { section, question } = noteParts(q, start);
-  const below = q.notePos === 'below';
-  const boxes = at === 'above' ? [...section, ...(below ? [] : question)] : below ? question : [];
+  const pos = q.notePos ?? 'above';
+  const boxes = at === 'above' ? [...section, ...(pos === 'above' ? question : [])] : pos === at ? question : [];
   if (!boxes.length) return null;
   return (
-    <div className={at === 'below' ? 'mt-3 space-y-2' : 'mb-3 space-y-2'}>
+    <div className={at === 'below' ? 'mt-3 space-y-2' : at === 'middle' ? 'mb-3 mt-1 space-y-2' : 'mb-3 space-y-2'}>
       {boxes.map((b, i) => (
         <div key={i} className="whitespace-pre-wrap break-words rounded-xs border-2 border-amber-600/40 bg-amber-100/50 px-3 py-2 text-[14px] leading-6 text-ink">
           {b}

@@ -52,8 +52,11 @@ interface QBase {
   intro?: string;
   /** Khung chú thích (lưu ý, ghi chú, gợi ý…) in trong một khung viền ngay trước câu này. */
   note?: string;
-  /** Vị trí khung chú thích: 'below' = in ngay dưới câu; không có = phía trên câu (mặc định). */
-  notePos?: 'below';
+  /**
+   * Vị trí khung chú thích riêng của câu: 'middle' = giữa lời câu hỏi và phần trả lời (phương án, dòng chấm…),
+   * 'below' = ngay dưới câu; không có = phía trên câu (mặc định).
+   */
+  notePos?: 'middle' | 'below';
   /** Số khung đầu (tách bằng ---) là khung chú thích của cả phần — luôn in phía trên câu. Không ghi = tự nhận biết. */
   noteSection?: number;
   /** Câu khung do "Tạo đề" sinh ra, thầy cô chưa soạn nội dung (tự bỏ khi sửa câu). */
@@ -207,7 +210,7 @@ export function validateQuestions(input: unknown): string[] {
     if (q.section !== undefined && (typeof q.section !== 'string' || q.section.length > 300)) errors.push(`${n}: tên phần quá dài (tối đa 300 ký tự)`);
     if (q.intro !== undefined && (typeof q.intro !== 'string' || q.intro.length > 12000)) errors.push(`${n}: đoạn dẫn quá dài (tối đa 12.000 ký tự)`);
     if (q.note !== undefined && (typeof q.note !== 'string' || q.note.length > 4000)) errors.push(`${n}: khung chú thích quá dài (tối đa 4.000 ký tự)`);
-    if (q.notePos !== undefined && q.notePos !== 'below') errors.push(`${n}: vị trí khung chú thích không hợp lệ`);
+    if (q.notePos !== undefined && q.notePos !== 'below' && q.notePos !== 'middle') errors.push(`${n}: vị trí khung chú thích không hợp lệ`);
     if (q.noteSection !== undefined && (!Number.isInteger(q.noteSection) || q.noteSection < 0 || q.noteSection > 50)) errors.push(`${n}: khung chú thích của phần không hợp lệ`);
     if (q.draft !== undefined && typeof q.draft !== 'boolean') errors.push(`${n}: không hợp lệ`);
     const opts = q.options as unknown;

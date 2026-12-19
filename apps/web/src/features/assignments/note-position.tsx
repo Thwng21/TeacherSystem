@@ -2,46 +2,54 @@
 
 /**
  * Đổi vị trí khung chú thích cho nhiều câu cùng lúc: chọn tất cả / theo phần / từng câu có khung,
- * rồi đưa khung lên trên câu hoặc xuống dưới câu. Dùng ở trình soạn đề và trang xem thử / in đề.
+ * rồi đưa khung lên trên câu, vào giữa câu hỏi và phần trả lời, hoặc xuống dưới câu. Dùng ở trình soạn đề và trang xem thử / in đề.
  */
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown, StickyNote } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, FoldVertical, StickyNote } from 'lucide-react';
 import { noteParts, noteStarts, type AssessmentQuestion } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 
-export type NotePos = 'above' | 'below';
+export type NotePos = 'above' | 'middle' | 'below';
 
-export const isNoteBelow = (q: { notePos?: 'below' }) => q.notePos === 'below';
+/** Vị trí khung chú thích riêng của câu (không ghi = trên câu). */
+export const notePosOf = (q: { notePos?: 'middle' | 'below' }): NotePos => q.notePos ?? 'above';
+
+const POS: Record<NotePos, { short: string; title: string; Icon: typeof ArrowUp }> = {
+  above: { short: 'Trên câu', title: 'In khung ngay phía trên câu', Icon: ArrowUp },
+  middle: { short: 'Giữa', title: 'In khung giữa lời câu hỏi và phần trả lời (phương án, dòng chấm…)', Icon: FoldVertical },
+  below: { short: 'Dưới câu', title: 'In khung ngay phía dưới câu', Icon: ArrowDown },
+};
 
 /** Đặt vị trí khung chú thích riêng của câu cho các câu `ids` (khung của phần luôn ở trên; câu không có khung giữ nguyên). */
 export function withNotePos<T extends AssessmentQuestion>(qs: T[], ids: Set<string>, pos: NotePos): T[] {
   return qs.map((q) => {
-    if (!ids.has(q.id) || q.note === undefined || isNoteBelow(q) === (pos === 'below')) return q;
+    if (!ids.has(q.id) || q.note === undefined || notePosOf(q) === pos) return q;
     const next = { ...q };
-    if (pos === 'below') next.notePos = 'below';
-    else delete next.notePos;
+    if (pos === 'above') delete next.notePos;
+    else next.notePos = pos;
     return next;
   });
 }
 
-/** Hai nút "Trên câu / Dưới câu" cho một câu. */
+/** Ba nút "Trên câu / Giữa / Dưới câu" cho một câu. */
 export function NotePosToggle({ pos, onChange, size = 'sm' }: { pos: NotePos; onChange: (p: NotePos) => void; size?: 'sm' | 'xs' }) {
   return (
     <span className={cn('inline-flex overflow-hidden rounded-xs border border-amber-600/40 bg-white', size === 'xs' ? 'text-[11.5px]' : 'text-[12px]')} role="group" aria-label="Vị trí khung chú thích">
-      {(['above', 'below'] as const).map((p) => {
+      {(['above', 'middle', 'below'] as const).map((p) => {
         const on = pos === p;
+        const { short, title, Icon } = POS[p];
         return (
           <button
             key={p}
             type="button"
             aria-pressed={on}
-            title={p === 'above' ? 'In khung ngay phía trên câu' : 'In khung ngay phía dưới câu'}
+            title={title}
             className={cn('flex items-center gap-1 px-2 py-0.5 transition-colors', on ? 'bg-amber-600 font-medium text-white' : 'text-navy-800 hover:bg-amber-100')}
             onClick={() => !on && onChange(p)}
           >
-            {p === 'above' ? <ArrowUp aria-hidden className="size-3.5" /> : <ArrowDown aria-hidden className="size-3.5" />}
-            {p === 'above' ? 'Trên câu' : 'Dưới câu'}
+            <Icon aria-hidden className="size-3.5" />
+            {short}
           </button>
         );
       })}
@@ -92,7 +100,7 @@ export function NotePosPanel({
   }, [items]);
 
   if (!items.length) return null;
-  const below = items.filter(({ q }) => isNoteBelow(q)).length;
+  const count = (p: NotePos) => items.filter(({ q }) => notePosOf(q) === p).length;
   const allIds = items.map(({ q }) => q.id);
   const live = new Set(allIds.filter((id) => sel.has(id)));
   const allOn = (ids: string[]) => ids.length > 0 && ids.every((id) => live.has(id));
@@ -116,7 +124,7 @@ export function NotePosPanel({
         <StickyNote aria-hidden className="size-4 shrink-0 text-amber-600" />
         <span className="text-[13.5px] font-semibold text-navy-900">Vị trí khung chú thích</span>
         <span className="text-[12.5px] text-muted">
-          {items.length} câu có chú thích câu · {items.length - below} trên câu · {below} dưới câu
+          {items.length} câu có chú thích câu · {count('above')} trên câu · {count('middle')} ở giữa · {count('below')} dưới câu
         </span>
         <ChevronDown aria-hidden className={cn('ml-auto size-4 text-muted transition-transform', open && 'rotate-180')} />
       </button>
@@ -147,7 +155,7 @@ export function NotePosPanel({
                   type="button"
                   role="checkbox"
                   aria-checked={on}
-                  title={`${name(q, i)}: khung đang ở ${isNoteBelow(q) ? 'dưới' : 'trên'} câu`}
+                  title={`${name(q, i)}: khung đang ở ${POS[notePosOf(q)].short.toLowerCase()}`}
                   onClick={() => toggleMany([q.id])}
                   className={cn(
                     'inline-flex h-7 items-center gap-1 rounded-xs border px-2 text-[12px] font-medium tabular transition-colors',
@@ -155,14 +163,17 @@ export function NotePosPanel({
                   )}
                 >
                   {on ? '✓' : ''} {name(q, i)}
-                  {isNoteBelow(q) ? <ArrowDown aria-hidden className="size-3.5 opacity-70" /> : <ArrowUp aria-hidden className="size-3.5 opacity-70" />}
+                  {(() => {
+                    const I = POS[notePosOf(q)].Icon;
+                    return <I aria-hidden className="size-3.5 opacity-70" />;
+                  })()}
                 </button>
               );
             })}
           </div>
           {sectionNotes > 0 && (
             <p className="mt-2 text-[12px] text-subtle">
-              {sectionNotes} khung chú thích của phần (khung đầu ở câu mở đầu phần) luôn nằm trên câu — chỉ khung chú thích riêng của câu được đưa lên / xuống.
+              {sectionNotes} khung chú thích của phần (khung đầu ở câu mở đầu phần) luôn nằm trên câu — chỉ khung chú thích riêng của câu được đổi vị trí.
             </p>
           )}
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -171,6 +182,9 @@ export function NotePosPanel({
             </span>
             <Button size="sm" variant="secondary" className="h-8" disabled={!live.size || busy} onClick={() => void apply('above')}>
               <ArrowUp aria-hidden className="size-4 text-amber-600" /> Đưa lên trên câu
+            </Button>
+            <Button size="sm" variant="secondary" className="h-8" disabled={!live.size || busy} onClick={() => void apply('middle')}>
+              <FoldVertical aria-hidden className="size-4 text-amber-600" /> Giữa câu hỏi và trả lời
             </Button>
             <Button size="sm" variant="secondary" className="h-8" disabled={!live.size || busy} onClick={() => void apply('below')}>
               <ArrowDown aria-hidden className="size-4 text-amber-600" /> Đưa xuống dưới câu

@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { Dialog } from '@/components/ui/dialog';
 import { QuestionCard } from './question-editor';
-import { isNoteBelow, NotePosToggle, withNotePos } from './note-position';
+import { NotePosToggle, notePosOf, withNotePos } from './note-position';
 
 const LAYOUT_LABEL: Partial<Record<keyof PaperLayout, string>> = {
   agency: 'Đơn vị chủ quản',
@@ -188,7 +188,7 @@ export function PaperInlineEditor({
       <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12.5px] text-navy-800">
         Vị trí chú thích câu:
         <NotePosToggle
-          pos={isNoteBelow(q) ? 'below' : 'above'}
+          pos={notePosOf(q)}
           onChange={async (p) => {
             setSaving(true);
             await onQuestions(withNotePos(questions, new Set([q.id]), p));

@@ -214,6 +214,7 @@ function Runner({ d, id }: { d: StudentAssignmentDetail; id: string }) {
               <QuestionIntro text={q.intro} />
               <QuestionHead index={i} type={q.type} points={q.points} />
               <QuestionPrompt q={q} className="text-[15.5px] leading-7" />
+              <QuestionNote q={q} at="middle" start={noteStarts(cur.questions).has(q.id)} />
               <AnswerInput
                 q={q}
                 value={answers[q.id]}
@@ -307,6 +308,7 @@ function Review({ d }: { d: StudentAssignmentDetail }) {
                   }
                 />
                 <QuestionPrompt q={q} className="mb-2 text-[15px]" />
+                <QuestionNote q={q} at="middle" start={noteStarts(r.questions).has(q.id)} />
                 <AnswerReview q={q} answer={r.answers[q.id]} grade={it} />
                 {q.explain && (
                   <p className="mt-2 flex gap-1.5 rounded-xs bg-sun-100 px-3 py-2 text-[13px] text-navy-800">
