@@ -52,6 +52,8 @@ interface QBase {
   intro?: string;
   /** Khung chú thích (lưu ý, ghi chú, gợi ý…) in trong một khung viền ngay trước câu này. */
   note?: string;
+  /** Vị trí khung chú thích: 'below' = in ngay dưới câu; không có = phía trên câu (mặc định). */
+  notePos?: 'below';
   /** Câu khung do "Tạo đề" sinh ra, thầy cô chưa soạn nội dung (tự bỏ khi sửa câu). */
   draft?: boolean;
 }
@@ -203,6 +205,7 @@ export function validateQuestions(input: unknown): string[] {
     if (q.section !== undefined && (typeof q.section !== 'string' || q.section.length > 300)) errors.push(`${n}: tên phần quá dài (tối đa 300 ký tự)`);
     if (q.intro !== undefined && (typeof q.intro !== 'string' || q.intro.length > 12000)) errors.push(`${n}: đoạn dẫn quá dài (tối đa 12.000 ký tự)`);
     if (q.note !== undefined && (typeof q.note !== 'string' || q.note.length > 4000)) errors.push(`${n}: khung chú thích quá dài (tối đa 4.000 ký tự)`);
+    if (q.notePos !== undefined && q.notePos !== 'below') errors.push(`${n}: vị trí khung chú thích không hợp lệ`);
     if (q.draft !== undefined && typeof q.draft !== 'boolean') errors.push(`${n}: không hợp lệ`);
     const opts = q.options as unknown;
     switch (q.type) {
@@ -335,7 +338,7 @@ export function toPublicQuestions(questions: AssessmentQuestion[], opts: { shuff
   // Đề chia phần / có đoạn dẫn dùng chung: giữ thứ tự câu (đảo câu sẽ tách câu khỏi bài đọc của nó)
   const list = opts.shuffleQuestions && !isSectioned(questions) ? seededShuffle(questions, `${seed}:q`) : questions;
   return list.map((q): PublicQuestion => {
-    const base = { id: q.id, prompt: q.prompt, points: q.points, image: q.image ?? null, section: q.section, intro: q.intro, note: q.note };
+    const base = { id: q.id, prompt: q.prompt, points: q.points, image: q.image ?? null, section: q.section, intro: q.intro, note: q.note, ...(q.notePos ? { notePos: q.notePos } : {}) };
     switch (q.type) {
       case 'SINGLE_CHOICE':
       case 'MULTIPLE_CHOICE': {

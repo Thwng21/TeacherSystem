@@ -37,12 +37,12 @@ export function QuestionIntro({ text }: { text?: string }) {
   return <div className="mb-3 whitespace-pre-wrap break-words rounded-xs border-l-4 border-sky-600 bg-sky-100/40 px-3 py-2 text-[14.5px] leading-7 text-ink">{text}</div>;
 }
 
-/** Khung chú thích phía trên câu (lưu ý, gợi ý…): khung viền vàng nhạt. */
-export function QuestionNote({ text }: { text?: string }) {
-  const boxes = noteBoxes(text);
+/** Khung chú thích của câu (lưu ý, gợi ý…): khung viền vàng nhạt, in phía trên hoặc phía dưới câu theo q.notePos. */
+export function QuestionNote({ q, at }: { q: { note?: string; notePos?: 'below' }; at: 'above' | 'below' }) {
+  const boxes = (q.notePos === 'below') === (at === 'below') ? noteBoxes(q.note) : [];
   if (!boxes.length) return null;
   return (
-    <div className="mb-3 space-y-2">
+    <div className={at === 'below' ? 'mt-3 space-y-2' : 'mb-3 space-y-2'}>
       {boxes.map((b, i) => (
         <div key={i} className="whitespace-pre-wrap break-words rounded-xs border-2 border-amber-600/40 bg-amber-100/50 px-3 py-2 text-[14px] leading-6 text-ink">
           {b}

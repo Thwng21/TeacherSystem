@@ -449,16 +449,20 @@ function Lines({ n }: { n: number }) {
   );
 }
 
-/** Khung chú thích in trước câu: bảng một ô có viền (Word và trình duyệt vẽ giống nhau). */
-function NoteBox({ q }: { q: AssessmentQuestion }) {
+/** Câu có khung chú thích in ngay dưới: giữ câu cùng trang với khung. */
+const noteBelow = (q: AssessmentQuestion) => q.notePos === 'below' && noteBoxes(q.note).length > 0;
+
+/** Khung chú thích in trước (mặc định) hoặc sau câu: bảng một ô có viền (Word và trình duyệt vẽ giống nhau). */
+function NoteBox({ q, at }: { q: AssessmentQuestion; at: 'above' | 'below' }) {
   const sx = useSx();
+  if ((q.notePos === 'below') !== (at === 'below')) return null;
   // Dòng "---" tách nhiều khung (vd khung ngữ pháp của phần + khung từ vựng của câu); sửa trên đề mở cả nội dung
   const boxes = noteBoxes(q.note);
   if (!boxes.length) return null;
   return (
     <>
       {boxes.map((text, i) => (
-        <table key={i} style={{ ...S.table, margin: i ? '0 0 3pt' : '6pt 0 3pt', pageBreakAfter: 'avoid' }}>
+        <table key={i} style={at === 'below' ? { ...S.table, margin: '3pt 0 6pt' } : { ...S.table, margin: i ? '0 0 3pt' : '6pt 0 3pt', pageBreakAfter: 'avoid' }}>
           <tbody>
             <tr>
               <td data-edit={`Q:${q.id}:note`} data-text={q.note} style={{ border: '1px solid #000', padding: '4pt 7pt', whiteSpace: 'pre-wrap', verticalAlign: 'top', ...sx(`Q:${q.id}:note`) }}>
@@ -622,12 +626,13 @@ function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQue
               {title && <WorksheetBar title={g.kind ? `DẠNG ${gi + 1}: ${g.title}` : title} count={g.questions.length} i={gi} edit={g.kind ? undefined : `S:${g.questions[0].id}`} />}
               {g.questions.map((q) => (
                 <Fragment key={q.id}>
-                  <NoteBox q={q} />
+                  <NoteBox q={q} at="above" />
                   {q.intro?.trim() && <WorksheetIntro text={q.intro.trim()} edit={`Q:${q.id}:intro`} />}
-                  <div data-edit={`Q:${q.id}`}>
+                  <div data-edit={`Q:${q.id}`} style={noteBelow(q) ? { pageBreakAfter: 'avoid' } : undefined}>
                     <QuestionBlock q={q} no={nums.get(q.id) ?? 0} layout={layout} />
                   </div>
                   {q.image?.wrap && <div style={{ clear: 'both' }} />}
+                  <NoteBox q={q} at="below" />
                 </Fragment>
               ))}
             </div>
@@ -646,16 +651,17 @@ function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQue
             {hint && <p style={{ ...S.p, fontStyle: 'italic' }}>{hint}</p>}
             {g.questions.map((q) => (
               <Fragment key={q.id}>
-                <NoteBox q={q} />
+                <NoteBox q={q} at="above" />
                 {q.intro?.trim() && (
                   <p data-edit={`Q:${q.id}:intro`} style={{ ...S.p, marginTop: '6pt', whiteSpace: 'pre-wrap', ...sx(`Q:${q.id}:intro`) }}>
                     {q.intro.trim()}
                   </p>
                 )}
-                <div data-edit={`Q:${q.id}`}>
+                <div data-edit={`Q:${q.id}`} style={noteBelow(q) ? { pageBreakAfter: 'avoid' } : undefined}>
                   <QuestionBlock q={q} no={nums.get(q.id) ?? 0} layout={layout} />
                 </div>
                 {q.image?.wrap && <div style={{ clear: 'both' }} />}
+                <NoteBox q={q} at="below" />
               </Fragment>
             ))}
           </div>

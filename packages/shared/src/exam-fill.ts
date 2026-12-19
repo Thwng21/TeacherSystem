@@ -121,6 +121,7 @@ export function mergeIntoDraft(old: AssessmentQuestion, nu: AssessmentQuestion, 
   else delete q.intro;
   const note = nu.note ?? old.note;
   if (note !== undefined) q.note = note;
+  if (nu.note === undefined && old.notePos) q.notePos = old.notePos;
   return q;
 }
 

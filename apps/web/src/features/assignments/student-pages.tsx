@@ -210,7 +210,7 @@ function Runner({ d, id }: { d: StudentAssignmentDetail; id: string }) {
               }}
               className="scroll-mt-24 rounded-sm border border-ivory-300 bg-white p-4 sm:p-5"
             >
-              <QuestionNote text={q.note} />
+              <QuestionNote q={q} at="above" />
               <QuestionIntro text={q.intro} />
               <QuestionHead index={i} type={q.type} points={q.points} />
               <QuestionPrompt q={q} className="text-[15.5px] leading-7" />
@@ -223,6 +223,7 @@ function Runner({ d, id }: { d: StudentAssignmentDetail; id: string }) {
                 }}
                 disabled={submit.isPending}
               />
+              <QuestionNote q={q} at="below" />
             </section>
           </Fragment>
         ))}
@@ -293,7 +294,7 @@ function Review({ d }: { d: StudentAssignmentDetail }) {
             <Fragment key={q.id}>
               <QuestionContext list={r.questions} index={i} tag="li" />
               <li className="rounded-sm border border-ivory-300 bg-white p-4">
-                <QuestionNote text={q.note} />
+                <QuestionNote q={q} at="above" />
                 <QuestionIntro text={q.intro} />
                 <QuestionHead
                   index={i}
@@ -312,6 +313,7 @@ function Review({ d }: { d: StudentAssignmentDetail }) {
                     <Lightbulb aria-hidden className="mt-0.5 size-4 shrink-0 text-amber-600" /> {q.explain}
                   </p>
                 )}
+                <QuestionNote q={q} at="below" />
               </li>
             </Fragment>
           );

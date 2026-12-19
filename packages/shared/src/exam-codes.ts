@@ -127,6 +127,7 @@ export function applyCode(q: AssessmentQuestion, c: ExamCode): AssessmentQuestio
     else delete out.section;
     if (r.intro === undefined && q.intro !== undefined) out.intro = q.intro;
     if (r.note === undefined && q.note !== undefined) out.note = q.note;
+    if (r.notePos === undefined && q.notePos !== undefined) out.notePos = q.notePos;
     return out;
   }
   const p = c.options?.[q.id];

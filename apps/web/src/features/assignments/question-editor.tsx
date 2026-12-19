@@ -410,7 +410,7 @@ export function QuestionCard({
           value={q.type}
           onChange={(e) => {
             const next = blankQuestion(e.target.value as AssessmentQuestionType);
-            onChange({ ...next, id: q.id, prompt: q.prompt, points: q.points, image: q.image, section: q.section, intro: q.intro, note: q.note } as AssessmentQuestion);
+            onChange({ ...next, id: q.id, prompt: q.prompt, points: q.points, image: q.image, section: q.section, intro: q.intro, note: q.note, notePos: q.notePos } as AssessmentQuestion);
           }}
           className="h-8 rounded-xs border border-ivory-300 bg-white px-2 text-[13px]"
         >
@@ -484,8 +484,31 @@ export function QuestionCard({
         <div className="mb-3 rounded-xs border-2 border-amber-600/40 bg-amber-100/50 p-2.5">
           <div className="mb-1 flex items-center gap-2">
             <StickyNote aria-hidden className="size-4 shrink-0 text-amber-600" />
-            <span className="text-[12.5px] font-medium text-navy-800">Khung chú thích phía trên câu này</span>
-            <span className="hidden text-[12px] text-subtle sm:inline">— in trong khung viền; dòng chỉ có --- tách thành khung riêng</span>
+            <span className="text-[12.5px] font-medium text-navy-800">Khung chú thích</span>
+            <span className="inline-flex overflow-hidden rounded-xs border border-amber-600/40 bg-white text-[12px]" role="group" aria-label="Vị trí khung chú thích">
+              {(['above', 'below'] as const).map((p) => {
+                const on = (q.notePos === 'below') === (p === 'below');
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    aria-pressed={on}
+                    title={p === 'above' ? 'In khung ngay phía trên câu' : 'In khung ngay phía dưới câu'}
+                    className={cn('flex items-center gap-1 px-2 py-0.5 transition-colors', on ? 'bg-amber-600 font-medium text-white' : 'text-navy-800 hover:bg-amber-100')}
+                    onClick={() => {
+                      const next = { ...q };
+                      if (p === 'below') next.notePos = 'below';
+                      else delete next.notePos;
+                      onChange(next);
+                    }}
+                  >
+                    {p === 'above' ? <ArrowUp aria-hidden className="size-3.5" /> : <ArrowDown aria-hidden className="size-3.5" />}
+                    {p === 'above' ? 'Trên câu' : 'Dưới câu'}
+                  </button>
+                );
+              })}
+            </span>
+            <span className="hidden text-[12px] text-subtle lg:inline">— in trong khung viền; dòng chỉ có --- tách thành khung riêng</span>
             <Button
               variant="ghost"
               size="sm"
@@ -493,6 +516,7 @@ export function QuestionCard({
               onClick={() => {
                 const rest = { ...q };
                 delete rest.note;
+                delete rest.notePos;
                 onChange(rest);
               }}
             >
@@ -695,7 +719,7 @@ export function QuestionCard({
 /** Sửa nội dung câu khung → hết là câu khung (chỉ đổi đoạn dẫn / tên phần thì vẫn giữ dấu ✎). */
 function touch(prev: AssessmentQuestion, next: AssessmentQuestion): AssessmentQuestion {
   if (!prev.draft || !next.draft) return next;
-  const core = (q: AssessmentQuestion) => JSON.stringify({ ...q, intro: undefined, note: undefined, section: undefined, draft: undefined });
+  const core = (q: AssessmentQuestion) => JSON.stringify({ ...q, intro: undefined, note: undefined, notePos: undefined, section: undefined, draft: undefined });
   if (core(prev) === core(next)) return next;
   const out = { ...next };
   delete out.draft;
@@ -1144,11 +1168,12 @@ export function QuestionEditor({
             <Fragment key={pq.id}>
               <QuestionContext list={all} index={i} tag="li" />
               <li className="rounded-sm border border-ivory-300 bg-ivory-50 p-4">
-                <QuestionNote text={pq.note} />
+                <QuestionNote q={pq} at="above" />
                 <QuestionIntro text={pq.intro} />
                 <QuestionHead index={i} type={pq.type} points={pq.points} />
                 <QuestionPrompt q={pq} className="text-[15px]" />
                 <AnswerInput q={pq} value={undefined} onChange={() => undefined} />
+                <QuestionNote q={pq} at="below" />
               </li>
             </Fragment>
           ))}
