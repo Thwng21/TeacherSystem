@@ -11,6 +11,9 @@ import {
   examGroups,
   fillDrafts,
   isSectioned,
+  noteBoxes,
+  noteParts,
+  noteStarts,
   PART_NAMES,
   parseAssessmentText,
   QUESTION_TYPE_INFO,
@@ -341,6 +344,7 @@ export function QuestionCard({
   count,
   bare,
   label,
+  sectionStart,
   onChange,
   onMove,
   onMoveTo,
@@ -362,8 +366,11 @@ export function QuestionCard({
   /** Chỉ sửa nội dung (không kéo thả, chuyển vị trí, nhân bản, xoá) — dùng khi sửa riêng một mã đề */
   bare?: boolean;
   label?: string;
+  /** Câu mở đầu phần: khung chú thích đầu có thể là khung của cả phần */
+  sectionStart?: boolean;
 }) {
   const set = (patch: Partial<AssessmentQuestion>) => onChange({ ...q, ...patch } as AssessmentQuestion);
+  const parts = noteParts(q, !!sectionStart);
   const upload = useUploadQuestionImage();
   // Giữ bản câu hỏi mới nhất để lúc tải ảnh xong không ghi đè chữ vừa gõ
   const latest = useRef(q);
@@ -411,7 +418,7 @@ export function QuestionCard({
           value={q.type}
           onChange={(e) => {
             const next = blankQuestion(e.target.value as AssessmentQuestionType);
-            onChange({ ...next, id: q.id, prompt: q.prompt, points: q.points, image: q.image, section: q.section, intro: q.intro, note: q.note, notePos: q.notePos } as AssessmentQuestion);
+            onChange({ ...next, id: q.id, prompt: q.prompt, points: q.points, image: q.image, section: q.section, intro: q.intro, note: q.note, notePos: q.notePos, noteSection: q.noteSection } as AssessmentQuestion);
           }}
           className="h-8 rounded-xs border border-ivory-300 bg-white px-2 text-[13px]"
         >
@@ -483,10 +490,15 @@ export function QuestionCard({
       </div>
       {q.note !== undefined && (
         <div className="mb-3 rounded-xs border-2 border-amber-600/40 bg-amber-100/50 p-2.5">
-          <div className="mb-1 flex items-center gap-2">
+          <div className="mb-1 flex flex-wrap items-center gap-2">
             <StickyNote aria-hidden className="size-4 shrink-0 text-amber-600" />
             <span className="text-[12.5px] font-medium text-navy-800">Khung chú thích</span>
-            <NotePosToggle pos={isNoteBelow(q) ? 'below' : 'above'} onChange={(p) => onChange(withNotePos([q], new Set([q.id]), p)[0])} />
+            {(parts.question.length > 0 || !noteBoxes(q.note).length) && (
+              <>
+                <span className="text-[12px] text-muted">{parts.section.length ? 'Chú thích câu:' : ''}</span>
+                <NotePosToggle pos={isNoteBelow(q) ? 'below' : 'above'} onChange={(p) => onChange(withNotePos([q], new Set([q.id]), p)[0])} />
+              </>
+            )}
             <span className="hidden text-[12px] text-subtle lg:inline">— in trong khung viền; dòng chỉ có --- tách thành khung riêng</span>
             <Button
               variant="ghost"
@@ -496,6 +508,7 @@ export function QuestionCard({
                 const rest = { ...q };
                 delete rest.note;
                 delete rest.notePos;
+                delete rest.noteSection;
                 onChange(rest);
               }}
             >
@@ -512,6 +525,20 @@ export function QuestionCard({
             placeholder="Ví dụ: Lưu ý: Học sinh làm câu 1 – 5 vào giấy thi. / Gợi ý: dùng công thức S = a × b…"
             onChange={(e) => onChange({ ...q, note: e.target.value })}
           />
+          {sectionStart && noteBoxes(q.note).length > 0 && (
+            <label className="mt-1.5 flex cursor-pointer items-start gap-1.5 text-[12.5px] text-navy-800">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 accent-amber-600"
+                checked={parts.section.length > 0}
+                onChange={(e) => onChange({ ...q, noteSection: e.target.checked ? 1 : 0 })}
+              />
+              <span>
+                Khung đầu tiên là <b>chú thích của phần</b> (luôn in phía trên câu, không đổi khi đưa chú thích câu xuống dưới)
+                {parts.section.length > 0 && <span className="text-muted"> · còn {parts.question.length} khung chú thích riêng của câu</span>}
+              </span>
+            </label>
+          )}
         </div>
       )}
       {q.intro !== undefined && (
@@ -698,7 +725,7 @@ export function QuestionCard({
 /** Sửa nội dung câu khung → hết là câu khung (chỉ đổi đoạn dẫn / tên phần thì vẫn giữ dấu ✎). */
 function touch(prev: AssessmentQuestion, next: AssessmentQuestion): AssessmentQuestion {
   if (!prev.draft || !next.draft) return next;
-  const core = (q: AssessmentQuestion) => JSON.stringify({ ...q, intro: undefined, note: undefined, notePos: undefined, section: undefined, draft: undefined });
+  const core = (q: AssessmentQuestion) => JSON.stringify({ ...q, intro: undefined, note: undefined, notePos: undefined, noteSection: undefined, section: undefined, draft: undefined });
   if (core(prev) === core(next)) return next;
   const out = { ...next };
   delete out.draft;
@@ -898,6 +925,8 @@ export function QuestionEditor({
   }, [drag, qs]);
 
   const sectioned = isSectioned(qs);
+  // Câu mở đầu phần: khung chú thích đầu có thể là khung của cả phần (luôn ở trên câu)
+  const starts = noteStarts(qs);
   const drafts = draftCount(qs);
   const renameRun = (i: number, title: string) =>
     commit((c) => {
@@ -1149,18 +1178,18 @@ export function QuestionEditor({
             <Fragment key={pq.id}>
               <QuestionContext list={all} index={i} tag="li" />
               <li className="rounded-sm border border-ivory-300 bg-ivory-50 p-4">
-                {pq.note?.trim() && (
+                {noteParts(pq, starts.has(pq.id)).question.length > 0 && (
                   <div className="mb-2 flex flex-wrap items-center justify-end gap-1.5 text-[12px] text-muted">
-                    Khung chú thích:
+                    Chú thích câu:
                     <NotePosToggle size="xs" pos={isNoteBelow(pq) ? 'below' : 'above'} onChange={(p) => commit((c) => withNotePos(c, new Set([pq.id]), p))} />
                   </div>
                 )}
-                <QuestionNote q={pq} at="above" />
+                <QuestionNote q={pq} at="above" start={starts.has(pq.id)} />
                 <QuestionIntro text={pq.intro} />
                 <QuestionHead index={i} type={pq.type} points={pq.points} />
                 <QuestionPrompt q={pq} className="text-[15px]" />
                 <AnswerInput q={pq} value={undefined} onChange={() => undefined} />
-                <QuestionNote q={pq} at="below" />
+                <QuestionNote q={pq} at="below" start={starts.has(pq.id)} />
               </li>
             </Fragment>
           ))}
@@ -1194,6 +1223,7 @@ export function QuestionEditor({
               <QuestionCard
                 q={q}
                 index={i}
+                sectionStart={starts.has(q.id)}
                 count={qs.length}
                 onChange={(nq) => commit((c) => c.map((x) => (x.id === q.id ? touch(x, nq) : x)), q.id)}
                 onMove={(d) => moveTo(q.id, i + d)}

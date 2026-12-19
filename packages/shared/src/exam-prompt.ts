@@ -2,9 +2,9 @@
  * Prompt cho AI (ChatGPT, Claude, Gemini…): mô tả đúng cấu trúc đề (phần, số câu, dạng câu, điểm, lời dẫn)
  * và định dạng nhập đề của TeacherOS — AI trả về văn bản dán thẳng vào "Nhập từ Word / dán đề".
  */
-import { QUESTION_TYPE_INFO, type AssessmentQuestion } from './assessment';
+import { isSectioned, QUESTION_TYPE_INFO, type AssessmentQuestion, type AssessmentQuestionType } from './assessment';
 import { hasFixedOptions, sampleLang, sectionExample, sectionRuns, type SampleLang } from './exam-fill';
-import { lettersOnly, questionNumbers } from './exam-layout';
+import { lettersOnly, partOf, questionNumbers } from './exam-layout';
 
 export interface ExamPromptInfo {
   /** Tên mẫu đề, ví dụ "Toán – tốt nghiệp THPT" */
@@ -58,6 +58,39 @@ export function noteBoxes(note?: string): string[] {
     .split(NOTE_BOX_SPLIT)
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+/**
+ * Câu mở đầu mỗi phần (đề chia phần: theo tên phần; đề thường: câu đầu của mỗi dạng câu).
+ * Khung đầu trong khung chú thích của câu này có thể là khung chú thích của cả phần.
+ */
+export function noteStarts(qs: { id: string; type: AssessmentQuestionType; section?: string; intro?: string }[]): Set<string> {
+  const out = new Set<string>();
+  if (isSectioned(qs)) {
+    qs.forEach((q, i) => {
+      if (i === 0 || (qs[i - 1].section?.trim() ?? '') !== (q.section?.trim() ?? '')) out.add(q.id);
+    });
+  } else {
+    const seen = new Set<string>();
+    qs.forEach((q) => {
+      const k = partOf(q.type);
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.add(q.id);
+      }
+    });
+  }
+  return out;
+}
+
+/**
+ * Tách khung chú thích của câu: khung của phần (luôn in phía trên câu) và khung riêng của câu (in trên / dưới theo notePos).
+ * `noteSection` = số khung đầu thuộc về phần; không ghi thì: câu mở đầu phần có từ 2 khung trở lên → khung đầu là của phần.
+ */
+export function noteParts(q: { note?: string; noteSection?: number }, start: boolean): { section: string[]; question: string[] } {
+  const boxes = noteBoxes(q.note);
+  const n = Math.min(boxes.length, Math.max(0, q.noteSection ?? (start && boxes.length >= 2 ? 1 : 0)));
+  return { section: boxes.slice(0, n), question: boxes.slice(n) };
 }
 
 const what = (s?: string) => s?.trim().replace(/\s+/g, ' ').slice(0, 160) || '';

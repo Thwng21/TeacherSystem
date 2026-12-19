@@ -12,7 +12,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Check, ChevronDown, Eraser, Italic, Palette, PencilLine, Plus, Underline, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { EDIT_BORDER_LABELS, EDIT_BORDERS, EDIT_FONTS, EDIT_SIZES, questionNumbers, type AssessmentQuestion, type EditStyle, type PaperLayout } from '@teacheros/shared';
+import { EDIT_BORDER_LABELS, EDIT_BORDERS, EDIT_FONTS, EDIT_SIZES, noteParts, noteStarts, questionNumbers, type AssessmentQuestion, type EditStyle, type PaperLayout } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { Dialog } from '@/components/ui/dialog';
@@ -183,10 +183,10 @@ export function PaperInlineEditor({
     const f = editing?.field;
     if (!f || f.kind !== 'q' || f.part !== 'note') return undefined;
     const q = questions.find((x) => x.id === f.id);
-    if (!q || q.note === undefined) return undefined;
+    if (!q || !noteParts(q, noteStarts(questions).has(q.id)).question.length) return undefined;
     return (
       <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12.5px] text-navy-800">
-        Vị trí khung:
+        Vị trí chú thích câu:
         <NotePosToggle
           pos={isNoteBelow(q) ? 'below' : 'above'}
           onChange={async (p) => {
@@ -256,6 +256,7 @@ export function PaperInlineEditor({
               count={1}
               bare
               label={`Câu ${fullNo}`}
+              sectionStart={noteStarts(questions).has(full.id)}
               onChange={setFull}
               onMove={() => undefined}
               onMoveTo={() => undefined}

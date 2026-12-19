@@ -122,6 +122,7 @@ export function mergeIntoDraft(old: AssessmentQuestion, nu: AssessmentQuestion, 
   const note = nu.note ?? old.note;
   if (note !== undefined) q.note = note;
   if (nu.note === undefined && old.notePos) q.notePos = old.notePos;
+  if (nu.note === undefined && old.noteSection !== undefined) q.noteSection = old.noteSection;
   return q;
 }
 

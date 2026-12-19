@@ -6,7 +6,7 @@
  */
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, StickyNote } from 'lucide-react';
-import { noteBoxes, type AssessmentQuestion } from '@teacheros/shared';
+import { noteParts, noteStarts, type AssessmentQuestion } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 
@@ -14,7 +14,7 @@ export type NotePos = 'above' | 'below';
 
 export const isNoteBelow = (q: { notePos?: 'below' }) => q.notePos === 'below';
 
-/** Đặt vị trí khung chú thích cho các câu `ids` (câu không có khung giữ nguyên). */
+/** Đặt vị trí khung chú thích riêng của câu cho các câu `ids` (khung của phần luôn ở trên; câu không có khung giữ nguyên). */
 export function withNotePos<T extends AssessmentQuestion>(qs: T[], ids: Set<string>, pos: NotePos): T[] {
   return qs.map((q) => {
     if (!ids.has(q.id) || q.note === undefined || isNoteBelow(q) === (pos === 'below')) return q;
@@ -70,10 +70,15 @@ export function NotePosPanel({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const [sel, setSel] = useState<Set<string>>(() => new Set());
-  const items = useMemo(
-    () => questions.map((q, i) => ({ q, i })).filter(({ q }) => noteBoxes(q.note).length > 0),
-    [questions],
-  );
+  // Chỉ khung chú thích riêng của câu; khung chú thích của phần luôn ở trên câu, không đổi ở đây
+  const { items, sectionNotes } = useMemo(() => {
+    const starts = noteStarts(questions);
+    const parts = questions.map((q) => noteParts(q, starts.has(q.id)));
+    return {
+      items: questions.map((q, i) => ({ q, i })).filter(({ i }) => parts[i].question.length > 0),
+      sectionNotes: parts.filter((p) => p.section.length > 0).length,
+    };
+  }, [questions]);
   // Nhóm theo phần (các câu liền nhau cùng tên phần) để chọn nhanh cả phần
   const sections = useMemo(() => {
     const out: { name: string; ids: string[] }[] = [];
@@ -111,7 +116,7 @@ export function NotePosPanel({
         <StickyNote aria-hidden className="size-4 shrink-0 text-amber-600" />
         <span className="text-[13.5px] font-semibold text-navy-900">Vị trí khung chú thích</span>
         <span className="text-[12.5px] text-muted">
-          {items.length} câu có khung · {items.length - below} trên câu · {below} dưới câu
+          {items.length} câu có chú thích câu · {items.length - below} trên câu · {below} dưới câu
         </span>
         <ChevronDown aria-hidden className={cn('ml-auto size-4 text-muted transition-transform', open && 'rotate-180')} />
       </button>
@@ -120,7 +125,7 @@ export function NotePosPanel({
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[12.5px] font-medium text-navy-800">Chọn:</span>
             <button type="button" aria-pressed={allOn(allIds)} onClick={() => toggleMany(allIds)} className={chip(allOn(allIds))}>
-              Tất cả ({allIds.length})
+              Tất cả chú thích câu ({allIds.length})
             </button>
             {sections.map((s, k) => (
               <button key={k} type="button" aria-pressed={allOn(s.ids)} title={`${s.name || 'Phần chung'} (${s.ids.length} câu)`} onClick={() => toggleMany(s.ids)} className={chip(allOn(s.ids))}>
@@ -155,6 +160,11 @@ export function NotePosPanel({
               );
             })}
           </div>
+          {sectionNotes > 0 && (
+            <p className="mt-2 text-[12px] text-subtle">
+              {sectionNotes} khung chú thích của phần (khung đầu ở câu mở đầu phần) luôn nằm trên câu — chỉ khung chú thích riêng của câu được đưa lên / xuống.
+            </p>
+          )}
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
             <span className="text-[12.5px] text-navy-800" aria-live="polite">
               Đã chọn <b>{live.size}</b>/{items.length} câu

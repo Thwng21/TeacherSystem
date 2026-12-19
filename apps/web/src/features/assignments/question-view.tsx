@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, X } from 'lucide-react';
-import { noteBoxes, parseBlanks, QUESTION_TYPE_INFO, type AssessmentQuestion, type PublicQuestion, type QuestionAnswer, type QuestionGrade } from '@teacheros/shared';
+import { noteParts, parseBlanks, QUESTION_TYPE_INFO, type AssessmentQuestion, type PublicQuestion, type QuestionAnswer, type QuestionGrade } from '@teacheros/shared';
 import { cn } from '@/lib/cn';
 import { QImg } from './question-image';
 import { fmtScore } from './shared-ui';
@@ -38,8 +38,11 @@ export function QuestionIntro({ text }: { text?: string }) {
 }
 
 /** Khung chú thích của câu (lưu ý, gợi ý…): khung viền vàng nhạt, in phía trên hoặc phía dưới câu theo q.notePos. */
-export function QuestionNote({ q, at }: { q: { note?: string; notePos?: 'below' }; at: 'above' | 'below' }) {
-  const boxes = (q.notePos === 'below') === (at === 'below') ? noteBoxes(q.note) : [];
+export function QuestionNote({ q, at, start = false }: { q: { note?: string; notePos?: 'below'; noteSection?: number }; at: 'above' | 'below'; start?: boolean }) {
+  // Khung của phần luôn ở trên câu; khung riêng của câu theo vị trí đã chọn
+  const { section, question } = noteParts(q, start);
+  const below = q.notePos === 'below';
+  const boxes = at === 'above' ? [...section, ...(below ? [] : question)] : below ? question : [];
   if (!boxes.length) return null;
   return (
     <div className={at === 'below' ? 'mt-3 space-y-2' : 'mb-3 space-y-2'}>

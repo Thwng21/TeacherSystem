@@ -21,7 +21,8 @@ import {
   type ExamGroup,
   type PaperLayout,
   type PartKey,
-  noteBoxes,
+  noteParts,
+  noteStarts,
 } from '@teacheros/shared';
 import { HskAnswerCard } from './hsk-answer-card';
 
@@ -450,14 +451,16 @@ function Lines({ n }: { n: number }) {
 }
 
 /** Câu có khung chú thích in ngay dưới: giữ câu cùng trang với khung. */
-const noteBelow = (q: AssessmentQuestion) => q.notePos === 'below' && noteBoxes(q.note).length > 0;
+const noteBelow = (q: AssessmentQuestion, start: boolean) => q.notePos === 'below' && noteParts(q, start).question.length > 0;
 
 /** Khung chú thích in trước (mặc định) hoặc sau câu: bảng một ô có viền (Word và trình duyệt vẽ giống nhau). */
-function NoteBox({ q, at }: { q: AssessmentQuestion; at: 'above' | 'below' }) {
+function NoteBox({ q, at, start }: { q: AssessmentQuestion; at: 'above' | 'below'; start: boolean }) {
   const sx = useSx();
-  if ((q.notePos === 'below') !== (at === 'below')) return null;
+  // Khung của phần luôn ở trên câu; khung riêng của câu theo vị trí đã chọn (trên / dưới)
+  const parts = noteParts(q, start);
+  const below = q.notePos === 'below';
+  const boxes = at === 'above' ? [...parts.section, ...(below ? [] : parts.question)] : below ? parts.question : [];
   // Dòng "---" tách nhiều khung (vd khung ngữ pháp của phần + khung từ vựng của câu); sửa trên đề mở cả nội dung
-  const boxes = noteBoxes(q.note);
   if (!boxes.length) return null;
   return (
     <>
@@ -608,6 +611,7 @@ function QuestionBlock({ q, no, layout }: { q: AssessmentQuestion; no: number; l
 function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQuestion[]; layout: PaperLayout; totalPoints: number }) {
   const sx = useSx();
   const groups = examGroups(questions);
+  const starts = noteStarts(questions);
   const nums = questionNumbers(questions, layout.restartNumbering, layout.startNumber);
   const raw = questions.reduce((t, q) => t + q.points, 0);
   const scale = (p: number) => (raw > 0 && Math.abs(raw - totalPoints) > 0.001 ? Math.round((p / raw) * totalPoints * 100) / 100 : p);
@@ -626,13 +630,13 @@ function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQue
               {title && <WorksheetBar title={g.kind ? `DẠNG ${gi + 1}: ${g.title}` : title} count={g.questions.length} i={gi} edit={g.kind ? undefined : `S:${g.questions[0].id}`} />}
               {g.questions.map((q) => (
                 <Fragment key={q.id}>
-                  <NoteBox q={q} at="above" />
+                  <NoteBox q={q} at="above" start={starts.has(q.id)} />
                   {q.intro?.trim() && <WorksheetIntro text={q.intro.trim()} edit={`Q:${q.id}:intro`} />}
-                  <div data-edit={`Q:${q.id}`} style={noteBelow(q) ? { pageBreakAfter: 'avoid' } : undefined}>
+                  <div data-edit={`Q:${q.id}`} style={noteBelow(q, starts.has(q.id)) ? { pageBreakAfter: 'avoid' } : undefined}>
                     <QuestionBlock q={q} no={nums.get(q.id) ?? 0} layout={layout} />
                   </div>
                   {q.image?.wrap && <div style={{ clear: 'both' }} />}
-                  <NoteBox q={q} at="below" />
+                  <NoteBox q={q} at="below" start={starts.has(q.id)} />
                 </Fragment>
               ))}
             </div>
@@ -651,17 +655,17 @@ function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQue
             {hint && <p style={{ ...S.p, fontStyle: 'italic' }}>{hint}</p>}
             {g.questions.map((q) => (
               <Fragment key={q.id}>
-                <NoteBox q={q} at="above" />
+                <NoteBox q={q} at="above" start={starts.has(q.id)} />
                 {q.intro?.trim() && (
                   <p data-edit={`Q:${q.id}:intro`} style={{ ...S.p, marginTop: '6pt', whiteSpace: 'pre-wrap', ...sx(`Q:${q.id}:intro`) }}>
                     {q.intro.trim()}
                   </p>
                 )}
-                <div data-edit={`Q:${q.id}`} style={noteBelow(q) ? { pageBreakAfter: 'avoid' } : undefined}>
+                <div data-edit={`Q:${q.id}`} style={noteBelow(q, starts.has(q.id)) ? { pageBreakAfter: 'avoid' } : undefined}>
                   <QuestionBlock q={q} no={nums.get(q.id) ?? 0} layout={layout} />
                 </div>
                 {q.image?.wrap && <div style={{ clear: 'both' }} />}
-                <NoteBox q={q} at="below" />
+                <NoteBox q={q} at="below" start={starts.has(q.id)} />
               </Fragment>
             ))}
           </div>
