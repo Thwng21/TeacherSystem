@@ -256,7 +256,14 @@ const splitPipe = (line: string) => {
   const i = line.indexOf('|');
   return i < 0 ? [line.trim(), ''] : [line.slice(0, i).trim(), line.slice(i + 1).trim()];
 };
-const lines = (s: string) => s.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+/** Bỏ thứ AI hay tự thêm: số thứ tự đầu dòng ("1. ", "2) "), gạch đầu dòng "- ", dòng ``` */
+const lines = (s: string) =>
+  s
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !/^```/.test(l))
+    .map((l) => l.replace(/^(\d{1,3}[.)]|-)\s+/, '').trim())
+    .filter(Boolean);
 const blocks = (s: string) =>
   s
     .split(/\r?\n\s*\r?\n/)

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Eye, Save, Wand2 } from 'lucide-react';
 import { GAME_TEMPLATE_INFO, gradeGame, validateGameData, type GameData, type GameTemplate } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
@@ -35,6 +35,11 @@ function compact(template: GameTemplate, data: GameData): GameData {
         .filter((it) => Object.entries(it).some(([kk, v]) => kk !== 'answer' && (typeof v === 'string' ? v : Array.isArray(v) ? v.some((x) => String(x).trim()) : false)));
     }
   }
+  // Phân loại nhanh: bỏ dòng thẻ trống, bỏ nhóm trống hoàn toàn
+  if (Array.isArray(d.groups))
+    d.groups = (d.groups as { name?: string; items?: string[] }[])
+      .map((g) => ({ name: String(g.name ?? '').trim(), items: (g.items ?? []).map((x) => String(x).trim()).filter(Boolean) }))
+      .filter((g) => g.name || g.items.length);
   return d as unknown as GameData;
 }
 
@@ -45,6 +50,7 @@ export function GameForm({
   submitLabel,
   onSubmit,
   showSample = false,
+  below,
 }: {
   template: GameTemplate;
   initial: GameFormValue;
@@ -52,6 +58,8 @@ export function GameForm({
   submitLabel: string;
   onSubmit: (v: GameFormValue) => Promise<void> | void;
   showSample?: boolean;
+  /** Khối thêm dưới phần nội dung (vd giao luôn cho lớp khi tạo mới) */
+  below?: ReactNode;
 }) {
   const info = GAME_TEMPLATE_INFO[template];
   const Icon = TEMPLATE_ICON[template];
@@ -92,6 +100,7 @@ export function GameForm({
           </div>
           <GameEditor template={template} value={v.data} onChange={(data) => set({ data })} />
         </div>
+        {below}
       </div>
 
       <aside className="space-y-5 lg:sticky lg:top-20 lg:self-start">
