@@ -13,7 +13,7 @@ import {
 } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
-import { ReflexQuizPlayer, SpotPlayer } from './reflex-players';
+import { ReflexQuizPlayer, SpotPlayer, TypeAnswerPlayer } from './reflex-players';
 
 export interface PlayerProps<T extends GameTemplate> {
   data: GameDataMap[T];
@@ -664,5 +664,7 @@ export function TemplatePlayer({ template, data, showFeedback, onFinish }: { tem
       return <ReflexQuizPlayer mode={template} data={data as GameDataMap['BALLOONS']} {...p} />;
     case 'SPOT':
       return <SpotPlayer data={data as GameDataMap['SPOT']} {...p} />;
+    case 'TYPE_ANSWER':
+      return <TypeAnswerPlayer data={data as GameDataMap['TYPE_ANSWER']} {...p} />;
   }
 }

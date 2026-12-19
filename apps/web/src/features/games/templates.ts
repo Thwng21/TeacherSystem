@@ -1,4 +1,4 @@
-import { Brain, CircleCheckBig, CloudRain, Hammer, Layers, ListOrdered, PartyPopper, Puzzle, ScanSearch, Shuffle, TextCursorInput, Zap, type LucideIcon } from 'lucide-react';
+import { Brain, CircleCheckBig, CloudRain, Hammer, Keyboard, Layers, ListOrdered, PartyPopper, Puzzle, ScanSearch, Shuffle, TextCursorInput, Zap, type LucideIcon } from 'lucide-react';
 import { isPairLike, isQuizLike, type GameData, type GameDataMap, type GameTemplate, type GameTemplateInfo } from '@teacheros/shared';
 
 export const TEMPLATE_ICON: Record<GameTemplate, LucideIcon> = {
@@ -14,6 +14,7 @@ export const TEMPLATE_ICON: Record<GameTemplate, LucideIcon> = {
   RAIN: CloudRain,
   WHACK: Hammer,
   SPOT: ScanSearch,
+  TYPE_ANSWER: Keyboard,
 };
 
 /** Lớp màu Tailwind theo màu của mẫu. */
@@ -132,6 +133,16 @@ export const SAMPLE_DATA: { [K in GameTemplate]: GameDataMap[K] } = {
       { left: 'Chuột', right: 'Trỏ và nhấp chọn' },
     ],
   },
+  TYPE_ANSWER: {
+    secondsPerItem: 20,
+    ignoreAccents: true,
+    items: [
+      { prompt: 'Thiết bị dùng để gõ chữ vào máy tính?', answer: 'bàn phím|keyboard' },
+      { prompt: '1 byte bằng bao nhiêu bit?', answer: '8|tám' },
+      { prompt: 'Phím tắt dùng để sao chép?', answer: 'Ctrl + C|Ctrl+C|Ctrl C' },
+      { prompt: 'Bộ nhớ bị mất dữ liệu khi tắt máy là bộ nhớ gì?', answer: 'RAM|bộ nhớ trong', explain: 'RAM là bộ nhớ tạm thời.' },
+    ],
+  },
 };
 
 export function emptyData(t: GameTemplate): GameData {
@@ -140,6 +151,8 @@ export function emptyData(t: GameTemplate): GameData {
     case 'RAIN':
     case 'WHACK':
       return { secondsPerItem: 12, items: [{ prompt: '', options: ['', '', '', ''], answer: 0 }] };
+    case 'TYPE_ANSWER':
+      return { secondsPerItem: 20, ignoreAccents: true, items: [{ prompt: '', answer: '' }] };
     case 'SPOT':
       return { secondsPerItem: 15, pairs: [{ left: '', right: '' }, { left: '', right: '' }, { left: '', right: '' }] };
     case 'QUIZ':
@@ -190,6 +203,10 @@ export const BULK_HELP: Record<GameTemplate, { hint: string; example: string }> 
     example: 'Phím tắt dán?\n*Ctrl + V\nCtrl + C\nCtrl + S',
   },
   SPOT: { hint: 'Mỗi dòng một cặp: từ / khái niệm | thẻ cần tìm (thẻ ngắn, không trùng nhau). Nên có từ 6 cặp trở lên.', example: 'CPU | Bộ xử lý trung tâm\nRAM | Bộ nhớ tạm thời\nLoa | Phát âm thanh' },
+  TYPE_ANSWER: {
+    hint: 'Mỗi dòng: câu hỏi | đáp án | cách viết khác (nếu có)… Đáp án nên ngắn: một từ, một cụm hoặc một con số.',
+    example: 'Thiết bị dùng để gõ chữ? | bàn phím | keyboard\n1 byte bằng bao nhiêu bit? | 8 | tám',
+  },
 };
 
 const splitPipe = (line: string) => {
@@ -233,6 +250,11 @@ export function parseBulk(t: GameTemplate, text: string): unknown[] {
       });
     case 'FILL_BLANK':
       return lines(text).map((l) => ({ text: l }));
+    case 'TYPE_ANSWER':
+      return lines(text).map((l) => {
+        const [prompt, ...ans] = l.split('|').map((x) => x.trim());
+        return { prompt, answer: ans.filter(Boolean).join('|') };
+      });
     case 'ORDERING':
       return blocks(text).map(([prompt, ...steps]) => ({ prompt, steps }));
     case 'FLASHCARDS':
@@ -248,7 +270,51 @@ export function listKey(t: GameTemplate): 'items' | 'pairs' | 'cards' {
   return isPairLike(t) ? 'pairs' : t === 'FLASHCARDS' ? 'cards' : 'items';
 }
 
+// ───────────────────── Prompt cho AI soạn trò chơi ─────────────────────
+
+/** Yêu cầu nội dung riêng cho từng mẫu, để AI soạn đúng "chất" của trò chơi. */
+const AI_CONTENT: Record<GameTemplate, string> = {
+  QUIZ: 'câu hỏi trắc nghiệm, mỗi câu 4 phương án, chỉ 1 đáp án đúng; phương án sai phải hợp lý (lỗi học sinh hay mắc), không dùng "Tất cả đều đúng"',
+  TRUE_FALSE: 'nhận định Đúng/Sai, khoảng một nửa đúng một nửa sai; nhận định sai nên nhắm vào quan niệm sai phổ biến của học sinh',
+  MATCHING: 'cặp ghép đôi (thuật ngữ — ý nghĩa, thiết bị — chức năng…); vế phải không trùng nhau',
+  MEMORY: 'cặp thẻ (tối đa 12 cặp); cả hai vế thật ngắn để vừa thẻ',
+  SCRAMBLE: 'từ khóa (1–2 từ, không quá 15 chữ cái, viết IN HOA) kèm gợi ý ngắn',
+  FILL_BLANK: 'câu điền khuyết; từ cần điền là từ khóa quan trọng; nếu có nhiều cách viết thì ghi [cách 1|cách 2]',
+  ORDERING: 'bài sắp xếp thứ tự, mỗi bài 4–7 bước có trình tự rõ ràng, duy nhất',
+  FLASHCARDS: 'thẻ ghi nhớ: mặt trước là câu hỏi/thuật ngữ, mặt sau là câu trả lời ngắn gọn',
+  BALLOONS: 'câu hỏi trắc nghiệm NGẮN để đọc nhanh, mỗi câu 4 phương án RẤT NGẮN (1–4 từ, vừa trên quả bóng), chỉ 1 đáp án đúng',
+  RAIN: 'câu hỏi trắc nghiệm NGẮN, mỗi câu 4 phương án RẤT NGẮN (1–4 từ), chỉ 1 đáp án đúng',
+  WHACK: 'câu hỏi trắc nghiệm NGẮN, mỗi câu 3–4 phương án CỰC NGẮN (1–3 từ), chỉ 1 đáp án đúng',
+  SPOT: 'cặp "khái niệm | thẻ cần tìm"; thẻ vế phải ngắn (tối đa 6 từ) và KHÔNG được trùng nhau; nên từ 8 cặp trở lên',
+  TYPE_ANSWER: 'câu hỏi trả lời ngắn: đáp án chỉ là một từ, một cụm từ hoặc một con số rõ ràng, duy nhất; liệt kê thêm các cách viết khác vẫn được chấp nhận (viết tắt, tiếng Anh, chữ số/chữ)',
+};
+
+/** Prompt để thầy cô dán vào ChatGPT / Gemini / Claude… rồi dán kết quả vào "Dán nhanh". */
+export function gamePrompt(t: GameTemplate, info: GameTemplateInfo, o: { topic: string; grade: string; count: number; level: string }): string {
+  const help = BULK_HELP[t];
+  return [
+    `Bạn là giáo viên giỏi, hãy soạn nội dung cho trò chơi học tập "${info.name}" (${info.tagline.toLowerCase()}).`,
+    '',
+    `- Chủ đề / bài học: ${o.topic.trim() || '(thầy cô ghi chủ đề vào đây)'}`,
+    o.grade.trim() ? `- Đối tượng: học sinh ${o.grade.trim()}` : null,
+    `- Số lượng: ${o.count} ${t === 'ORDERING' ? 'bài' : isPairLike(t) ? 'cặp' : t === 'FLASHCARDS' ? 'thẻ' : t === 'SCRAMBLE' ? 'từ' : 'câu'}`,
+    `- Mức độ: ${o.level}`,
+    `- Nội dung: ${AI_CONTENT[t]}.`,
+    '- Kiến thức chính xác, đúng chương trình, dùng tiếng Việt chuẩn, ngắn gọn, phù hợp lứa tuổi.',
+    '',
+    'ĐỊNH DẠNG BẮT BUỘC (để dán thẳng vào phần mềm):',
+    help.hint,
+    '',
+    'Ví dụ đúng định dạng:',
+    help.example,
+    '',
+    'Chỉ trả về nội dung theo đúng định dạng trên: không đánh số thứ tự, không tiêu đề, không giải thích, không dùng markdown hay ký hiệu ```.',
+  ]
+    .filter((l): l is string => l !== null)
+    .join('\n');
+}
+
 /** Mẫu có đặt thời gian mỗi câu. */
 export function isTimed(t: GameTemplate) {
-  return isQuizLike(t) || t === 'TRUE_FALSE' || t === 'SPOT';
+  return isQuizLike(t) || t === 'TRUE_FALSE' || t === 'SPOT' || t === 'TYPE_ANSWER';
 }

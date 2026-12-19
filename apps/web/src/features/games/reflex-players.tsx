@@ -7,8 +7,8 @@
  * Chuyển động chạy bằng requestAnimationFrame và ghi thẳng transform vào phần tử (không render lại React mỗi khung hình).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check, Flame, Timer, Trophy, Volume2, VolumeX, X } from 'lucide-react';
-import { shuffle, type GameAnswerMap, type GameDataMap } from '@teacheros/shared';
+import { Check, CornerDownLeft, Flame, SkipForward, Timer, Trophy, Volume2, VolumeX, X } from 'lucide-react';
+import { MAX_GAME_SPEED, MIN_GAME_SPEED, shuffle, typedAnswerAccepts, type GameAnswerMap, type GameDataMap } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 
@@ -245,7 +245,7 @@ function useRounds({ count, seconds, showFeedback, answer, onFinish }: { count: 
 
 const optWidth = (text: string, min: number, max: number) => Math.max(min, Math.min(max, 56 + text.length * 6.2));
 
-function BalloonArena({ options, onPick, reveal, level, showFeedback }: { options: Opt[]; onPick: (k: number) => void; reveal: Reveal; level: number; showFeedback: boolean }) {
+function BalloonArena({ options, onPick, reveal, level, showFeedback, speed = 1 }: { options: Opt[]; onPick: (k: number) => void; reveal: Reveal; level: number; showFeedback: boolean; speed?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const els = useRef<(HTMLButtonElement | null)[]>([]);
   const frozen = useRef(false);
@@ -256,7 +256,7 @@ function BalloonArena({ options, onPick, reveal, level, showFeedback }: { option
     if (!b) return;
     const W0 = b.clientWidth;
     const H0 = b.clientHeight;
-    const slow = prefersReduced() ? 0.4 : 1;
+    const slow = (prefersReduced() ? 0.4 : 1) * speed;
     // Bóng xuất hiện rải khắp sân, mỗi quả bay một hướng, tốc độ tăng dần theo câu
     const st = options.map((_, n) => {
       const el = els.current[n];
@@ -310,7 +310,7 @@ function BalloonArena({ options, onPick, reveal, level, showFeedback }: { option
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [options, level]);
+  }, [options, level, speed]);
 
   return (
     <div ref={box} className="relative h-[min(62vh,540px)] min-h-[340px] overflow-hidden rounded-sm border border-sky-200 bg-gradient-to-b from-sky-100 via-sky-50 to-white">
@@ -357,7 +357,7 @@ function BalloonArena({ options, onPick, reveal, level, showFeedback }: { option
 
 // ───────────────────────────── Sân chơi: mưa đáp án ─────────────────────────────
 
-function RainArena({ options, onPick, reveal, level, showFeedback }: { options: Opt[]; onPick: (k: number) => void; reveal: Reveal; level: number; showFeedback: boolean }) {
+function RainArena({ options, onPick, reveal, level, showFeedback, speed = 1 }: { options: Opt[]; onPick: (k: number) => void; reveal: Reveal; level: number; showFeedback: boolean; speed?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const els = useRef<(HTMLButtonElement | null)[]>([]);
   const frozen = useRef(false);
@@ -367,7 +367,7 @@ function RainArena({ options, onPick, reveal, level, showFeedback }: { options: 
   useEffect(() => {
     const b = box.current;
     if (!b) return;
-    const slow = prefersReduced() ? 0.5 : 1;
+    const slow = (prefersReduced() ? 0.5 : 1) * speed;
     const H0 = b.clientHeight;
     // Rơi hết chiều cao sân trong ~3,6 giây, nhanh dần theo câu
     const fall = () => (b.clientHeight / Math.max(1.6, 3.6 - Math.min(level, 12) * 0.15)) * (0.8 + Math.random() * 0.45) * slow;
@@ -403,7 +403,7 @@ function RainArena({ options, onPick, reveal, level, showFeedback }: { options: 
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [options, level, lanes]);
+  }, [options, level, lanes, speed]);
 
   return (
     <div ref={box} className="relative h-[min(62vh,540px)] min-h-[340px] overflow-hidden rounded-sm border border-navy-700/30 bg-gradient-to-b from-navy-900 via-navy-800 to-sky-700">
@@ -449,7 +449,7 @@ function RainArena({ options, onPick, reveal, level, showFeedback }: { options: 
 
 type Mole = { k: number; until: number };
 
-function WhackArena({ options, onPick, reveal, level, showFeedback, answer }: { options: Opt[]; onPick: (k: number) => void; reveal: Reveal; level: number; showFeedback: boolean; answer: number }) {
+function WhackArena({ options, onPick, reveal, level, showFeedback, answer, speed = 1 }: { options: Opt[]; onPick: (k: number) => void; reveal: Reveal; level: number; showFeedback: boolean; answer: number; speed?: number }) {
   const [holes, setHoles] = useState<(Mole | null)[]>(() => Array(9).fill(null));
   const state = useRef({ holes: Array<Mole | null>(9).fill(null), next: 0, sinceRight: 0 });
   const frozen = useRef(false);
@@ -460,7 +460,8 @@ function WhackArena({ options, onPick, reveal, level, showFeedback, answer }: { 
     s.holes = Array(9).fill(null);
     s.next = performance.now() + 250;
     s.sinceRight = 0;
-    const slow = prefersReduced() ? 1.5 : 1;
+    // Thời gian thò lên: tốc độ cao = ngắn hơn
+    const slow = (prefersReduced() ? 1.5 : 1) / speed;
     const upMs = () => Math.max(750, 1550 - Math.min(level, 12) * 60) * slow * (0.85 + Math.random() * 0.3);
     const t = window.setInterval(() => {
       if (frozen.current) return;
@@ -492,7 +493,7 @@ function WhackArena({ options, onPick, reveal, level, showFeedback, answer }: { 
       if (changed) setHoles(s.holes);
     }, 80);
     return () => window.clearInterval(t);
-  }, [options, level, answer]);
+  }, [options, level, answer, speed]);
 
   const text = (k: number) => options.find((o) => o.k === k)?.text ?? '';
   return (
@@ -553,7 +554,8 @@ export function ReflexQuizPlayer({ mode, data, showFeedback, onFinish }: { mode:
 
   if (g.done) return <Summary score={g.score} correct={g.correct} total={items.length} best={g.best} onDone={g.finish} />;
   const label = mode === 'BALLOONS' ? 'Bắn quả bóng mang đáp án đúng' : mode === 'RAIN' ? 'Hứng đáp án đúng trước khi chạm đất' : 'Đập con mang đáp án đúng';
-  const arena = { options, onPick: (k: number) => g.pick(k), reveal: g.reveal, level: g.r, showFeedback };
+  const speed = Math.min(MAX_GAME_SPEED, Math.max(MIN_GAME_SPEED, Number(data.speed) || 1));
+  const arena = { options, onPick: (k: number) => g.pick(k), reveal: g.reveal, level: g.r, showFeedback, speed };
   return (
     <div className="space-y-3">
       <Hud label={label} target={item.prompt} index={g.r} total={items.length} leftMs={g.leftMs} totalMs={g.totalMs} score={g.score} combo={g.combo} flash={g.flash} sound={g.sound} />
@@ -654,6 +656,99 @@ export function SpotPlayer({ data, showFeedback, onFinish }: { data: GameDataMap
         })}
       </div>
       <p className="text-center text-[12.5px] text-muted">Còn {pairs.length - g.r - (g.reveal ? 1 : 0)} thẻ cần tìm · bảng xáo lại sau mỗi lượt</p>
+    </div>
+  );
+}
+
+// ───────────────────────────── Trả lời nhanh (tự gõ) ─────────────────────────────
+
+/**
+ * Học sinh tự gõ câu trả lời ngắn trong thời gian giới hạn. Dùng chung bộ đếm lượt `useRounds`:
+ * lượt "đúng" ghi 1, "sai" ghi 0. Câu chữ thật được giữ riêng và gửi lên để máy chủ chấm lại.
+ */
+export function TypeAnswerPlayer({ data, showFeedback, onFinish }: { data: GameDataMap['TYPE_ANSWER']; showFeedback: boolean; onFinish: (a: GameAnswerMap['TYPE_ANSWER']) => void }) {
+  const items = data.items;
+  const texts = useRef<string[]>(items.map(() => ''));
+  const g = useRounds({ count: items.length, seconds: data.secondsPerItem || 20, showFeedback, answer: () => 1, onFinish: () => onFinish(texts.current) });
+  const [text, setText] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const item = items[g.id];
+
+  // Sang câu mới: xoá ô nhập và đặt con trỏ sẵn để gõ ngay
+  useEffect(() => {
+    setText('');
+    input.current?.focus();
+  }, [g.r]);
+
+  if (g.done) return <Summary score={g.score} correct={g.correct} total={items.length} best={g.best} onDone={g.finish} />;
+  const submit = (value: string) => {
+    if (g.reveal) return;
+    texts.current[g.id] = value.slice(0, 300);
+    g.pick(typedAnswerAccepts(item.answer, value, !!data.ignoreAccents) ? 1 : 0);
+  };
+  const expected = item.answer.split('|')[0].trim();
+  const rv = g.reveal;
+  return (
+    <div className="space-y-3">
+      <Hud label="Gõ câu trả lời" target={item.prompt} index={g.r} total={items.length} leftMs={g.leftMs} totalMs={g.totalMs} score={g.score} combo={g.combo} flash={g.flash} sound={g.sound} />
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (text.trim()) submit(text);
+        }}
+        className={cn(
+          'rounded-sm border-2 bg-white p-4 transition-colors sm:p-6',
+          !rv ? 'border-teal-600/40' : rv.ok ? 'border-positive bg-positive-soft/40' : 'animate-shake border-critical bg-critical-soft/40',
+        )}
+      >
+        <label htmlFor="type-answer" className="sr-only">
+          Câu trả lời
+        </label>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            id="type-answer"
+            ref={input}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            disabled={!!rv}
+            maxLength={300}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            placeholder="Gõ đáp án rồi nhấn Enter…"
+            className="h-14 min-w-0 flex-1 rounded-sm border border-ivory-300 bg-white px-4 text-[20px] font-semibold text-navy-900 outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-600/20 disabled:bg-transparent"
+          />
+          <div className="flex gap-2">
+            <Button type="submit" disabled={!!rv || !text.trim()} className="h-14 flex-1 bg-teal-600 px-6 text-[16px] hover:bg-teal-600/90 sm:flex-none">
+              <CornerDownLeft aria-hidden className="size-5" /> Trả lời
+            </Button>
+            <Button type="button" variant="secondary" disabled={!!rv} onClick={() => submit('')} className="h-14" aria-label="Bỏ qua câu này" title="Bỏ qua">
+              <SkipForward aria-hidden className="size-5" />
+            </Button>
+          </div>
+        </div>
+        <div className="mt-3 min-h-6 text-[15px]" aria-live="polite">
+          {rv?.ok && (
+            <p className="flex animate-pop items-center gap-1.5 font-semibold text-positive">
+              <Check aria-hidden className="size-5" /> Chính xác!
+            </p>
+          )}
+          {rv && !rv.ok && (
+            <p className="flex animate-pop flex-wrap items-center gap-1.5">
+              {rv.k === null ? <Timer aria-hidden className="size-5 text-critical" /> : <X aria-hidden className="size-5 text-critical" />}
+              <span className="font-semibold text-critical">{rv.k === null ? 'Hết giờ!' : texts.current[g.id] ? 'Chưa đúng.' : 'Bỏ qua.'}</span>
+              {showFeedback && (
+                <>
+                  Đáp án: <b className="text-positive">{expected}</b>
+                </>
+              )}
+            </p>
+          )}
+          {rv && showFeedback && item.explain && <p className="mt-1 text-[13.5px] text-muted">{item.explain}</p>}
+          {!rv && <p className="text-[12.5px] text-subtle">Không phân biệt chữ hoa / thường{data.ignoreAccents ? ', gõ không dấu cũng được' : ''}. Trả lời càng nhanh càng nhiều điểm.</p>}
+        </div>
+      </form>
     </div>
   );
 }

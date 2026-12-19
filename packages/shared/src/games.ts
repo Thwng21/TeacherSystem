@@ -4,7 +4,7 @@
  * nên điểm lưu vào CSDL không phụ thuộc vào con số trình duyệt gửi lên.
  */
 
-export const GAME_TEMPLATES = ['QUIZ', 'TRUE_FALSE', 'MATCHING', 'MEMORY', 'SCRAMBLE', 'FILL_BLANK', 'ORDERING', 'FLASHCARDS', 'BALLOONS', 'RAIN', 'WHACK', 'SPOT'] as const;
+export const GAME_TEMPLATES = ['QUIZ', 'TRUE_FALSE', 'MATCHING', 'MEMORY', 'SCRAMBLE', 'FILL_BLANK', 'ORDERING', 'FLASHCARDS', 'BALLOONS', 'RAIN', 'WHACK', 'SPOT', 'TYPE_ANSWER'] as const;
 /** Trò chơi phản xạ dùng dữ liệu trắc nghiệm (câu hỏi + phương án) giống `QUIZ`. */
 export const REFLEX_QUIZ_TEMPLATES = ['BALLOONS', 'RAIN', 'WHACK'] as const;
 export type ReflexQuizTemplate = (typeof REFLEX_QUIZ_TEMPLATES)[number];
@@ -43,6 +43,24 @@ export interface OrderingItem {
   /** Các bước theo thứ tự ĐÚNG */
   steps: string[];
 }
+/** Câu hỏi trả lời ngắn: học sinh tự gõ đáp án. */
+export interface AnswerItem {
+  prompt: string;
+  /** Đáp án đúng; nhiều cách viết được chấp nhận ngăn bằng "|": "RAM|bộ nhớ trong" */
+  answer: string;
+  explain?: string;
+}
+/** Hệ số tốc độ của trò chơi phản xạ: 1 = bình thường, nhỏ hơn = chậm hơn, lớn hơn = nhanh hơn. */
+export const GAME_SPEEDS = [
+  { value: 0.6, label: 'Rất chậm' },
+  { value: 0.8, label: 'Chậm' },
+  { value: 1, label: 'Bình thường' },
+  { value: 1.3, label: 'Nhanh' },
+  { value: 1.7, label: 'Rất nhanh' },
+] as const;
+export const MIN_GAME_SPEED = 0.5;
+export const MAX_GAME_SPEED = 2;
+
 export interface FlashcardItem {
   front: string;
   back: string;
@@ -57,10 +75,12 @@ export interface GameDataMap {
   FILL_BLANK: { items: FillItem[] };
   ORDERING: { items: OrderingItem[] };
   FLASHCARDS: { cards: FlashcardItem[] };
-  BALLOONS: { items: QuizItem[]; secondsPerItem?: number };
-  RAIN: { items: QuizItem[]; secondsPerItem?: number };
-  WHACK: { items: QuizItem[]; secondsPerItem?: number };
+  BALLOONS: { items: QuizItem[]; secondsPerItem?: number; speed?: number };
+  RAIN: { items: QuizItem[]; secondsPerItem?: number; speed?: number };
+  WHACK: { items: QuizItem[]; secondsPerItem?: number; speed?: number };
   SPOT: { pairs: PairItem[]; secondsPerItem?: number };
+  /** ignoreAccents: chấp nhận gõ không dấu ("bo nho" = "bộ nhớ") */
+  TYPE_ANSWER: { items: AnswerItem[]; secondsPerItem?: number; ignoreAccents?: boolean };
 }
 export type GameData = GameDataMap[GameTemplate];
 
@@ -83,6 +103,8 @@ export interface GameAnswerMap {
   WHACK: (number | null)[];
   /** Với mỗi cặp i: chỉ số cặp của thẻ học sinh bấm ĐẦU TIÊN (null = hết giờ) */
   SPOT: (number | null)[];
+  /** Câu học sinh gõ cho mỗi câu hỏi ('' = bỏ trống / hết giờ) */
+  TYPE_ANSWER: string[];
 }
 export type GameAnswers = GameAnswerMap[GameTemplate];
 
@@ -236,6 +258,16 @@ export const GAME_TEMPLATE_INFO: Record<GameTemplate, GameTemplateInfo> = {
     color: 'grape',
     minItems: 3,
   },
+  TYPE_ANSWER: {
+    code: 'TYPE_ANSWER',
+    name: 'Trả lời nhanh',
+    tagline: 'Tự gõ câu trả lời ngắn trước khi hết giờ',
+    description: 'Không có phương án gợi ý: học sinh phải nhớ và tự gõ đáp án (một từ, một cụm, một con số). Chấp nhận nhiều cách viết, không phân biệt hoa thường, có thể cho phép gõ không dấu. Trả lời càng nhanh càng nhiều điểm.',
+    pedagogy: 'Học thuộc · Tự luận ngắn',
+    icon: 'Keyboard',
+    color: 'teal',
+    minItems: 1,
+  },
 };
 
 // ───────────────────────────── Tiện ích ─────────────────────────────
@@ -269,6 +301,22 @@ export function parseFillText(text: string): { parts: string[]; blanks: string[]
 function blankAccepts(expected: string, given: string): boolean {
   const g = normalizeAnswer(given);
   return expected.split('|').some((alt) => normalizeAnswer(alt) === g && g !== '');
+}
+
+/** Bỏ dấu tiếng Việt: "Bộ nhớ" → "bo nho". */
+export function stripAccents(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').normalize('NFC');
+}
+
+/** So đáp án gõ tay của "Trả lời nhanh": bỏ dấu câu ở hai đầu, tuỳ chọn bỏ dấu thanh. */
+export function typedAnswerAccepts(expected: string, given: string, ignoreAccents = false): boolean {
+  const norm = (s: string) => {
+    let v = normalizeAnswer(s).replace(/^[\s.,;:!?"'“”‘’()]+|[\s.,;:!?"'“”‘’()]+$/g, '');
+    if (ignoreAccents) v = stripAccents(v);
+    return v;
+  };
+  const g = norm(given);
+  return g !== '' && expected.split('|').some((alt) => norm(alt) === g);
 }
 
 function round2(n: number): number {
@@ -320,6 +368,12 @@ export function validateGameData(template: GameTemplate, raw: unknown): string[]
         if (opts.length < 2 || opts.length > 6) errors.push(`Câu ${i + 1}: cần 2–6 phương án`);
         if (opts.some((o) => !str(o, 300))) errors.push(`Câu ${i + 1}: có phương án để trống`);
         if (typeof it.answer !== 'number' || it.answer < 0 || it.answer >= opts.length) errors.push(`Câu ${i + 1}: chưa chọn đáp án đúng`);
+      });
+      break;
+    case 'TYPE_ANSWER':
+      list('items').forEach((it, i) => {
+        if (!str(it.prompt, 1000)) errors.push(`Câu ${i + 1}: thiếu nội dung câu hỏi`);
+        if (!str(it.answer, 300) || !String(it.answer).split('|').some((a) => a.trim())) errors.push(`Câu ${i + 1}: chưa có đáp án`);
       });
       break;
     case 'TRUE_FALSE':
@@ -374,6 +428,10 @@ export function validateGameData(template: GameTemplate, raw: unknown): string[]
       });
       break;
   }
+  if (data.speed !== undefined && (typeof data.speed !== 'number' || !(data.speed >= MIN_GAME_SPEED && data.speed <= MAX_GAME_SPEED)))
+    errors.push(`Tốc độ phải trong khoảng ${MIN_GAME_SPEED}–${MAX_GAME_SPEED}`);
+  if (data.secondsPerItem !== undefined && (typeof data.secondsPerItem !== 'number' || data.secondsPerItem < 0 || data.secondsPerItem > 600))
+    errors.push('Thời gian mỗi câu phải từ 0 đến 600 giây');
   return [...new Set(errors)].slice(0, 20);
 }
 
@@ -398,6 +456,15 @@ export function gradeGame(template: GameTemplate, data: GameData, answers: unkno
       d.items.forEach((it, i) => {
         const g = a[i];
         push(g === it.answer, it.options[it.answer] ?? '', typeof g === 'number' ? (it.options[g] ?? '') : '(bỏ trống)');
+      });
+      break;
+    }
+    case 'TYPE_ANSWER': {
+      const d = data as GameDataMap['TYPE_ANSWER'];
+      const a = asArray<string>(answers);
+      d.items.forEach((it, i) => {
+        const g = typeof a[i] === 'string' ? a[i].slice(0, 300) : '';
+        push(typedAnswerAccepts(it.answer, g, !!d.ignoreAccents), it.answer.split('|')[0].trim(), g.trim() || '(bỏ trống)');
       });
       break;
     }

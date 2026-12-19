@@ -1,15 +1,18 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, ClipboardPaste, Copy, Plus, Trash2, X } from 'lucide-react';
-import { parseFillText, type GameData, type GameDataMap, type GameTemplate } from '@teacheros/shared';
+import { ArrowDown, ArrowUp, ClipboardPaste, Copy, Gauge, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { GAME_SPEEDS, GAME_TEMPLATE_INFO, parseFillText, type GameData, type GameDataMap, type GameTemplate } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Select, Textarea } from '@/components/ui/field';
 import { cn } from '@/lib/cn';
-import { BULK_HELP, emptyData, isTimed, listKey, parseBulk } from './templates';
+import { BULK_HELP, emptyData, gamePrompt, isTimed, listKey, parseBulk } from './templates';
 
 const isReflex = (t: GameTemplate) => t === 'BALLOONS' || t === 'RAIN' || t === 'WHACK' || t === 'SPOT';
+/** Trò chơi có vật thể chuyển động: chỉnh được tốc độ bay / rơi / thò lên. */
+const hasSpeed = (t: GameTemplate) => t === 'BALLOONS' || t === 'RAIN' || t === 'WHACK';
 
 type AnyItem = Record<string, unknown>;
 
@@ -26,6 +29,7 @@ const ITEM_LABEL: Record<GameTemplate, string> = {
   RAIN: 'Câu hỏi',
   WHACK: 'Câu hỏi',
   SPOT: 'Cặp',
+  TYPE_ANSWER: 'Câu hỏi',
 };
 
 function Row({ index, label, onUp, onDown, onRemove, onCopy, children, first, last }: {
@@ -150,6 +154,34 @@ function ItemFields({ template, item, set, index }: { template: GameTemplate; it
           <Input aria-label="Vế phải" value={str('right')} onChange={(e) => set({ right: e.target.value })} placeholder={template === 'MEMORY' ? 'Thẻ B (cặp với A)' : template === 'SPOT' ? 'Thẻ cần tìm (ngắn gọn)' : 'Vế phải (ý nghĩa)'} className="h-9" />
         </div>
       );
+    case 'TYPE_ANSWER': {
+      const [main = '', ...alts] = str('answer').split('|');
+      const compose = (m: string, a: string) => [m, ...a.split('|')].map((x) => x.trim()).filter(Boolean).join('|');
+      return (
+        <>
+          <Textarea aria-label={`Nội dung câu hỏi ${index + 1}`} rows={2} value={str('prompt')} onChange={(e) => set({ prompt: e.target.value })} placeholder="Câu hỏi — học sinh tự gõ câu trả lời ngắn" className="min-h-0" />
+          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+            <Input
+              aria-label="Đáp án đúng"
+              value={main}
+              onChange={(e) => set({ answer: [e.target.value, ...alts].join('|') })}
+              onBlur={() => set({ answer: compose(main, alts.join('|')) })}
+              placeholder="Đáp án đúng"
+              className="h-9 border-positive/60 bg-positive-soft/30 font-medium"
+            />
+            <Input
+              aria-label="Cách viết khác được chấp nhận"
+              value={alts.join('|')}
+              onChange={(e) => set({ answer: [main, e.target.value].join('|') })}
+              onBlur={() => set({ answer: compose(main, alts.join('|')) })}
+              placeholder="Cách viết khác (ngăn bằng |), VD: keyboard|ban phim"
+              className="h-9"
+            />
+          </div>
+          <Input aria-label="Giải thích" value={str('explain')} onChange={(e) => set({ explain: e.target.value || undefined })} placeholder="Giải thích (không bắt buộc) — hiện sau khi trả lời" className="h-9" />
+        </>
+      );
+    }
     case 'SCRAMBLE':
       return (
         <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
@@ -213,6 +245,12 @@ export function GameEditor({ template, value, onChange }: { template: GameTempla
   const [bulk, setBulk] = useState('');
   const blank = () => ((emptyData(template) as unknown as Record<string, AnyItem[]>)[key][0]);
   const timed = isTimed(template);
+  const [aiOpen, setAiOpen] = useState(false);
+  const secs = (value as GameDataMap['QUIZ']).secondsPerItem ?? 0;
+  const base = isReflex(template) ? [5, 8, 10, 12, 15, 20, 25, 30, 45, 60] : template === 'TYPE_ANSWER' ? [8, 10, 15, 20, 30, 45, 60, 90, 120] : [0, 10, 15, 20, 30, 45, 60, 90, 120];
+  const timeChoices = base.includes(secs) ? base : [...base, secs].sort((a, b) => (a || 1e9) - (b || 1e9));
+  const speed = Number((value as GameDataMap['BALLOONS']).speed ?? 1);
+  const speedChoices: { value: number; label: string }[] = GAME_SPEEDS.some((s) => s.value === speed) ? [...GAME_SPEEDS] : [...GAME_SPEEDS, { value: speed, label: `×${speed}` }];
 
   const applyBulk = (mode: 'append' | 'replace') => {
     const parsed = parseBulk(template, bulk) as AnyItem[];
@@ -229,27 +267,68 @@ export function GameEditor({ template, value, onChange }: { template: GameTempla
         <span className="text-[13px] text-muted">
           <b className="tabular text-ink">{items.length}</b> {ITEM_LABEL[template].toLowerCase()}
         </span>
-        {timed && (
-          <label className="ml-auto flex items-center gap-2 text-[13px] text-muted">
-            Thời gian mỗi câu
-            <Select
-              aria-label="Thời gian mỗi câu"
-              value={(value as GameDataMap['QUIZ']).secondsPerItem ?? 0}
-              onChange={(e) => onChange({ ...value, secondsPerItem: Number(e.target.value) } as GameData)}
-              className="h-8 w-32"
-            >
-              {(isReflex(template) ? [5, 8, 10, 12, 15, 20, 30] : [0, 10, 15, 20, 30, 45, 60, 90]).map((s) => (
-                <option key={s} value={s}>
-                  {s ? `${s} giây` : 'Không giới hạn'}
-                </option>
-              ))}
-            </Select>
-          </label>
-        )}
-        <Button variant="secondary" size="sm" onClick={() => setBulkOpen(true)} className={timed ? '' : 'ml-auto'}>
-          <ClipboardPaste aria-hidden className="size-3.5" /> Dán nhanh nhiều mục
-        </Button>
+        <span className="ml-auto flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={() => setAiOpen(true)} className="border-grape-600/40 text-grape-600">
+            <Sparkles aria-hidden className="size-3.5" /> Prompt cho AI soạn
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setBulkOpen(true)}>
+            <ClipboardPaste aria-hidden className="size-3.5" /> Dán nhanh nhiều mục
+          </Button>
+        </span>
       </div>
+
+      {(timed || hasSpeed(template)) && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-sm border border-ivory-300 bg-ivory-50 px-3 py-2">
+          {timed && (
+            <label className="flex items-center gap-2 text-[13px] text-muted">
+              Thời gian mỗi câu
+              <Select aria-label="Thời gian mỗi câu" value={secs} onChange={(e) => onChange({ ...value, secondsPerItem: Number(e.target.value) } as GameData)} className="h-8 w-36">
+                {timeChoices.map((s) => (
+                  <option key={s} value={s}>
+                    {s ? `${s} giây` : 'Không giới hạn'}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
+          {hasSpeed(template) && (
+            <label className="flex items-center gap-2 text-[13px] text-muted">
+              <Gauge aria-hidden className="size-4 text-coral-600" />
+              Tốc độ {template === 'BALLOONS' ? 'bóng bay' : template === 'RAIN' ? 'rơi' : 'thò lên / lặn xuống'}
+              <Select
+                aria-label="Tốc độ trò chơi"
+                value={speed}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  const next = { ...value } as Record<string, unknown>;
+                  if (v === 1) delete next.speed;
+                  else next.speed = v;
+                  onChange(next as unknown as GameData);
+                }}
+                className="h-8 w-36"
+              >
+                {speedChoices.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
+          {template === 'TYPE_ANSWER' && (
+            <label className="flex items-center gap-2 text-[13px] text-ink">
+              <input
+                type="checkbox"
+                className="size-4 accent-teal-600"
+                checked={!!(value as GameDataMap['TYPE_ANSWER']).ignoreAccents}
+                onChange={(e) => onChange({ ...value, ignoreAccents: e.target.checked } as GameData)}
+              />
+              Chấp nhận gõ không dấu <span className="text-muted">(“ban phim” = “bàn phím”)</span>
+            </label>
+          )}
+          {timed && <span className="text-[12px] text-subtle">Thời gian ngắn + tốc độ nhanh = khó hơn. Lớp nhỏ nên để chậm.</span>}
+        </div>
+      )}
 
       <ol className="space-y-3">
         {items.map((it, i) => (
@@ -290,8 +369,94 @@ export function GameEditor({ template, value, onChange }: { template: GameTempla
         }
       >
         <Textarea aria-label="Nội dung dán" rows={12} value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={BULK_HELP[template].example} className="font-mono text-[13px]" />
-        <p className="mt-2 text-[12px] text-subtle">Mẹo: soạn trong Word/Excel rồi dán vào. Mục nhận được: {bulk.trim() ? parseBulk(template, bulk).length : 0}.</p>
+        <p className="mt-2 text-[12px] text-subtle">Mẹo: soạn trong Word/Excel, hoặc dán nguyên câu trả lời của AI vào đây. Mục nhận được: {bulk.trim() ? parseBulk(template, bulk).length : 0}.</p>
       </Dialog>
+
+      <AiPromptDialog
+        open={aiOpen}
+        onClose={() => setAiOpen(false)}
+        template={template}
+        onPaste={() => {
+          setAiOpen(false);
+          setBulkOpen(true);
+        }}
+      />
     </div>
+  );
+}
+
+const LEVELS = ['Hỗn hợp: nhận biết, thông hiểu, vận dụng', 'Nhận biết (dễ, học thuộc)', 'Thông hiểu (trung bình)', 'Vận dụng (khó hơn)'];
+
+/** Tạo prompt để thầy cô nhờ AI (ChatGPT, Gemini, Claude…) soạn nội dung đúng định dạng "Dán nhanh". */
+function AiPromptDialog({ open, onClose, template, onPaste }: { open: boolean; onClose: () => void; template: GameTemplate; onPaste: () => void }) {
+  const [topic, setTopic] = useState('');
+  const [grade, setGrade] = useState('');
+  const [count, setCount] = useState(10);
+  const [level, setLevel] = useState(LEVELS[0]);
+  const info = GAME_TEMPLATE_INFO[template];
+  const prompt = gamePrompt(template, info, { topic, grade, count, level });
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      toast.success('Đã chép prompt — dán vào ChatGPT / Gemini / Claude, rồi chép kết quả về “Dán nhanh”.');
+    } catch {
+      toast.error('Trình duyệt không cho chép tự động — hãy bôi đen khung prompt rồi Ctrl + C.');
+    }
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      size="lg"
+      title={`Prompt cho AI soạn “${info.name}”`}
+      description="Điền chủ đề, chép prompt sang công cụ AI bất kỳ. AI trả về nội dung đúng định dạng — chép lại và dán vào “Dán nhanh”."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onPaste}>
+            <ClipboardPaste aria-hidden className="size-4" /> Dán kết quả AI
+          </Button>
+          <Button onClick={copy} disabled={!topic.trim()}>
+            <Copy aria-hidden className="size-4" /> Chép prompt
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <label className="space-y-1 text-[13px] font-medium">
+            Chủ đề / bài học <span className="text-critical">*</span>
+            <Input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="VD: Bài 3 — Thông tin trong máy tính (Tin học 6)" className="h-9 font-normal" autoFocus />
+          </label>
+          <label className="space-y-1 text-[13px] font-medium">
+            Lớp / đối tượng
+            <Input value={grade} onChange={(e) => setGrade(e.target.value)} placeholder="VD: lớp 6" className="h-9 font-normal" />
+          </label>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <label className="space-y-1 text-[13px] font-medium">
+            Số lượng
+            <Select value={count} onChange={(e) => setCount(Number(e.target.value))} className="h-9 font-normal">
+              {[5, 8, 10, 12, 15, 20, 25, 30].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <label className="space-y-1 text-[13px] font-medium">
+            Mức độ
+            <Select value={level} onChange={(e) => setLevel(e.target.value)} className="h-9 font-normal">
+              {LEVELS.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </Select>
+          </label>
+        </div>
+        <Textarea aria-label="Prompt" readOnly rows={12} value={prompt} onFocus={(e) => e.currentTarget.select()} className="bg-ivory-50 font-mono text-[12.5px]" />
+        <p className="text-[12px] text-subtle">Nhớ đọc lại nội dung AI soạn trước khi giao cho học sinh — AI đôi khi sai kiến thức.</p>
+      </div>
+    </Dialog>
   );
 }
