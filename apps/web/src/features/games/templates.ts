@@ -1,4 +1,4 @@
-import { Brain, CircleCheckBig, CloudRain, Hammer, Keyboard, Layers, ListOrdered, PartyPopper, Puzzle, ScanSearch, Shuffle, TextCursorInput, Zap, type LucideIcon } from 'lucide-react';
+import { Brain, CircleCheckBig, CloudRain, Group, Hammer, Keyboard, Layers, SpellCheck, WholeWord, ListOrdered, PartyPopper, Puzzle, ScanSearch, Shuffle, TextCursorInput, Zap, type LucideIcon } from 'lucide-react';
 import { isPairLike, isQuizLike, type GameData, type GameDataMap, type GameTemplate, type GameTemplateInfo } from '@teacheros/shared';
 
 export const TEMPLATE_ICON: Record<GameTemplate, LucideIcon> = {
@@ -15,6 +15,9 @@ export const TEMPLATE_ICON: Record<GameTemplate, LucideIcon> = {
   WHACK: Hammer,
   SPOT: ScanSearch,
   TYPE_ANSWER: Keyboard,
+  SORT: Group,
+  WORD_GUESS: SpellCheck,
+  SENTENCE: WholeWord,
 };
 
 /** Lớp màu Tailwind theo màu của mẫu. */
@@ -143,6 +146,31 @@ export const SAMPLE_DATA: { [K in GameTemplate]: GameDataMap[K] } = {
       { prompt: 'Bộ nhớ bị mất dữ liệu khi tắt máy là bộ nhớ gì?', answer: 'RAM|bộ nhớ trong', explain: 'RAM là bộ nhớ tạm thời.' },
     ],
   },
+  SORT: {
+    secondsPerItem: 8,
+    groups: [
+      { name: 'Thiết bị vào', items: ['Bàn phím', 'Chuột', 'Micro', 'Máy quét', 'Webcam'] },
+      { name: 'Thiết bị ra', items: ['Màn hình', 'Loa', 'Máy in', 'Tai nghe', 'Máy chiếu'] },
+    ],
+  },
+  WORD_GUESS: {
+    secondsPerItem: 60,
+    lives: 5,
+    items: [
+      { hint: 'Thiết bị dùng để gõ chữ vào máy tính', answer: 'Bàn phím' },
+      { hint: 'Mạng máy tính toàn cầu', answer: 'Internet' },
+      { hint: 'Dãy hữu hạn các bước để giải quyết một bài toán', answer: 'Thuật toán' },
+      { hint: 'Chương trình độc hại có thể tự lây lan', answer: 'Virus' },
+    ],
+  },
+  SENTENCE: {
+    secondsPerItem: 30,
+    items: [
+      { prompt: 'Định nghĩa thuật toán', sentence: 'Thuật toán là một dãy hữu hạn các bước' },
+      { prompt: 'Tôi đang học lập trình.', sentence: 'I am learning to code.' },
+      { prompt: 'Ba cấu trúc điều khiển cơ bản', sentence: 'tuần tự / rẽ nhánh / và / lặp' },
+    ],
+  },
 };
 
 export function emptyData(t: GameTemplate): GameData {
@@ -153,6 +181,12 @@ export function emptyData(t: GameTemplate): GameData {
       return { secondsPerItem: 12, items: [{ prompt: '', options: ['', '', '', ''], answer: 0 }] };
     case 'TYPE_ANSWER':
       return { secondsPerItem: 20, ignoreAccents: true, items: [{ prompt: '', answer: '' }] };
+    case 'SORT':
+      return { secondsPerItem: 8, groups: [{ name: '', items: [''] }, { name: '', items: [''] }] };
+    case 'WORD_GUESS':
+      return { secondsPerItem: 60, lives: 5, items: [{ hint: '', answer: '' }] };
+    case 'SENTENCE':
+      return { secondsPerItem: 30, items: [{ prompt: '', sentence: '' }] };
     case 'SPOT':
       return { secondsPerItem: 15, pairs: [{ left: '', right: '' }, { left: '', right: '' }, { left: '', right: '' }] };
     case 'QUIZ':
@@ -207,6 +241,15 @@ export const BULK_HELP: Record<GameTemplate, { hint: string; example: string }> 
     hint: 'Mỗi dòng: câu hỏi | đáp án | cách viết khác (nếu có)… Đáp án nên ngắn: một từ, một cụm hoặc một con số.',
     example: 'Thiết bị dùng để gõ chữ? | bàn phím | keyboard\n1 byte bằng bao nhiêu bit? | 8 | tám',
   },
+  SORT: {
+    hint: 'Mỗi nhóm một dòng: Tên nhóm: thẻ 1; thẻ 2; thẻ 3… (2–4 nhóm, thẻ không trùng nhau).',
+    example: 'Thiết bị vào: Bàn phím; Chuột; Micro; Máy quét\nThiết bị ra: Màn hình; Loa; Máy in; Tai nghe',
+  },
+  WORD_GUESS: { hint: 'Mỗi dòng: TỪ CẦN ĐOÁN | gợi ý. Từ nên ngắn (tối đa 40 ký tự), có thể có dấu và dấu cách.', example: 'Bàn phím | Thiết bị dùng để gõ chữ\nInternet | Mạng máy tính toàn cầu' },
+  SENTENCE: {
+    hint: 'Mỗi dòng: gợi ý | câu đúng (có thể bỏ gợi ý). Các mảnh tự tách theo dấu cách; muốn mảnh nhiều chữ (hoặc tiếng Trung) thì ngăn bằng dấu /.',
+    example: 'Tôi đang học lập trình. | I am learning to code.\nBa cấu trúc điều khiển | tuần tự / rẽ nhánh / và / lặp\nTôi là học sinh | 我 / 是 / 学生',
+  },
 };
 
 const splitPipe = (line: string) => {
@@ -250,6 +293,23 @@ export function parseBulk(t: GameTemplate, text: string): unknown[] {
       });
     case 'FILL_BLANK':
       return lines(text).map((l) => ({ text: l }));
+    case 'SORT':
+      return lines(text).map((l) => {
+        const i = l.search(/[:|]/);
+        const name = i < 0 ? l : l.slice(0, i).trim();
+        const rest = i < 0 ? '' : l.slice(i + 1);
+        return { name, items: rest.split(/[;,]/).map((x) => x.trim()).filter(Boolean) };
+      });
+    case 'WORD_GUESS':
+      return lines(text).map((l) => {
+        const [answer, hint] = splitPipe(l);
+        return { answer, hint };
+      });
+    case 'SENTENCE':
+      return lines(text).map((l) => {
+        const [a, b] = splitPipe(l);
+        return b ? { prompt: a, sentence: b } : { prompt: '', sentence: a };
+      });
     case 'TYPE_ANSWER':
       return lines(text).map((l) => {
         const [prompt, ...ans] = l.split('|').map((x) => x.trim());
@@ -266,8 +326,8 @@ export function parseBulk(t: GameTemplate, text: string): unknown[] {
 }
 
 /** Tên khóa chứa danh sách mục theo mẫu. */
-export function listKey(t: GameTemplate): 'items' | 'pairs' | 'cards' {
-  return isPairLike(t) ? 'pairs' : t === 'FLASHCARDS' ? 'cards' : 'items';
+export function listKey(t: GameTemplate): 'items' | 'pairs' | 'cards' | 'groups' {
+  return isPairLike(t) ? 'pairs' : t === 'FLASHCARDS' ? 'cards' : t === 'SORT' ? 'groups' : 'items';
 }
 
 // ───────────────────── Prompt cho AI soạn trò chơi ─────────────────────
@@ -286,6 +346,9 @@ const AI_CONTENT: Record<GameTemplate, string> = {
   RAIN: 'câu hỏi trắc nghiệm NGẮN, mỗi câu 4 phương án RẤT NGẮN (1–4 từ), chỉ 1 đáp án đúng',
   WHACK: 'câu hỏi trắc nghiệm NGẮN, mỗi câu 3–4 phương án CỰC NGẮN (1–3 từ), chỉ 1 đáp án đúng',
   SPOT: 'cặp "khái niệm | thẻ cần tìm"; thẻ vế phải ngắn (tối đa 6 từ) và KHÔNG được trùng nhau; nên từ 8 cặp trở lên',
+  SORT: 'bài phân loại gồm 2–4 nhóm rõ ràng, không chồng lấn; mỗi nhóm 4–8 thẻ ngắn (1–5 từ); thẻ không trùng nhau, mỗi thẻ chỉ thuộc đúng một nhóm',
+  WORD_GUESS: 'ô chữ: từ khóa quan trọng của bài (1–3 từ, tối đa 20 chữ cái) kèm gợi ý rõ ràng đủ để đoán, không chứa chính từ đó',
+  SENTENCE: 'câu cần ghép: định nghĩa, quy tắc, câu mẫu ngữ pháp hay cú pháp lệnh quan trọng, mỗi câu 4–12 mảnh, chỉ có MỘT thứ tự đúng; gợi ý là nghĩa tiếng Việt hoặc yêu cầu ngắn',
   TYPE_ANSWER: 'câu hỏi trả lời ngắn: đáp án chỉ là một từ, một cụm từ hoặc một con số rõ ràng, duy nhất; liệt kê thêm các cách viết khác vẫn được chấp nhận (viết tắt, tiếng Anh, chữ số/chữ)',
 };
 
@@ -297,7 +360,7 @@ export function gamePrompt(t: GameTemplate, info: GameTemplateInfo, o: { topic: 
     '',
     `- Chủ đề / bài học: ${o.topic.trim() || '(thầy cô ghi chủ đề vào đây)'}`,
     o.grade.trim() ? `- Đối tượng: học sinh ${o.grade.trim()}` : null,
-    `- Số lượng: ${o.count} ${t === 'ORDERING' ? 'bài' : isPairLike(t) ? 'cặp' : t === 'FLASHCARDS' ? 'thẻ' : t === 'SCRAMBLE' ? 'từ' : 'câu'}`,
+    `- Số lượng: ${o.count} ${t === 'ORDERING' ? 'bài' : isPairLike(t) ? 'cặp' : t === 'FLASHCARDS' || t === 'SORT' ? 'thẻ (tổng cộng)' : t === 'SCRAMBLE' ? 'từ' : t === 'WORD_GUESS' ? 'ô chữ' : 'câu'}`,
     `- Mức độ: ${o.level}`,
     `- Nội dung: ${AI_CONTENT[t]}.`,
     '- Kiến thức chính xác, đúng chương trình, dùng tiếng Việt chuẩn, ngắn gọn, phù hợp lứa tuổi.',
@@ -316,5 +379,5 @@ export function gamePrompt(t: GameTemplate, info: GameTemplateInfo, o: { topic: 
 
 /** Mẫu có đặt thời gian mỗi câu. */
 export function isTimed(t: GameTemplate) {
-  return isQuizLike(t) || t === 'TRUE_FALSE' || t === 'SPOT' || t === 'TYPE_ANSWER';
+  return isQuizLike(t) || t === 'TRUE_FALSE' || t === 'SPOT' || t === 'TYPE_ANSWER' || t === 'SORT' || t === 'WORD_GUESS' || t === 'SENTENCE';
 }

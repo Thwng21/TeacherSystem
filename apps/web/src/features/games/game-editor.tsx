@@ -3,14 +3,14 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ClipboardPaste, Copy, Gauge, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { GAME_SPEEDS, GAME_TEMPLATE_INFO, parseFillText, type GameData, type GameDataMap, type GameTemplate } from '@teacheros/shared';
+import { DEFAULT_GUESS_LIVES, GAME_SPEEDS, GAME_TEMPLATE_INFO, isGuessable, parseFillText, sentenceTokens, type GameData, type GameDataMap, type GameTemplate } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Select, Textarea } from '@/components/ui/field';
 import { cn } from '@/lib/cn';
 import { BULK_HELP, emptyData, gamePrompt, isTimed, listKey, parseBulk } from './templates';
 
-const isReflex = (t: GameTemplate) => t === 'BALLOONS' || t === 'RAIN' || t === 'WHACK' || t === 'SPOT';
+const isReflex = (t: GameTemplate) => t === 'BALLOONS' || t === 'RAIN' || t === 'WHACK' || t === 'SPOT' || t === 'SORT';
 /** Trò chơi có vật thể chuyển động: chỉnh được tốc độ bay / rơi / thò lên. */
 const hasSpeed = (t: GameTemplate) => t === 'BALLOONS' || t === 'RAIN' || t === 'WHACK';
 
@@ -30,6 +30,9 @@ const ITEM_LABEL: Record<GameTemplate, string> = {
   WHACK: 'Câu hỏi',
   SPOT: 'Cặp',
   TYPE_ANSWER: 'Câu hỏi',
+  SORT: 'Nhóm',
+  WORD_GUESS: 'Ô chữ',
+  SENTENCE: 'Câu',
 };
 
 function Row({ index, label, onUp, onDown, onRemove, onCopy, children, first, last }: {
@@ -182,6 +185,56 @@ function ItemFields({ template, item, set, index }: { template: GameTemplate; it
         </>
       );
     }
+    case 'SORT': {
+      const items = (item.items as string[]) ?? [];
+      const filled = items.filter((x) => x.trim()).length;
+      return (
+        <>
+          <Input aria-label={`Tên nhóm ${index + 1}`} value={str('name')} onChange={(e) => set({ name: e.target.value })} placeholder="Tên nhóm, VD: Thiết bị vào" maxLength={60} className="h-9 font-semibold" />
+          <Textarea
+            aria-label={`Các thẻ của nhóm ${index + 1}`}
+            rows={Math.min(8, Math.max(3, items.length + 1))}
+            value={items.join('\n')}
+            onChange={(e) => set({ items: e.target.value.split('\n') })}
+            onBlur={() => set({ items: items.map((x) => x.trim()).filter(Boolean) })}
+            placeholder={'Mỗi dòng một thẻ thuộc nhóm này\nVD: Bàn phím\nChuột'}
+            className="min-h-0"
+          />
+          <p className="text-[12px] text-subtle">{filled} thẻ · thẻ của mọi nhóm sẽ được trộn lẫn khi chơi</p>
+        </>
+      );
+    }
+    case 'WORD_GUESS': {
+      const n = [...str('answer')].filter(isGuessable).length;
+      return (
+        <>
+          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            <Input aria-label="Từ cần đoán" value={str('answer')} onChange={(e) => set({ answer: e.target.value })} placeholder="Từ cần đoán, VD: Bàn phím" maxLength={40} className="h-9 font-semibold tracking-wide" />
+            <Input aria-label="Gợi ý" value={str('hint')} onChange={(e) => set({ hint: e.target.value })} placeholder="Gợi ý cho học sinh" className="h-9" />
+          </div>
+          <p className={cn('text-[12px]', n >= 2 ? 'text-subtle' : 'text-warning')}>{n >= 2 ? `${n} ô chữ cần lật · dấu cách, gạch nối hiện sẵn · không cần gõ dấu` : 'Cần ít nhất 2 chữ cái'}</p>
+        </>
+      );
+    }
+    case 'SENTENCE': {
+      const tokens = sentenceTokens(str('sentence'));
+      return (
+        <>
+          <Input aria-label="Gợi ý" value={str('prompt')} onChange={(e) => set({ prompt: e.target.value })} placeholder="Gợi ý (không bắt buộc): nghĩa tiếng Việt, yêu cầu…" className="h-9" />
+          <Textarea aria-label="Câu đúng" rows={2} value={str('sentence')} onChange={(e) => set({ sentence: e.target.value })} placeholder="Câu đúng, VD: I am learning to code.  (mảnh nhiều chữ: ngăn bằng / )" className="min-h-0" />
+          {tokens.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[12px] text-subtle">{tokens.length} mảnh:</span>
+              {tokens.map((tk, k) => (
+                <span key={k} className="rounded-xs border border-rose-600/30 bg-rose-100 px-1.5 py-0.5 text-[12.5px] font-medium text-navy-900">
+                  {tk}
+                </span>
+              ))}
+            </div>
+          )}
+        </>
+      );
+    }
     case 'SCRAMBLE':
       return (
         <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
@@ -247,7 +300,7 @@ export function GameEditor({ template, value, onChange }: { template: GameTempla
   const timed = isTimed(template);
   const [aiOpen, setAiOpen] = useState(false);
   const secs = (value as GameDataMap['QUIZ']).secondsPerItem ?? 0;
-  const base = isReflex(template) ? [5, 8, 10, 12, 15, 20, 25, 30, 45, 60] : template === 'TYPE_ANSWER' ? [8, 10, 15, 20, 30, 45, 60, 90, 120] : [0, 10, 15, 20, 30, 45, 60, 90, 120];
+  const base = isReflex(template) ? [5, 8, 10, 12, 15, 20, 25, 30, 45, 60] : template === 'TYPE_ANSWER' ? [8, 10, 15, 20, 30, 45, 60, 90, 120] : template === 'WORD_GUESS' ? [30, 45, 60, 90, 120, 180] : template === 'SENTENCE' ? [10, 15, 20, 30, 45, 60, 90, 120] : [0, 10, 15, 20, 30, 45, 60, 90, 120];
   const timeChoices = base.includes(secs) ? base : [...base, secs].sort((a, b) => (a || 1e9) - (b || 1e9));
   const speed = Number((value as GameDataMap['BALLOONS']).speed ?? 1);
   const speedChoices: { value: number; label: string }[] = GAME_SPEEDS.some((s) => s.value === speed) ? [...GAME_SPEEDS] : [...GAME_SPEEDS, { value: speed, label: `×${speed}` }];
@@ -281,7 +334,7 @@ export function GameEditor({ template, value, onChange }: { template: GameTempla
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-sm border border-ivory-300 bg-ivory-50 px-3 py-2">
           {timed && (
             <label className="flex items-center gap-2 text-[13px] text-muted">
-              Thời gian mỗi câu
+              Thời gian mỗi {template === 'SORT' ? 'thẻ' : template === 'WORD_GUESS' ? 'ô chữ' : 'câu'}
               <Select aria-label="Thời gian mỗi câu" value={secs} onChange={(e) => onChange({ ...value, secondsPerItem: Number(e.target.value) } as GameData)} className="h-8 w-36">
                 {timeChoices.map((s) => (
                   <option key={s} value={s}>
@@ -310,6 +363,23 @@ export function GameEditor({ template, value, onChange }: { template: GameTempla
                 {speedChoices.map((s) => (
                   <option key={s.value} value={s.value}>
                     {s.label}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
+          {template === 'WORD_GUESS' && (
+            <label className="flex items-center gap-2 text-[13px] text-muted">
+              Số mạng (lần đoán sai tối đa)
+              <Select
+                aria-label="Số mạng"
+                value={(value as GameDataMap['WORD_GUESS']).lives ?? DEFAULT_GUESS_LIVES}
+                onChange={(e) => onChange({ ...value, lives: Number(e.target.value) } as GameData)}
+                className="h-8 w-24"
+              >
+                {[2, 3, 4, 5, 6, 7, 8, 10].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
                   </option>
                 ))}
               </Select>

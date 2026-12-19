@@ -75,7 +75,7 @@ const prefersReduced = () => typeof window !== 'undefined' && window.matchMedia?
 
 // ───────────────────────────── Khung chung: đồng hồ, điểm, chuỗi ─────────────────────────────
 
-function Hud({
+export function Hud({
   label,
   target,
   index,
@@ -140,7 +140,7 @@ function Hud({
   );
 }
 
-function Summary({ score, correct, total, best, onDone }: { score: number; correct: number; total: number; best: number; onDone: () => void }) {
+export function Summary({ score, correct, total, best, onDone }: { score: number; correct: number; total: number; best: number; onDone: () => void }) {
   return (
     <div className="animate-pop rounded-sm border border-ivory-300 bg-white px-5 py-8 text-center shadow-paper">
       <Trophy aria-hidden className="mx-auto size-12 text-amber-600" />
@@ -166,7 +166,7 @@ function Summary({ score, correct, total, best, onDone }: { score: number; corre
  * Bộ đếm lượt chơi dùng chung: thứ tự câu ngẫu nhiên, đồng hồ từng câu, điểm, chuỗi đúng.
  * `answer(id)` = đáp án đúng của lượt `id`; `pick(k)` ghi lựa chọn đầu tiên rồi sang lượt sau.
  */
-function useRounds({ count, seconds, showFeedback, answer, onFinish }: { count: number; seconds?: number; showFeedback: boolean; answer: (id: number) => number; onFinish: (a: (number | null)[]) => void }) {
+export function useRounds({ count, seconds, showFeedback, answer, onFinish }: { count: number; seconds?: number; showFeedback: boolean; answer: (id: number) => number; onFinish: (a: (number | null)[]) => void }) {
   const totalMs = (seconds && seconds > 0 ? seconds : DEFAULT_SECONDS) * 1000;
   const [order] = useState(() => shuffle(Array.from({ length: count }, (_, i) => i)));
   const [r, setR] = useState(0);

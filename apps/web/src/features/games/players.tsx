@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { ReflexQuizPlayer, SpotPlayer, TypeAnswerPlayer } from './reflex-players';
+import { SentencePlayer, SortPlayer, WordGuessPlayer } from './word-players';
 
 export interface PlayerProps<T extends GameTemplate> {
   data: GameDataMap[T];
@@ -666,5 +667,11 @@ export function TemplatePlayer({ template, data, showFeedback, onFinish }: { tem
       return <SpotPlayer data={data as GameDataMap['SPOT']} {...p} />;
     case 'TYPE_ANSWER':
       return <TypeAnswerPlayer data={data as GameDataMap['TYPE_ANSWER']} {...p} />;
+    case 'SORT':
+      return <SortPlayer data={data as GameDataMap['SORT']} {...p} />;
+    case 'WORD_GUESS':
+      return <WordGuessPlayer data={data as GameDataMap['WORD_GUESS']} {...p} />;
+    case 'SENTENCE':
+      return <SentencePlayer data={data as GameDataMap['SENTENCE']} {...p} />;
   }
 }

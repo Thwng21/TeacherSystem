@@ -1,4 +1,4 @@
-import { gameItemCount, gradeGame, GAME_TEMPLATE_INFO, isPairLike, isQuizLike, stripAccents, typedAnswerAccepts, validateGameData } from '@teacheros/shared';
+import { gameItemCount, gradeGame, GAME_TEMPLATE_INFO, isPairLike, isQuizLike, joinTokens, maskGuess, replayGuess, sentenceTokens, sortCards, stripAccents, typedAnswerAccepts, validateGameData } from '@teacheros/shared';
 
 const quiz = { secondsPerItem: 12, items: [{ prompt: 'a', options: ['x', 'y', 'z'], answer: 1 }, { prompt: 'b', options: ['p', 'q'], answer: 0 }] };
 const pairs = { secondsPerItem: 15, pairs: [{ left: 'CPU', right: 'Xử lý' }, { left: 'RAM', right: 'Bộ nhớ tạm' }, { left: 'Loa', right: 'Âm thanh' }] };
@@ -61,5 +61,57 @@ describe('tốc độ và thời gian', () => {
     expect(validateGameData('RAIN', { ...quiz, speed: 5 }).join(' ')).toMatch(/Tốc độ/);
     expect(validateGameData('WHACK', { ...quiz, speed: 'nhanh' }).join(' ')).toMatch(/Tốc độ/);
     expect(validateGameData('QUIZ', { ...quiz, secondsPerItem: 9999 }).join(' ')).toMatch(/Thời gian/);
+  });
+});
+
+describe('Phân loại nhanh', () => {
+  const data = { groups: [{ name: 'Vào', items: ['Chuột', 'Bàn phím'] }, { name: 'Ra', items: ['Loa'] }] };
+  it('chấm theo nhóm của từng thẻ, đếm lần lượt qua các nhóm', () => {
+    expect(validateGameData('SORT', data)).toEqual([]);
+    expect(gameItemCount('SORT', data)).toBe(3);
+    expect(sortCards(data.groups).map((c) => c.group)).toEqual([0, 0, 1]);
+    const r = gradeGame('SORT', data, [0, 1, null]);
+    expect(r.correct).toBe(1);
+    expect(r.items[1].given).toBe('Bàn phím → Ra');
+    expect(r.items[2].given).toBe('Loa → (bỏ trống)');
+  });
+  it('báo lỗi: 1 nhóm, quá 4 nhóm, thẻ trùng, nhóm trống', () => {
+    expect(validateGameData('SORT', { groups: [data.groups[0]] }).join(' ')).toMatch(/ít nhất 2/);
+    expect(validateGameData('SORT', { groups: Array.from({ length: 5 }, (_, i) => ({ name: `N${i}`, items: [`t${i}`] })) }).join(' ')).toMatch(/tối đa 4 nhóm/);
+    expect(validateGameData('SORT', { groups: [data.groups[0], { name: 'Ra', items: ['chuột'] }] }).join(' ')).toMatch(/trùng/);
+    expect(validateGameData('SORT', { groups: [data.groups[0], { name: 'Ra', items: [] }] }).join(' ')).toMatch(/ít nhất 1 thẻ/);
+  });
+});
+
+describe('Đoán ô chữ', () => {
+  it('đoán không dấu, dừng khi hết mạng, chấm lại từ chuỗi chữ đã bấm', () => {
+    expect(replayGuess('Bàn phím', 'banphim').solved).toBe(true);
+    expect(replayGuess('Bàn phím', 'xyzqwbanphim', 5).solved).toBe(false); // sai 5 lần trước khi kịp giải
+    expect(replayGuess('Bàn phím', 'xyzqbanphim', 5).solved).toBe(true);
+    expect(maskGuess('Bàn phím', replayGuess('Bàn phím', 'an').revealed)).toBe('_àn ____');
+    const data = { lives: 3, items: [{ hint: 'gõ chữ', answer: 'Bàn phím' }, { hint: 'mạng', answer: 'Internet' }] };
+    expect(validateGameData('WORD_GUESS', data)).toEqual([]);
+    const r = gradeGame('WORD_GUESS', data, ['bnaphim', 'zzqint']);
+    expect(r.correct).toBe(1);
+    expect(r.items[1].given).toBe('Int__n_t');
+    expect(validateGameData('WORD_GUESS', { items: [{ hint: 'a', answer: '?' }] }).join(' ')).toMatch(/2 chữ/);
+    expect(validateGameData('WORD_GUESS', { ...data, lives: 20 }).join(' ')).toMatch(/mạng/);
+  });
+});
+
+describe('Xếp câu', () => {
+  it('tách mảnh theo dấu cách hoặc "/", chấm theo chữ của mảnh', () => {
+    expect(sentenceTokens('I am learning to code.')).toEqual(['I', 'am', 'learning', 'to', 'code.']);
+    expect(sentenceTokens('我 / 是 / 学生')).toEqual(['我', '是', '学生']);
+    expect(joinTokens(['我', '是', '学生'])).toBe('我是学生');
+    expect(joinTokens(['tuần tự', 'rẽ nhánh'])).toBe('tuần tự rẽ nhánh');
+    const data = { items: [{ sentence: 'the cat and the dog' }, { prompt: 'x', sentence: 'a b c' }] };
+    expect(validateGameData('SENTENCE', data)).toEqual([]);
+    // hai mảnh "the" đổi chỗ cho nhau vẫn đúng
+    const r = gradeGame('SENTENCE', data, [[3, 1, 2, 0, 4], [2, 1, 0]]);
+    expect(r.correct).toBe(1);
+    expect(r.items[1].given).toBe('c b a');
+    expect(gradeGame('SENTENCE', data, [[0, 0, 0, 0, 0], 'x']).correct).toBe(0);
+    expect(validateGameData('SENTENCE', { items: [{ sentence: 'một' }] }).join(' ')).toMatch(/2–16 mảnh/);
   });
 });
