@@ -22,6 +22,7 @@ import {
   RotateCcw,
   Save,
   Stamp,
+  StickyNote,
   Type,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -35,6 +36,8 @@ import {
   applyPaperTemplate,
   buildWordMht,
   draftCount,
+  noteBoxes,
+  questionNumbers,
   MAX_CODES,
   BUBBLE_STYLE_LABELS,
   BUBBLE_STYLES,
@@ -62,6 +65,7 @@ import { cn } from '@/lib/cn';
 import { useAssignment, useUpdateAssignment } from './api';
 import { buildPdfInBrowser } from './client-pdf';
 import { BulkFormatPanel, SelectedOutline } from './paper-bulk-format';
+import { NotePosPanel, withNotePos } from './note-position';
 import { PaperInlineEditor } from './paper-inline-edit';
 import { ExamSheet } from './exam-sheet';
 import { useUploadQuestionImage } from './question-image';
@@ -591,6 +595,8 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkSel, setBulkSel] = useState<Set<string>>(() => new Set());
   const [picking, setPicking] = useState(false);
+  // Đổi vị trí khung chú thích (trên / dưới câu) cho nhiều câu ngay trên trang xem thử
+  const [notesOpen, setNotesOpen] = useState(false);
   // Khung công cụ đang mở (mỗi lúc một khung cho gọn); bấm lại tiêu đề để gập
   const [panel, setPanel] = useState<string | null>('template');
   const togglePanel = (p: string) => setPanel((cur) => (cur === p ? null : p));
@@ -639,6 +645,20 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
     `Tự luận: ${layout.essayStyle === 'lines' ? 'dòng kẻ' : layout.essayStyle === 'box' ? 'khung' : 'giấy riêng'}`,
     `Trả lời ngắn: ${layout.answerLinesShort ? `${layout.shortLines} dòng` : 'không kẻ'}`,
   ].join(' · ');
+
+  /** Lưu danh sách câu (sửa trên trang, đổi vị trí khung chú thích) vào đề. */
+  const saveQuestions = async (questions: typeof a.questions) => {
+    try {
+      await update.mutateAsync({ questions });
+      toast.success('Đã lưu vào đề', { description: 'Tờ đề, đáp án và thẻ “Đề kiểm tra” đều đã cập nhật.' });
+      return true;
+    } catch (e) {
+      toast.error(errMsg(e, 'Không lưu được câu hỏi'));
+      return false;
+    }
+  };
+  const hasNotes = a.questions.some((x) => noteBoxes(x.note).length > 0);
+  const nums = questionNumbers(a.questions, layout.restartNumbering, layout.startNumber);
 
   const save = async (silent = false) => {
     try {
@@ -777,16 +797,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
                 })
             : undefined
         }
-        onQuestions={async (questions) => {
-          try {
-            await update.mutateAsync({ questions });
-            toast.success('Đã lưu vào đề', { description: 'Tờ đề, đáp án và thẻ “Đề kiểm tra” đều đã cập nhật.' });
-            return true;
-          } catch (e) {
-            toast.error(errMsg(e, 'Không lưu được câu hỏi'));
-            return false;
-          }
-        }}
+        onQuestions={saveQuestions}
       />
       <div className="flex flex-wrap items-center gap-2 print:hidden">
         <Link href={`/teacher/assignments/${id}?tab=questions`} className="inline-flex items-center gap-1 text-[13px] text-muted hover:text-ink">
@@ -1254,6 +1265,20 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
                   <ListChecks aria-hidden className="size-3.5" /> Định dạng nhiều câu
                 </button>
               )}
+              {hasNotes && (
+                <button
+                  type="button"
+                  aria-pressed={notesOpen}
+                  onClick={() => setNotesOpen((v) => !v)}
+                  title="Chọn tất cả / theo phần / từng câu rồi đưa khung chú thích lên trên hoặc xuống dưới câu"
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-1 font-medium transition-colors',
+                    notesOpen ? 'border-amber-600 bg-amber-600 text-white' : 'border-ivory-300 bg-white text-navy-800 hover:bg-ivory-100',
+                  )}
+                >
+                  <StickyNote aria-hidden className="size-3.5" /> Vị trí chú thích
+                </button>
+              )}
               <span className="text-muted">Xem trước:</span>
               <span className="inline-flex rounded-sm border border-ivory-300 bg-white" role="group" aria-label="Cỡ xem trước">
                 <button type="button" aria-pressed={!actualSize} onClick={() => setActualSize(false)} className={cn('rounded-l-sm px-2.5 py-1', !actualSize ? 'bg-navy-700 text-white' : 'hover:bg-ivory-100')}>
@@ -1264,6 +1289,16 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
                 </button>
               </span>
             </div>
+          )}
+          {notesOpen && hasNotes && (
+            <NotePosPanel
+              defaultOpen
+              className="mb-3 print:hidden"
+              questions={a.questions}
+              label={(x) => `Câu ${nums.get(x.id) ?? ''}`.trim()}
+              busy={update.isPending}
+              onApply={(ids, pos) => saveQuestions(withNotePos(a.questions, ids, pos))}
+            />
           )}
           {!a.questions.length ? (
             <EmptyState title="Đề chưa có câu hỏi" description="Soạn câu hỏi (hoặc nhập từ Word) ở thẻ “Đề kiểm tra”, rồi quay lại đây để in." />

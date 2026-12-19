@@ -39,6 +39,7 @@ import { PlanBuilder } from './plan-builder';
 import { PointsDialog } from './points-dialog';
 import { OptionImageButton, QuestionImageField, QuestionPrompt, usePasteImage, useUploadQuestionImage } from './question-image';
 import { AnswerInput, QuestionContext, QuestionHead, QuestionIntro, QuestionNote } from './question-view';
+import { isNoteBelow, NotePosPanel, NotePosToggle, withNotePos } from './note-position';
 import { errMsg, fmtScore } from './shared-ui';
 
 const newId = () => `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -485,29 +486,7 @@ export function QuestionCard({
           <div className="mb-1 flex items-center gap-2">
             <StickyNote aria-hidden className="size-4 shrink-0 text-amber-600" />
             <span className="text-[12.5px] font-medium text-navy-800">Khung chú thích</span>
-            <span className="inline-flex overflow-hidden rounded-xs border border-amber-600/40 bg-white text-[12px]" role="group" aria-label="Vị trí khung chú thích">
-              {(['above', 'below'] as const).map((p) => {
-                const on = (q.notePos === 'below') === (p === 'below');
-                return (
-                  <button
-                    key={p}
-                    type="button"
-                    aria-pressed={on}
-                    title={p === 'above' ? 'In khung ngay phía trên câu' : 'In khung ngay phía dưới câu'}
-                    className={cn('flex items-center gap-1 px-2 py-0.5 transition-colors', on ? 'bg-amber-600 font-medium text-white' : 'text-navy-800 hover:bg-amber-100')}
-                    onClick={() => {
-                      const next = { ...q };
-                      if (p === 'below') next.notePos = 'below';
-                      else delete next.notePos;
-                      onChange(next);
-                    }}
-                  >
-                    {p === 'above' ? <ArrowUp aria-hidden className="size-3.5" /> : <ArrowDown aria-hidden className="size-3.5" />}
-                    {p === 'above' ? 'Trên câu' : 'Dưới câu'}
-                  </button>
-                );
-              })}
-            </span>
+            <NotePosToggle pos={isNoteBelow(q) ? 'below' : 'above'} onChange={(p) => onChange(withNotePos([q], new Set([q.id]), p)[0])} />
             <span className="hidden text-[12px] text-subtle lg:inline">— in trong khung viền; dòng chỉ có --- tách thành khung riêng</span>
             <Button
               variant="ghost"
@@ -1160,6 +1139,8 @@ export function QuestionEditor({
         </section>
       )}
 
+      <NotePosPanel className="mb-4" questions={qs} onApply={(ids, pos) => commit((c) => withNotePos(c, ids, pos))} />
+
       {qs.length === 0 ? (
         <EmptyState title="Chưa có câu hỏi" description="Thêm câu hỏi bằng các nút bên dưới, hoặc nhập nhanh từ file Word đề kiểm tra có sẵn." />
       ) : preview ? (
@@ -1168,6 +1149,12 @@ export function QuestionEditor({
             <Fragment key={pq.id}>
               <QuestionContext list={all} index={i} tag="li" />
               <li className="rounded-sm border border-ivory-300 bg-ivory-50 p-4">
+                {pq.note?.trim() && (
+                  <div className="mb-2 flex flex-wrap items-center justify-end gap-1.5 text-[12px] text-muted">
+                    Khung chú thích:
+                    <NotePosToggle size="xs" pos={isNoteBelow(pq) ? 'below' : 'above'} onChange={(p) => commit((c) => withNotePos(c, new Set([pq.id]), p))} />
+                  </div>
+                )}
                 <QuestionNote q={pq} at="above" />
                 <QuestionIntro text={pq.intro} />
                 <QuestionHead index={i} type={pq.type} points={pq.points} />

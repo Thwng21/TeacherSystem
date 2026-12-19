@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { Dialog } from '@/components/ui/dialog';
 import { QuestionCard } from './question-editor';
+import { isNoteBelow, NotePosToggle, withNotePos } from './note-position';
 
 const LAYOUT_LABEL: Partial<Record<keyof PaperLayout, string>> = {
   agency: 'Đơn vị chủ quản',
@@ -177,6 +178,27 @@ export function PaperInlineEditor({
     if (ok) setEditing(null);
   };
 
+  /** Ô sửa khung chú thích: đổi ngay vị trí khung (trên / dưới câu) */
+  const noteExtra = () => {
+    const f = editing?.field;
+    if (!f || f.kind !== 'q' || f.part !== 'note') return undefined;
+    const q = questions.find((x) => x.id === f.id);
+    if (!q || q.note === undefined) return undefined;
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12.5px] text-navy-800">
+        Vị trí khung:
+        <NotePosToggle
+          pos={isNoteBelow(q) ? 'below' : 'above'}
+          onChange={async (p) => {
+            setSaving(true);
+            await onQuestions(withNotePos(questions, new Set([q.id]), p));
+            setSaving(false);
+          }}
+        />
+      </div>
+    );
+  };
+
   // Số câu như in trên trang (mỗi phần có thể đánh số lại từ 1) + tên phần cho rõ
   const fullNo = full ? (questionNumbers(questions, layout.restartNumbering, layout.startNumber).get(full.id) ?? 0) : 0;
   const fullSec = full ? (questions.find((x) => x.id === full.id)?.section ?? '').split(':')[0].trim() : '';
@@ -190,6 +212,7 @@ export function PaperInlineEditor({
           onCancel={() => setEditing(null)}
           onSave={(v) => void commit(v)}
           style={layout.styles?.[editing.key]}
+          extra={noteExtra()}
           onStyle={(s) => {
             // Định dạng áp ngay lên tờ đề (lưu cùng bố cục: "Lưu bố cục", hoặc tự lưu khi in / tải file)
             const next = { ...(latest.current.layout.styles ?? {}) };
@@ -256,7 +279,10 @@ function Popover({
   onSave,
   style,
   onStyle,
+  extra,
 }: {
+  /** Nút thêm dưới ô sửa (vd vị trí khung chú thích) */
+  extra?: ReactNode;
   editing: Editing;
   saving: boolean;
   onCancel: () => void;
@@ -341,6 +367,7 @@ function Popover({
           className="block h-10 w-full rounded-sm border border-ivory-300 px-2.5 text-[14px] outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-600/20"
         />
       )}
+      {extra}
       <button
         type="button"
         aria-expanded={fmt}

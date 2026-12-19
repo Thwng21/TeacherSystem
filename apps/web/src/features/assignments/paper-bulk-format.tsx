@@ -17,7 +17,7 @@ type Part = 'head' | 'opts' | 'note' | 'intro' | 'section';
 const PARTS: { k: Part; label: string; hint: string }[] = [
   { k: 'head', label: 'Dòng câu hỏi', hint: '“Câu 1.” và lời câu — căn lề áp cho cả dòng' },
   { k: 'opts', label: 'Phương án / ý', hint: 'Phương án A B C D, các ý a) b) c) d), đoạn điền khuyết' },
-  { k: 'note', label: 'Khung chú thích', hint: 'Khung viền phía trên câu' },
+  { k: 'note', label: 'Khung chú thích', hint: 'Khung viền trên / dưới câu' },
   { k: 'intro', label: 'Đoạn dẫn', hint: 'Bài đọc / lời dẫn trước câu' },
   { k: 'section', label: 'Tên phần', hint: 'Tiêu đề phần chứa các câu đã chọn' },
 ];
