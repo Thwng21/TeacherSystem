@@ -120,6 +120,13 @@ export class AssignClassesDto {
   @IsUUID('all', { each: true })
   classIds: string[];
 
+  @ApiPropertyOptional({ type: [String], description: 'Chỉ giao cho các học sinh này (theo từng lớp); bỏ trống = cả lớp' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsUUID('all', { each: true })
+  studentIds?: string[];
+
   @ApiPropertyOptional({ description: 'Thời điểm mở bài' })
   @IsOptional()
   @IsDateString({}, { message: 'Thời điểm mở không hợp lệ' })
@@ -134,6 +141,15 @@ export class AssignClassesDto {
   @IsOptional()
   @IsBoolean()
   allowLate?: boolean;
+}
+
+/** Đổi người nhận của một lớp đã giao: rỗng = cả lớp. */
+export class SetTargetsDto {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsUUID('all', { each: true })
+  studentIds: string[];
 }
 
 export class ScoreRowDto {

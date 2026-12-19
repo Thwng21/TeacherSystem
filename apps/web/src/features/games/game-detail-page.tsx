@@ -2,23 +2,21 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useMemo, useState, type FormEvent } from 'react';
-import { BarChart3, CalendarClock, Copy, Download, Lock, PencilLine, Send, Unlock, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { BarChart3, CalendarClock, Copy, Download, Lock, PencilLine, Unlock } from 'lucide-react';
 import { toast } from 'sonner';
 import { GAME_TEMPLATE_INFO } from '@teacheros/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ConfirmDialog } from '@/components/ui/dialog';
-import { Field, Input } from '@/components/ui/field';
 import { PageHeader, SectionRule, Table, Td, Th } from '@/components/ui/page';
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
-import { useClasses } from '@/features/classes/api';
 import { ApiError, saveBlob } from '@/lib/api-client';
 import { csvRow } from '@/lib/csv';
 import { cn } from '@/lib/cn';
 import { dateTime, relativeTime } from '@/lib/format';
 import type { GameDetail, GameResults } from '@/types/teaching';
-import { useAssignGame, useDuplicateGame, useGame, useGameResults, useUnassignGame, useUpdateGame } from './api';
+import { AssignPanel as SharedAssignPanel } from '@/features/assignments/shared-ui';
+import { useAssignGame, useDuplicateGame, useGame, useGameResults, useSetGameTargets, useUnassignGame, useUpdateGame } from './api';
 import { GameForm } from './game-form';
 import { GAME_STATUS } from './games-list-page';
 import { COLOR, TEMPLATE_ICON } from './templates';
@@ -37,114 +35,26 @@ function scoreTone(s: number | null) {
 // ───────────────────────── Giao cho lớp ─────────────────────────
 
 function AssignPanel({ game }: { game: GameDetail }) {
-  const classes = useClasses();
   const assign = useAssignGame(game.id);
   const unassign = useUnassignGame(game.id);
-  const assigned = new Set(game.classes.map((c) => c.id));
-  const available = (classes.data?.items ?? []).filter((c) => !assigned.has(c.id) && c.academicYear.isCurrent);
-  const [picked, setPicked] = useState<string[]>([]);
-  const [due, setDue] = useState('');
-  const [allowLate, setAllowLate] = useState(true);
-  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!picked.length) return toast.error('Chọn ít nhất một lớp');
-    try {
-      await assign.mutateAsync({ classIds: picked, dueAt: due ? new Date(`${due}:00+07:00`).toISOString() : undefined, allowLate });
-      toast.success(`Đã giao cho ${picked.length} lớp. Học sinh thấy trò chơi ngay trong mục "Trò chơi học tập".`);
-      setPicked([]);
-    } catch (err) {
-      toast.error(errMsg(err, 'Không giao được'));
-    }
-  };
-
+  const setTargets = useSetGameTargets(game.id);
   return (
-    <div className="grid gap-8 lg:grid-cols-2">
-      <section>
-        <SectionRule title="Đã giao cho" aside={`${game.classes.length} lớp`} />
-        {game.classes.length === 0 ? (
-          <EmptyState title="Chưa giao cho lớp nào" description="Chọn lớp ở bên cạnh để học sinh bắt đầu chơi." />
-        ) : (
-          <ul className="divide-y divide-ivory-200 rounded-sm border border-ivory-300 bg-white">
-            {game.classes.map((c) => (
-              <li key={c.id} className="flex items-center gap-3 px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="font-serif text-[17px] font-semibold text-navy-900">{c.name}</p>
-                  <p className="text-[12.5px] text-muted">
-                    {c.dueAt ? `Hạn: ${dateTime(c.dueAt)}${c.allowLate ? ' · nhận trễ' : ''}` : 'Không đặt hạn'}
-                  </p>
-                </div>
-                <Button variant="ghost" size="sm" onClick={() => setRemoving({ id: c.id, name: c.name })} aria-label={`Thu hồi khỏi lớp ${c.name}`}>
-                  <X aria-hidden className="size-4" /> Thu hồi
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section>
-        <SectionRule title="Giao thêm lớp" />
-        <form onSubmit={submit} className="space-y-4 rounded-sm border border-ivory-300 bg-white p-4">
-          {classes.isPending ? (
-            <ListSkeleton rows={3} />
-          ) : available.length === 0 ? (
-            <p className="text-sm text-muted">{assigned.size ? 'Đã giao cho tất cả các lớp năm học hiện tại.' : 'Chưa có lớp nào trong năm học hiện tại.'}</p>
-          ) : (
-            <fieldset>
-              <legend className="mb-2 text-[13px] font-medium">Chọn lớp</legend>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {available.map((c) => {
-                  const on = picked.includes(c.id);
-                  return (
-                    <label
-                      key={c.id}
-                      className={cn('flex cursor-pointer items-center gap-2 rounded-xs border px-3 py-2 text-sm transition-colors', on ? 'border-navy-700 bg-navy-100' : 'border-ivory-300 hover:border-navy-300')}
-                    >
-                      <input type="checkbox" className="size-4 accent-navy-700" checked={on} onChange={() => setPicked(on ? picked.filter((x) => x !== c.id) : [...picked, c.id])} />
-                      <span className="min-w-0 truncate font-medium">{c.name}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-          )}
-          <Field label="Hạn chơi" hint="Để trống nếu không đặt hạn.">
-            {(p) => <Input {...p} type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} />}
-          </Field>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="size-4 accent-navy-700" checked={allowLate} onChange={(e) => setAllowLate(e.target.checked)} /> Vẫn cho chơi sau hạn (đánh dấu trễ)
-          </label>
-          <Button type="submit" loading={assign.isPending} disabled={!picked.length}>
-            <Send aria-hidden className="size-4" /> Giao cho {picked.length || ''} lớp
-          </Button>
-        </form>
-      </section>
-
-      <ConfirmDialog
-        open={!!removing}
-        onClose={() => setRemoving(null)}
-        title={`Thu hồi khỏi lớp ${removing?.name}?`}
-        tone="danger"
-        confirmLabel="Thu hồi"
-        loading={unassign.isPending}
-        description="Học sinh lớp này sẽ không thấy trò chơi nữa và các lượt chơi của lớp sẽ bị xóa."
-        onConfirm={async () => {
-          if (!removing) return;
-          try {
-            await unassign.mutateAsync(removing.id);
-            toast.success('Đã thu hồi');
-            setRemoving(null);
-          } catch (e) {
-            toast.error(errMsg(e, 'Không thu hồi được'));
-          }
-        }}
-      />
-    </div>
+    <SharedAssignPanel
+      assigned={game.classes}
+      dueLabel="Hạn chơi"
+      defaultAllowLate
+      assigning={assign.isPending}
+      unassigning={unassign.isPending}
+      onAssign={({ classIds, studentIds, dueAt, allowLate }) => assign.mutateAsync({ classIds, studentIds, dueAt, allowLate })}
+      onUnassign={(cid) => unassign.mutateAsync(cid)}
+      onSetTargets={(classId, studentIds) => setTargets.mutateAsync({ classId, studentIds })}
+      settingTargets={setTargets.isPending}
+      emptyHint="Chọn lớp ở bên cạnh để học sinh bắt đầu chơi."
+      unassignWarning="Học sinh lớp này sẽ không thấy trò chơi nữa và các lượt chơi của lớp sẽ bị xóa."
+      successNote="Học sinh thấy trò chơi ngay trong mục “Trò chơi học tập”."
+    />
   );
 }
-
 // ───────────────────────── Kết quả ─────────────────────────
 
 function exportCsv(title: string, r: GameResults) {

@@ -79,7 +79,7 @@ export function useDuplicateGame() {
 export function useAssignGame(id: string) {
   const done = useInvalidateGames();
   return useMutation({
-    mutationFn: (body: { classIds: string[]; dueAt?: string; allowLate?: boolean }) => api<GameDetail>(`/games/${id}/assign`, { method: 'POST', body }),
+    mutationFn: (body: { classIds: string[]; studentIds?: string[]; dueAt?: string; allowLate?: boolean }) => api<GameDetail>(`/games/${id}/assign`, { method: 'POST', body }),
     onSuccess: done,
   });
 }
@@ -87,6 +87,15 @@ export function useAssignGame(id: string) {
 export function useUnassignGame(id: string) {
   const done = useInvalidateGames();
   return useMutation({ mutationFn: (classId: string) => api<GameDetail>(`/games/${id}/classes/${classId}`, { method: 'DELETE' }), onSuccess: done });
+}
+
+/** Đổi người nhận của lớp đã giao: [] = cả lớp. */
+export function useSetGameTargets(id: string) {
+  const done = useInvalidateGames();
+  return useMutation({
+    mutationFn: ({ classId, studentIds }: { classId: string; studentIds: string[] }) => api<GameDetail>(`/games/${id}/classes/${classId}/students`, { method: 'PUT', body: { studentIds } }),
+    onSuccess: done,
+  });
 }
 
 // ───────── Học sinh ─────────

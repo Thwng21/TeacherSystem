@@ -25,6 +25,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { AccessService } from '../common/access/access.service';
 import { AuthUser, isAdmin, RequestMeta } from '../common/types/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
+import { isTargeted, setClassTargets, splitTargets, targetsStudent, targetUserIds } from '../common/targeting';
 import { AssignClassesDto, CreateAssignmentDto, ManualGradeDto, SaveScoresDto, UpdateAssignmentDto } from './dto/assignments.dto';
 
 /** Bài tập/kiểm tra (không phải trò chơi, không phải bài thực hành). */
@@ -227,7 +228,7 @@ export class AssignmentsService {
       shuffleOptions: a.shuffleOptions,
       questions: this.questionsOf(a),
       submissions,
-      classes: classes.map((c) => ({ id: c.class.id, name: c.class.name, gradeLevel: c.class.gradeLevel, openAt: c.openAt, dueAt: c.dueAt, allowLate: c.allowLate })),
+      classes: classes.map((c) => ({ id: c.class.id, name: c.class.name, gradeLevel: c.class.gradeLevel, openAt: c.openAt, dueAt: c.dueAt, allowLate: c.allowLate, studentIds: c.studentIds })),
       createdAt: a.createdAt,
       updatedAt: a.updatedAt,
     };
@@ -338,28 +339,44 @@ export class AssignmentsService {
     const dueAt = dto.dueAt ? new Date(dto.dueAt) : null;
     if (online && dueAt && dueAt < new Date()) throw new BadRequestException('Hạn nộp phải ở tương lai');
     if (openAt && dueAt && openAt >= dueAt) throw new BadRequestException('Thời điểm mở phải trước hạn nộp');
+    // Giao riêng từng học sinh: lớp có em được chọn → chỉ các em đó; lớp không chọn em nào → cả lớp
+    const { byClass, unknown } = await splitTargets(this.prisma, [...new Set(dto.classIds)], dto.studentIds);
+    if (unknown.length) throw new BadRequestException('Có học sinh không thuộc lớp đã chọn');
     await this.prisma.$transaction(async (tx) => {
-      for (const classId of [...new Set(dto.classIds)]) {
+      for (const [classId, studentIds] of byClass) {
         await tx.assignmentClass.upsert({
           where: { assignmentId_classId: { assignmentId: id, classId } },
-          create: { assignmentId: id, classId, openAt, dueAt, allowLate: dto.allowLate ?? false },
-          update: { openAt, dueAt, allowLate: dto.allowLate ?? false },
+          create: { assignmentId: id, classId, openAt, dueAt, allowLate: dto.allowLate ?? false, studentIds },
+          update: { openAt, dueAt, allowLate: dto.allowLate ?? false, studentIds },
         });
       }
       await tx.assignment.update({ where: { id }, data: { status: 'PUBLISHED', publishedAt: a.publishedAt ?? new Date() } });
-      await this.audit.log({ actorId: user.id, action: 'assignment.assign', entityType: 'assignment', entityId: id, metadata: { classes: dto.classIds.length }, ip: meta.ip }, tx);
+      await this.audit.log({ actorId: user.id, action: 'assignment.assign', entityType: 'assignment', entityId: id, metadata: { classes: dto.classIds.length, students: dto.studentIds?.length ?? 0 }, ip: meta.ip }, tx);
     });
     if (online) {
       const due = dueAt ? ` Hạn nộp: ${dueAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })}.` : '';
-      await this.notifications.notifyClasses(dto.classIds, {
+      await this.notifications.notify({
+        userIds: await targetUserIds(this.prisma, byClass),
         type: 'ASSIGNMENT_NEW',
         title: `Bài mới: ${a.title}`,
-        body: `${a.timeLimitMinutes ? `Thời gian làm bài ${a.timeLimitMinutes} phút.` : 'Thầy/cô vừa giao bài cho lớp em.'}${due}`,
+        body: `${a.timeLimitMinutes ? `Thời gian làm bài ${a.timeLimitMinutes} phút.` : 'Thầy/cô vừa giao bài cho em.'}${due}`,
         link: `/student/assignments/${id}`,
         senderId: user.id,
         key: `assign:${id}:${dueAt?.toISOString() ?? ''}`,
       });
     }
+    return this.get(user, id);
+  }
+
+  /** Đổi người nhận của lớp đã giao (cả lớp ↔ từng em); em mới được giao nhận thông báo. */
+  async setTargets(user: AuthUser, id: string, classId: string, studentIds: string[], meta: RequestMeta) {
+    const a = await this.getOwned(user, id);
+    const ac = await this.getAssignmentClass(user, id, classId);
+    const r = await setClassTargets(this.prisma, ac, studentIds);
+    if (r.unknown.length) throw new BadRequestException('Có học sinh không thuộc lớp này');
+    await this.audit.log({ actorId: user.id, action: 'assignment.targets', entityType: 'assignment', entityId: id, metadata: { classId, students: studentIds.length }, ip: meta.ip });
+    if (a.type !== 'PAPER' && a.status !== 'DRAFT' && r.newUserIds.length)
+      await this.notifications.notify({ userIds: r.newUserIds, type: 'ASSIGNMENT_NEW', title: `Bài mới: ${a.title}`, body: 'Thầy/cô vừa giao bài cho em.', link: `/student/assignments/${id}`, senderId: user.id });
     return this.get(user, id);
   }
 
@@ -449,10 +466,12 @@ export class AssignmentsService {
   async sheet(user: AuthUser, id: string, classId: string) {
     const a = await this.getOwned(user, id);
     const ac = await this.getAssignmentClass(user, id, classId);
-    const [students, subs] = await Promise.all([
+    const [all, subs] = await Promise.all([
       this.roster(classId),
       this.prisma.submission.findMany({ where: { assignmentClassId: ac.id }, include: { grade: true }, orderBy: { attemptNo: 'asc' } }),
     ]);
+    // Bài giao riêng cho một số em: bảng điểm chỉ gồm các em đó
+    const students = all.filter((st) => isTargeted(ac, st.studentId));
     const questions = this.questionsOf(a);
     const qSeen: Record<string, number> = {};
     const qEarned: Record<string, number> = {};
@@ -495,7 +514,7 @@ export class AssignmentsService {
     }
     return {
       assignment: { id: a.id, title: a.title, mode: modeOf(a.type), totalPoints: scale },
-      class: { id: ac.class.id, name: ac.class.name, dueAt: ac.dueAt, openAt: ac.openAt, allowLate: ac.allowLate },
+      class: { id: ac.class.id, name: ac.class.name, dueAt: ac.dueAt, openAt: ac.openAt, allowLate: ac.allowLate, studentIds: ac.studentIds },
       rows,
       summary: {
         total: rows.length,
@@ -673,6 +692,8 @@ export class AssignmentsService {
       kind: (ac.assignment.assessmentKind as AssessmentKind | null) ?? 'TX',
       totalPoints: Number(ac.assignment.totalPoints),
       dueAt: ac.dueAt,
+      /** Giao riêng một số em (rỗng = cả lớp) */
+      studentIds: ac.studentIds,
       /** Ngày dùng để sắp thứ tự thời gian (hạn nộp, không có thì ngày giao) */
       date: ac.dueAt ?? ac.createdAt,
     }));
@@ -686,6 +707,8 @@ export class AssignmentsService {
           score10: raw === null ? null : roundScore((raw / c.totalPoints) * 10),
           absent: !!(off?.result as { absent?: boolean } | null)?.absent,
           published: off?.grade?.status === 'PUBLISHED',
+          /** false = bài không giao cho em này (giao riêng một số em) */
+          assigned: !c.studentIds.length || c.studentIds.includes(st.studentId),
         };
       });
       return { ...st, scores, average: termAverage(columns, scores) };
@@ -744,7 +767,7 @@ export class AssignmentsService {
   async studentList(user: AuthUser) {
     const classIds = await this.studentClassIds(user);
     const acs = await this.prisma.assignmentClass.findMany({
-      where: { classId: { in: classIds }, assignment: { ...isAssessment, type: { in: ['QUIZ', 'EXERCISE'] }, status: { in: ['PUBLISHED', 'CLOSED'] } } },
+      where: { classId: { in: classIds }, ...targetsStudent(user.studentId!), assignment: { ...isAssessment, type: { in: ['QUIZ', 'EXERCISE'] }, status: { in: ['PUBLISHED', 'CLOSED'] } } },
       include: { class: { select: { name: true } }, assignment: true },
       orderBy: { createdAt: 'desc' },
     });
@@ -797,7 +820,7 @@ export class AssignmentsService {
   private async studentAccess(user: AuthUser, id: string) {
     const classIds = await this.studentClassIds(user);
     const ac = await this.prisma.assignmentClass.findFirst({
-      where: { assignmentId: id, classId: { in: classIds }, assignment: { ...isAssessment, type: { in: ['QUIZ', 'EXERCISE'] }, status: { in: ['PUBLISHED', 'CLOSED'] } } },
+      where: { assignmentId: id, classId: { in: classIds }, ...targetsStudent(user.studentId!), assignment: { ...isAssessment, type: { in: ['QUIZ', 'EXERCISE'] }, status: { in: ['PUBLISHED', 'CLOSED'] } } },
       include: { assignment: true, class: { select: { name: true } } },
       orderBy: { createdAt: 'asc' },
     });

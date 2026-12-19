@@ -94,7 +94,8 @@ export interface GameDetail {
   status: GameStatus;
   maxAttempts: number;
   showAnswers: boolean;
-  classes: { id: string; name: string; gradeLevel: number; dueAt: string | null; allowLate: boolean }[];
+  /** studentIds rỗng = giao cả lớp; có phần tử = chỉ giao các em đó */
+  classes: { id: string; name: string; gradeLevel: number; dueAt: string | null; allowLate: boolean; studentIds?: string[] }[];
   createdAt: string;
   updatedAt: string;
 }

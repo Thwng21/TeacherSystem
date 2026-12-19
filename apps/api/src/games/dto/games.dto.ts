@@ -86,6 +86,13 @@ export class AssignGameDto {
   @IsUUID('all', { each: true })
   classIds: string[];
 
+  @ApiPropertyOptional({ type: [String], description: 'Chỉ giao cho các học sinh này (theo từng lớp); bỏ trống = cả lớp' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsUUID('all', { each: true })
+  studentIds?: string[];
+
   @ApiPropertyOptional({ description: 'Hạn chơi; bỏ trống = không hạn' })
   @IsOptional()
   @IsDateString({}, { message: 'Hạn không hợp lệ' })

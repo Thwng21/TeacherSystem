@@ -70,7 +70,7 @@ export class AnalyticsService {
     // ── Nộp bài: các bài trực tuyến/thực hành đã quá hạn ──
     const dueAcs = await this.prisma.assignmentClass.findMany({
       where: { classId, dueAt: { lt: now }, assignment: { deletedAt: null, status: { not: 'DRAFT' }, gameTemplate: null, type: { in: [...SUBMIT_TYPES] }, ...teacherFilter } },
-      select: { id: true, dueAt: true, assignment: { select: { id: true, title: true } } },
+      select: { id: true, dueAt: true, studentIds: true, assignment: { select: { id: true, title: true } } },
       orderBy: { dueAt: 'asc' },
     });
     const dueSubs = dueAcs.length
@@ -87,12 +87,14 @@ export class AnalyticsService {
     const submissions = dueAcs.map((ac) => {
       let onTime = 0;
       let late = 0;
-      for (const id of studentIds) {
+      // Bài giao riêng một số em: chỉ tính các em được giao
+      const ids = ac.studentIds.length ? studentIds.filter((id) => ac.studentIds.includes(id)) : studentIds;
+      for (const id of ids) {
         const v = subKey.get(`${ac.id}:${id}`);
         if (v === false) onTime++;
         else if (v === true) late++;
       }
-      return { assignmentId: ac.assignment.id, title: ac.assignment.title, dueAt: ac.dueAt, onTime, late, missing: studentIds.length - onTime - late };
+      return { assignmentId: ac.assignment.id, title: ac.assignment.title, dueAt: ac.dueAt, onTime, late, missing: ids.length - onTime - late };
     });
 
     // ── Điểm danh ──
@@ -152,6 +154,7 @@ export class AnalyticsService {
     const markStatus = (colIdx: number, studentId: string): MarkStatus => {
       const c = gb.columns[colIdx];
       const sc = gb.rows.find((r) => r.studentId === studentId)!.scores[colIdx];
+      if (!sc.assigned) return 'NONE';
       if (sc.score10 !== null) return 'GRADED';
       if (sc.absent) return 'ABSENT';
       const off = officialSubmission(subsBy.get(`${c.assignmentClassId}:${studentId}`) ?? []);
@@ -170,6 +173,7 @@ export class AnalyticsService {
       let missing = 0;
       let lateSubs = 0;
       for (const ac of dueAcs) {
+        if (ac.studentIds.length && !ac.studentIds.includes(r.studentId)) continue; // bài không giao cho em này
         const v = subKey.get(`${ac.id}:${r.studentId}`);
         if (v === undefined) missing++;
         else if (v) lateSubs++;
@@ -245,8 +249,8 @@ export class AnalyticsService {
     const totalAbs = students.reduce((t, s) => t + s.absentExcused + s.absentUnexcused, 0);
     const attTotal = [...att.values()].reduce((t, a) => t + a.total, 0);
     const attPresent = [...att.values()].reduce((t, a) => t + a.present + a.late, 0);
-    const expected = dueAcs.length * students.length;
-    const submitted = students.reduce((t, s) => t + (dueAcs.length - s.missing), 0);
+    const expected = dueAcs.reduce((t, ac) => t + (ac.studentIds.length ? studentIds.filter((id) => ac.studentIds.includes(id)).length : students.length), 0);
+    const submitted = expected - students.reduce((t, s) => t + s.missing, 0);
     const averages = students.map((s) => s.average);
     const avgVals = averages.filter((x): x is number => x !== null);
 
@@ -406,7 +410,7 @@ export class AnalyticsService {
     const rows = gb.rows.map((r) => {
       const sc = r.scores[ci];
       const off = officialSubmission(subs.filter((s) => s.studentId === r.studentId));
-      const status: MarkStatus = sc.score10 !== null ? 'GRADED' : sc.absent ? 'ABSENT' : off ? 'PENDING' : col.mode === 'PAPER' ? 'NONE' : col.dueAt && col.dueAt < now ? 'MISSING' : 'NOT_DUE';
+      const status: MarkStatus = !sc.assigned ? 'NONE' : sc.score10 !== null ? 'GRADED' : sc.absent ? 'ABSENT' : off ? 'PENDING' : col.mode === 'PAPER' ? 'NONE' : col.dueAt && col.dueAt < now ? 'MISSING' : 'NOT_DUE';
       return {
         studentId: r.studentId,
         studentNumber: r.studentNumber,
@@ -616,7 +620,7 @@ export class AnalyticsService {
   private async missingFor(classId: string, studentId: string, user: AuthUser) {
     const now = new Date();
     const acs = await this.prisma.assignmentClass.findMany({
-      where: { classId, dueAt: { lt: now }, assignment: { deletedAt: null, status: { not: 'DRAFT' }, gameTemplate: null, type: { in: [...SUBMIT_TYPES] }, ...(isAdmin(user) ? {} : { teacherId: user.teacherId ?? '' }) } },
+      where: { classId, dueAt: { lt: now }, OR: [{ studentIds: { isEmpty: true } }, { studentIds: { has: studentId } }], assignment: { deletedAt: null, status: { not: 'DRAFT' }, gameTemplate: null, type: { in: [...SUBMIT_TYPES] }, ...(isAdmin(user) ? {} : { teacherId: user.teacherId ?? '' }) } },
       select: { id: true, dueAt: true, assignment: { select: { id: true, title: true } }, submissions: { where: { studentId, status: { not: 'IN_PROGRESS' } }, select: { id: true }, take: 1 } },
       orderBy: { dueAt: 'asc' },
     });

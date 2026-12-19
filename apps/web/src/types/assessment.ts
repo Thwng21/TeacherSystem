@@ -41,7 +41,8 @@ export interface AssignmentDetail {
   paperLayoutSaved: boolean;
   layoutDefaults: PaperLayout;
   submissions: number;
-  classes: { id: string; name: string; gradeLevel: number; openAt: string | null; dueAt: string | null; allowLate: boolean }[];
+  /** studentIds rỗng = giao cả lớp; có phần tử = chỉ giao các em đó */
+  classes: { id: string; name: string; gradeLevel: number; openAt: string | null; dueAt: string | null; allowLate: boolean; studentIds?: string[] }[];
   createdAt: string;
   updatedAt: string;
   regraded?: number;
@@ -123,7 +124,8 @@ export interface Gradebook {
     studentNumber: number | null;
     studentCode: string;
     fullName: string;
-    scores: { score: number | null; score10: number | null; absent: boolean; published: boolean }[];
+    /** assigned = false: bài giao riêng một số em, không giao cho em này */
+    scores: { score: number | null; score10: number | null; absent: boolean; published: boolean; assigned?: boolean }[];
     average: { value: number | null; complete: boolean };
   }[];
   columnAverages: (number | null)[];

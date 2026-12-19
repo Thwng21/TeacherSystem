@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, ReqMeta, Roles } from '../common/decorators';
 import type { AuthUser, RequestMeta } from '../common/types/auth-user';
 import { AssignmentsService } from './assignments.service';
-import { AssignClassesDto, CreateAssignmentDto, GradebookQueryDto, ManualGradeDto, PublishDto, SaveAnswersDto, SaveScoresDto, UpdateAssignmentDto } from './dto/assignments.dto';
+import { AssignClassesDto, CreateAssignmentDto, GradebookQueryDto, ManualGradeDto, PublishDto, SaveAnswersDto, SaveScoresDto, SetTargetsDto, UpdateAssignmentDto } from './dto/assignments.dto';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 export function xlsxFile(buffer: Buffer, filename: string): StreamableFile {
@@ -74,6 +74,12 @@ export class AssignmentsController {
   @ApiOperation({ summary: 'Giao bài cho lớp' })
   assign(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: AssignClassesDto, @ReqMeta() meta: RequestMeta) {
     return this.svc.assign(user, id, dto, meta);
+  }
+
+  @Put(':id/classes/:classId/students')
+  @ApiOperation({ summary: 'Đổi người nhận của lớp đã giao: rỗng = cả lớp, có danh sách = chỉ các em đó' })
+  setTargets(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('classId', ParseUUIDPipe) classId: string, @Body() dto: SetTargetsDto, @ReqMeta() meta: RequestMeta) {
+    return this.svc.setTargets(user, id, classId, dto.studentIds, meta);
   }
 
   @Delete(':id/classes/:classId')

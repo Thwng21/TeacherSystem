@@ -102,7 +102,11 @@ export function GradebookPage() {
                       </th>
                       {r.scores.map((s, j) => (
                         <td key={j} className={cn('border-b border-ivory-200 px-2 py-2 text-center tabular font-semibold', scoreTone(s.score, gb.columns[j].totalPoints))}>
-                          {s.score !== null ? (
+                          {s.assigned === false && s.score === null ? (
+                            <span className="text-[11px] font-normal text-subtle" title="Bài này giao riêng cho một số em, không giao cho em này">
+                              không giao
+                            </span>
+                          ) : s.score !== null ? (
                             <span title={s.published ? 'Đã trả bài' : 'Chưa trả bài'}>
                               {fmtScore(s.score)}
                               {!s.published && <sup className="ml-0.5 text-[9px] text-subtle">•</sup>}

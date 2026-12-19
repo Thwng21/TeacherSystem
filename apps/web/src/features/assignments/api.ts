@@ -87,7 +87,7 @@ export function useDuplicateAssignment() {
 export function useAssignClasses(id: string) {
   const done = useInvalidate();
   return useMutation({
-    mutationFn: (body: { classIds: string[]; openAt?: string; dueAt?: string; allowLate?: boolean }) => api<AssignmentDetail>(`/assignments/${id}/assign`, { method: 'POST', body }),
+    mutationFn: (body: { classIds: string[]; studentIds?: string[]; openAt?: string; dueAt?: string; allowLate?: boolean }) => api<AssignmentDetail>(`/assignments/${id}/assign`, { method: 'POST', body }),
     onSuccess: done,
   });
 }
@@ -95,6 +95,15 @@ export function useAssignClasses(id: string) {
 export function useUnassignClass(id: string) {
   const done = useInvalidate();
   return useMutation({ mutationFn: (classId: string) => api<AssignmentDetail>(`/assignments/${id}/classes/${classId}`, { method: 'DELETE' }), onSuccess: done });
+}
+
+/** Đổi người nhận của lớp đã giao: [] = cả lớp. */
+export function useSetAssignmentTargets(id: string) {
+  const done = useInvalidate();
+  return useMutation({
+    mutationFn: ({ classId, studentIds }: { classId: string; studentIds: string[] }) => api<AssignmentDetail>(`/assignments/${id}/classes/${classId}/students`, { method: 'PUT', body: { studentIds } }),
+    onSuccess: done,
+  });
 }
 
 export function useSaveScores(id: string, classId: string) {

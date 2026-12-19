@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { Send, X } from 'lucide-react';
+import { Send, UserCheck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { ASSESSMENT_KIND_LABELS, type AssessmentKind } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,7 @@ import { useClasses } from '@/features/classes/api';
 import { ApiError } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { dateTime } from '@/lib/format';
+import { ClassTargetPicker, EditTargetDialog, flattenPicks, targetLabel, type StudentPicks } from './class-target';
 
 export const errMsg = (e: unknown, f: string) => (e instanceof ApiError ? e.message : f);
 
@@ -69,6 +70,8 @@ interface AssignedClass {
   openAt?: string | null;
   dueAt: string | null;
   allowLate: boolean;
+  /** rỗng / không có = cả lớp */
+  studentIds?: string[];
 }
 
 /** Giao cho lớp / thu hồi — dùng chung cho bài tập, kiểm tra và bài thực hành. */
@@ -84,9 +87,14 @@ export function AssignPanel({
   emptyHint,
   unassignWarning,
   successNote,
+  onSetTargets,
+  settingTargets = false,
 }: {
   assigned: AssignedClass[];
-  onAssign: (v: { classIds: string[]; openAt?: string; dueAt?: string; allowLate: boolean }) => Promise<unknown>;
+  onAssign: (v: { classIds: string[]; studentIds?: string[]; openAt?: string; dueAt?: string; allowLate: boolean }) => Promise<unknown>;
+  /** Có thì cho giao riêng từng học sinh (bấm lớp → chọn học sinh) và đổi người nhận của lớp đã giao */
+  onSetTargets?: (classId: string, studentIds: string[]) => Promise<unknown>;
+  settingTargets?: boolean;
   onUnassign: (classId: string) => Promise<unknown>;
   assigning: boolean;
   unassigning: boolean;
@@ -105,14 +113,19 @@ export function AssignPanel({
   const [due, setDue] = useState('');
   const [allowLate, setAllowLate] = useState(defaultAllowLate);
   const [removing, setRemoving] = useState<AssignedClass | null>(null);
+  const [students, setStudents] = useState<StudentPicks>({});
+  const [editing, setEditing] = useState<AssignedClass | null>(null);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!picked.length) return toast.error('Chọn ít nhất một lớp');
+    const studentIds = onSetTargets ? flattenPicks(picked, students, (id) => available.find((c) => c.id === id)?.name ?? '') : [];
+    if (!studentIds) return;
     try {
-      await onAssign({ classIds: picked, openAt: localToIso(openAt), dueAt: localToIso(due), allowLate });
-      toast.success(`Đã giao cho ${picked.length} lớp. ${successNote}`);
+      await onAssign({ classIds: picked, ...(studentIds.length ? { studentIds } : {}), openAt: localToIso(openAt), dueAt: localToIso(due), allowLate });
+      toast.success(`Đã giao cho ${picked.length} lớp${studentIds.length ? ` (${studentIds.length} học sinh được chọn riêng)` : ''}. ${successNote}`);
       setPicked([]);
+      setStudents({});
     } catch (err) {
       toast.error(errMsg(err, 'Không giao được'));
     }
@@ -133,8 +146,14 @@ export function AssignPanel({
                   <p className="text-[12.5px] text-muted">
                     {c.openAt ? `Mở: ${dateTime(c.openAt)} · ` : ''}
                     {c.dueAt ? `${dueLabel}: ${dateTime(c.dueAt)}${c.allowLate ? ' · nhận trễ' : ''}` : 'Không đặt hạn'}
+                    {onSetTargets && <span className={cn('ml-1.5 font-medium', c.studentIds?.length ? 'text-sky-700' : 'text-muted')}>· {targetLabel(c.studentIds)}</span>}
                   </p>
                 </div>
+                {onSetTargets && (
+                  <Button variant="ghost" size="sm" onClick={() => setEditing(c)} aria-label={`Đổi người nhận lớp ${c.name}`} title="Giao cho cả lớp hoặc chọn từng học sinh">
+                    <UserCheck aria-hidden className="size-4" /> <span className="hidden sm:inline">Người nhận</span>
+                  </Button>
+                )}
                 <Button variant="ghost" size="sm" onClick={() => setRemoving(c)} aria-label={`Thu hồi khỏi lớp ${c.name}`}>
                   <X aria-hidden className="size-4" /> Thu hồi
                 </Button>
@@ -151,6 +170,8 @@ export function AssignPanel({
             <ListSkeleton rows={3} />
           ) : available.length === 0 ? (
             <p className="text-sm text-muted">{ids.size ? 'Đã giao cho tất cả các lớp năm học hiện tại.' : 'Chưa có lớp nào trong năm học hiện tại.'}</p>
+          ) : onSetTargets ? (
+            <ClassTargetPicker classes={available} picked={picked} onPicked={setPicked} students={students} onStudents={setStudents} />
           ) : (
             <fieldset>
               <legend className="mb-2 text-[13px] font-medium">Chọn lớp</legend>
@@ -188,6 +209,24 @@ export function AssignPanel({
           </Button>
         </form>
       </section>
+
+      {onSetTargets && (
+        <EditTargetDialog
+          target={editing}
+          onClose={() => setEditing(null)}
+          saving={settingTargets}
+          onSave={async (studentIds) => {
+            if (!editing) return;
+            try {
+              await onSetTargets(editing.id, studentIds);
+              toast.success(studentIds.length ? `Đã giao riêng cho ${studentIds.length} học sinh lớp ${editing.name}` : `Đã giao cho cả lớp ${editing.name}`);
+              setEditing(null);
+            } catch (e) {
+              toast.error(errMsg(e, 'Không đổi được người nhận'));
+            }
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={!!removing}

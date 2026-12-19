@@ -232,6 +232,8 @@ export class DashboardService {
           classId: { in: classIds },
           assignment: { deletedAt: null, status: { in: ['PUBLISHED', 'CLOSED'] }, type: { not: 'PAPER' } },
           OR: [{ openAt: null }, { openAt: { lte: now } }],
+          // Bài giao riêng cho một số em: em khác không thấy
+          AND: [{ OR: [{ studentIds: { isEmpty: true } }, { studentIds: { has: studentId } }] }],
         },
         include: {
           class: { select: { name: true } },

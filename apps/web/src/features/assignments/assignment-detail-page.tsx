@@ -13,7 +13,7 @@ import { PageHeader } from '@/components/ui/page';
 import { ErrorState, ListSkeleton } from '@/components/ui/states';
 import { cn } from '@/lib/cn';
 import type { AssignmentDetail, ResultVisibility } from '@/types/assessment';
-import { useAssignClasses, useAssignment, useDuplicateAssignment, useUnassignClass, useUpdateAssignment } from './api';
+import { useAssignClasses, useAssignment, useDuplicateAssignment, useSetAssignmentTargets, useUnassignClass, useUpdateAssignment } from './api';
 import { ASG_STATUS, MODE_INFO } from './assignments-list-page';
 import { GradingPanel } from './grading';
 import { ExamCodesPanel } from './exam-codes-panel';
@@ -163,6 +163,7 @@ export function AssignmentDetailPage({ id }: { id: string }) {
   const dup = useDuplicateAssignment();
   const assign = useAssignClasses(id);
   const unassign = useUnassignClass(id);
+  const setTargets = useSetAssignmentTargets(id);
   const [tab, setTab] = useState<Tab>((params.get('tab') as Tab) || 'grade');
 
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
@@ -304,6 +305,8 @@ export function AssignmentDetailPage({ id }: { id: string }) {
             unassigning={unassign.isPending}
             onAssign={(v) => assign.mutateAsync(v)}
             onUnassign={(cid) => unassign.mutateAsync(cid)}
+            onSetTargets={(classId, studentIds) => setTargets.mutateAsync({ classId, studentIds })}
+            settingTargets={setTargets.isPending}
             emptyHint={online ? 'Chọn lớp ở bên cạnh để học sinh bắt đầu làm bài.' : 'Chọn lớp đã làm bài kiểm tra này để nhập điểm.'}
             unassignWarning="Toàn bộ bài làm và điểm của lớp này cho bài này sẽ bị xóa khỏi sổ điểm."
             successNote={online ? 'Học sinh thấy bài trong mục “Bài tập”.' : 'Chuyển sang thẻ “Nhập điểm & trả bài” để nhập điểm.'}

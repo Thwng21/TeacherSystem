@@ -229,6 +229,7 @@ export class NotificationsService {
         classId: { in: classIds },
         dueAt: { gt: now, lte: soon },
         OR: [{ openAt: null }, { openAt: { lte: now } }],
+        AND: [{ OR: [{ studentIds: { isEmpty: true } }, { studentIds: { has: user.studentId! } }] }],
         assignment: { deletedAt: null, status: 'PUBLISHED', type: { not: 'PAPER' } },
       },
       include: { assignment: { select: { id: true, title: true, type: true, gameTemplate: true, practiceId: true } } },

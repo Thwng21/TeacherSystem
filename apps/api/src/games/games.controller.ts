@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { parseAssessment, parseAssessmentText, parseExam, parseExamText } from '@teacheros/shared';
@@ -6,6 +6,7 @@ import { readDocxParagraphs } from './docx-reader';
 import { CurrentUser, ReqMeta, Roles } from '../common/decorators';
 import type { AuthUser, RequestMeta } from '../common/types/auth-user';
 import { AssignGameDto, CreateGameDto, SubmitGameDto, UpdateGameDto } from './dto/games.dto';
+import { SetTargetsDto } from '../assignments/dto/assignments.dto';
 import { GamesService } from './games.service';
 
 @ApiTags('Games')
@@ -84,6 +85,12 @@ export class GamesController {
   @ApiOperation({ summary: 'Giao trò chơi cho lớp' })
   assign(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: AssignGameDto, @ReqMeta() meta: RequestMeta) {
     return this.games.assign(user, id, dto, meta);
+  }
+
+  @Put(':id/classes/:classId/students')
+  @ApiOperation({ summary: 'Đổi người nhận của lớp đã giao: rỗng = cả lớp, có danh sách = chỉ các em đó' })
+  setTargets(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('classId', ParseUUIDPipe) classId: string, @Body() dto: SetTargetsDto, @ReqMeta() meta: RequestMeta) {
+    return this.games.setTargets(user, id, classId, dto.studentIds, meta);
   }
 
   @Delete(':id/classes/:classId')

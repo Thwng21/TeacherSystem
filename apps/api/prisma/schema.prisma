@@ -891,6 +891,8 @@ model AssignmentClass {
   openAt       DateTime?
   dueAt        DateTime?
   allowLate    Boolean   @default(false)
+  /// Giao riêng cho một số học sinh của lớp; rỗng = cả lớp
+  studentIds   String[]  @default([]) @db.Uuid
   createdAt    DateTime  @default(now())
 
   assignment  Assignment   @relation(fields: [assignmentId], references: [id], onDelete: Cascade)

@@ -5,6 +5,7 @@ import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AccessService } from '../common/access/access.service';
 import { AuthUser, isAdmin, RequestMeta } from '../common/types/auth-user';
+import { isTargeted, setClassTargets, splitTargets, targetsStudent, targetUserIds } from '../common/targeting';
 import { PrismaService } from '../prisma/prisma.service';
 import { AssignGameDto, CreateGameDto, SubmitGameDto, UpdateGameDto } from './dto/games.dto';
 
@@ -84,7 +85,7 @@ export class GamesService {
       status: g.status,
       maxAttempts: g.maxAttempts,
       showAnswers: g.resultVisibility === 'FULL_IMMEDIATE',
-      classes: classes.map((c) => ({ id: c.class.id, name: c.class.name, gradeLevel: c.class.gradeLevel, dueAt: c.dueAt, allowLate: c.allowLate })),
+      classes: classes.map((c) => ({ id: c.class.id, name: c.class.name, gradeLevel: c.class.gradeLevel, dueAt: c.dueAt, allowLate: c.allowLate, studentIds: c.studentIds })),
       createdAt: g.createdAt,
       updatedAt: g.updatedAt,
     };
@@ -165,19 +166,23 @@ export class GamesService {
     for (const classId of dto.classIds) await this.access.assertCanManageClass(user, classId);
     const dueAt = dto.dueAt ? new Date(dto.dueAt) : null;
     if (dueAt && dueAt < new Date()) throw new BadRequestException('Hạn chơi phải ở tương lai');
+    // Giao riêng từng học sinh: lớp có em được chọn → chỉ các em đó; lớp không chọn em nào → cả lớp
+    const { byClass, unknown } = await splitTargets(this.prisma, [...new Set(dto.classIds)], dto.studentIds);
+    if (unknown.length) throw new BadRequestException('Có học sinh không thuộc lớp đã chọn');
     await this.prisma.$transaction(async (tx) => {
-      for (const classId of [...new Set(dto.classIds)]) {
+      for (const [classId, studentIds] of byClass) {
         await tx.assignmentClass.upsert({
           where: { assignmentId_classId: { assignmentId: id, classId } },
-          create: { assignmentId: id, classId, dueAt, allowLate: dto.allowLate ?? true },
-          update: { dueAt, allowLate: dto.allowLate ?? true },
+          create: { assignmentId: id, classId, dueAt, allowLate: dto.allowLate ?? true, studentIds },
+          update: { dueAt, allowLate: dto.allowLate ?? true, studentIds },
         });
       }
       await tx.assignment.update({ where: { id }, data: { status: 'PUBLISHED', publishedAt: new Date() } });
-      await this.audit.log({ actorId: user.id, action: 'game.assign', entityType: 'assignment', entityId: id, metadata: { classes: dto.classIds.length }, ip: meta.ip }, tx);
+      await this.audit.log({ actorId: user.id, action: 'game.assign', entityType: 'assignment', entityId: id, metadata: { classes: dto.classIds.length, students: dto.studentIds?.length ?? 0 }, ip: meta.ip }, tx);
     });
     const g = await this.prisma.assignment.findUnique({ where: { id }, select: { title: true } });
-    await this.notifications.notifyClasses(dto.classIds, {
+    await this.notifications.notify({
+      userIds: await targetUserIds(this.prisma, byClass),
       type: 'ASSIGNMENT_NEW',
       title: `Trò chơi mới: ${g?.title ?? ''}`,
       body: 'Vào chơi để ôn bài và ghi điểm cao nhé!',
@@ -185,6 +190,20 @@ export class GamesService {
       senderId: user.id,
       key: `game:${id}:${dueAt?.toISOString() ?? ''}`,
     });
+    return this.get(user, id);
+  }
+
+  /** Đổi người nhận của lớp đã giao (cả lớp ↔ từng em); em mới được giao nhận thông báo. */
+  async setTargets(user: AuthUser, id: string, classId: string, studentIds: string[], meta: RequestMeta) {
+    const g = await this.getOwned(user, id);
+    await this.access.assertCanManageClass(user, classId);
+    const ac = await this.prisma.assignmentClass.findUnique({ where: { assignmentId_classId: { assignmentId: id, classId } } });
+    if (!ac) throw new NotFoundException('Trò chơi chưa được giao cho lớp này');
+    const r = await setClassTargets(this.prisma, ac, studentIds);
+    if (r.unknown.length) throw new BadRequestException('Có học sinh không thuộc lớp này');
+    await this.audit.log({ actorId: user.id, action: 'game.targets', entityType: 'assignment', entityId: id, metadata: { classId, students: studentIds.length }, ip: meta.ip });
+    if (r.newUserIds.length)
+      await this.notifications.notify({ userIds: r.newUserIds, type: 'ASSIGNMENT_NEW', title: `Trò chơi mới: ${g.title}`, body: 'Vào chơi để ôn bài và ghi điểm cao nhé!', link: `/student/games/${id}`, senderId: user.id });
     return this.get(user, id);
   }
 
@@ -222,7 +241,8 @@ export class GamesService {
         orderBy: [{ studentNumber: 'asc' }],
         select: { studentNumber: true, student: { select: { id: true, studentCode: true, user: { select: { profile: { select: { fullName: true } } } } } } },
       });
-      const rows = members.map((m) => {
+      // Trò chơi giao riêng một số em: bảng kết quả chỉ gồm các em đó
+      const rows = members.filter((m) => isTargeted(ac, m.student.id)).map((m) => {
         const mine = subs.filter((s) => s.studentId === m.student.id && s.assignmentClassId === ac.id);
         const best = mine.reduce<(typeof mine)[number] | null>((b, s) => (!b || Number(s.autoScore ?? 0) > Number(b.autoScore ?? 0) ? s : b), null);
         if (best?.result) {
@@ -284,7 +304,7 @@ export class GamesService {
   async studentList(user: AuthUser) {
     const classIds = await this.studentClassIds(user);
     const acs = await this.prisma.assignmentClass.findMany({
-      where: { classId: { in: classIds }, assignment: { ...isGame, status: { in: ['PUBLISHED', 'CLOSED'] } } },
+      where: { classId: { in: classIds }, ...targetsStudent(user.studentId!), assignment: { ...isGame, status: { in: ['PUBLISHED', 'CLOSED'] } } },
       include: {
         class: { select: { name: true } },
         assignment: { select: { id: true, title: true, description: true, gameTemplate: true, gameData: true, status: true, maxAttempts: true, publishedAt: true } },
@@ -319,7 +339,7 @@ export class GamesService {
   private async studentAccess(user: AuthUser, id: string) {
     const classIds = await this.studentClassIds(user);
     const ac = await this.prisma.assignmentClass.findFirst({
-      where: { assignmentId: id, classId: { in: classIds }, assignment: { ...isGame, status: { in: ['PUBLISHED', 'CLOSED'] } } },
+      where: { assignmentId: id, classId: { in: classIds }, ...targetsStudent(user.studentId!), assignment: { ...isGame, status: { in: ['PUBLISHED', 'CLOSED'] } } },
       include: { assignment: true, class: { select: { name: true } } },
       orderBy: { createdAt: 'asc' },
     });
