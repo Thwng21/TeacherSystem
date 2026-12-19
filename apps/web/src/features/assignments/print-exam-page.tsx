@@ -62,6 +62,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { api, saveBlob } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { draftTime, readDraft, useLocalDraft } from '@/lib/local-draft';
 import { useAssignment, useUpdateAssignment } from './api';
 import { buildPdfInBrowser } from './client-pdf';
 import { BulkFormatPanel, SelectedOutline } from './paper-bulk-format';
@@ -614,9 +615,29 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
     if (!q.data || layout) return;
     // API bản cũ (chưa deploy xong) trả bố cục thiếu `styles` → coi như chưa có định dạng riêng
     const l = { ...q.data.paperLayout, styles: q.data.paperLayout.styles ?? {} };
+    // Bố cục đang chỉnh dở chưa lưu (lỡ tải lại trang / mất mạng) → khôi phục
+    const d = readDraft<PaperLayout>(`exam-layout:${id}`);
+    const restore = d && d.data && typeof d.data === 'object' && JSON.stringify(d.data) !== JSON.stringify(l);
+    const base = restore ? { ...l, ...d.data } : l;
     // Mở từ thẻ "Mã đề" → "In mã này": chỉ chọn mã đó (chưa lưu, thầy cô vẫn đổi được)
-    setLayout(onlyCode && l.codes.some((c) => c.code === onlyCode) ? { ...l, printCodes: [onlyCode] } : l);
-  }, [q.data, layout, onlyCode]);
+    setLayout(onlyCode && base.codes.some((c) => c.code === onlyCode) ? { ...base, printCodes: [onlyCode] } : base);
+    if (restore) {
+      setDirty(true);
+      toast.info(`Đã khôi phục bố cục đang chỉnh dở chưa lưu (lưu tạm lúc ${draftTime(d.at)})`, {
+        description: 'Bấm “Lưu bố cục” để lưu lên máy chủ.',
+        duration: 10000,
+        action: {
+          label: 'Bỏ bản nháp',
+          onClick: () => {
+            setLayout(l);
+            setDirty(false);
+          },
+        },
+      });
+    }
+  }, [q.data, layout, onlyCode, id]);
+  // Bố cục chưa lưu được giữ tạm trên máy; lưu xong thì xoá
+  useLocalDraft(layout ? `exam-layout:${id}` : undefined, q.data?.updatedAt ?? '', layout, dirty);
 
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   if (q.isPending || !layout) return <ListSkeleton rows={8} />;

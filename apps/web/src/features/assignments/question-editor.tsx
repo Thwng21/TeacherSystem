@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowDown, ArrowUp, Bot, ClipboardPaste, Copy, Eye, FileDown, FileUp, GripVertical, Lightbulb, PencilLine, Plus, Redo2, Save, Scale, StickyNote, TextQuote, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bot, ClipboardPaste, Copy, Eye, FileDown, FileUp, GripVertical, History, Lightbulb, PencilLine, Plus, Redo2, Save, Scale, StickyNote, TextQuote, Trash2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   ASSESSMENT_IMPORT_EXAMPLES,
@@ -44,6 +44,7 @@ import { OptionImageButton, QuestionImageField, QuestionPrompt, usePasteImage, u
 import { AnswerInput, QuestionContext, QuestionHead, QuestionIntro, QuestionNote } from './question-view';
 import { isNoteBelow, NotePosPanel, NotePosToggle, withNotePos } from './note-position';
 import { errMsg, fmtScore } from './shared-ui';
+import { draftTime, readDraft, useLocalDraft } from '@/lib/local-draft';
 
 const newId = () => `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const L = (i: number) => String.fromCharCode(65 + i);
@@ -781,17 +782,31 @@ export function QuestionEditor({
   saving,
   onSave,
   promptInfo,
+  draftKey,
+  version,
 }: {
   initial: AssessmentQuestion[];
   totalPoints: number;
   hasSubmissions: boolean;
   saving: boolean;
-  onSave: (qs: AssessmentQuestion[]) => Promise<void>;
+  /** Trả về false nếu lưu không được (giữ thay đổi và bản nháp) */
+  onSave: (qs: AssessmentQuestion[]) => Promise<boolean | void>;
+  /** Khoá bản nháp lưu tạm trên máy (localStorage) — có thì tự lưu tạm trong lúc soạn */
+  draftKey?: string;
+  /** Phiên bản đề trên máy chủ (updatedAt) — để biết bản nháp có cũ hơn bản đã lưu không */
+  version?: string;
   /** Thông tin đề (môn, mẫu, thời gian…) để sinh prompt cho AI */
   promptInfo?: ExamPromptInfo;
 }) {
   const [aiOpen, setAiOpen] = useState(false);
-  const [qs, setQs] = useState<AssessmentQuestion[]>(initial);
+  // Bản nháp lưu tạm trên máy (lỡ tải lại trang / mất mạng): mở lại thì khôi phục
+  const [draft] = useState(() => {
+    const d = draftKey ? readDraft<AssessmentQuestion[]>(draftKey) : null;
+    return d && Array.isArray(d.data) && JSON.stringify(d.data) !== JSON.stringify(initial) ? d : null;
+  });
+  const [restored, setRestored] = useState(() => (draft ? { at: draft.at, stale: !!version && draft.base !== version } : null));
+  const [pushing, setPushing] = useState(false);
+  const [qs, setQs] = useState<AssessmentQuestion[]>(() => draft?.data ?? initial);
   const [saved, setSaved] = useState(() => JSON.stringify(initial));
   const [importing, setImporting] = useState(false);
   /** Dán câu vào một phần: chỉ số câu đầu của phần đó */
@@ -800,6 +815,8 @@ export function QuestionEditor({
   const [preview, setPreview] = useState(false);
   const raw = totalRawPoints(qs.filter((q) => q.points > 0));
   const dirty = useMemo(() => JSON.stringify(qs) !== saved, [qs, saved]);
+  // Đang gửi lên máy chủ: xoá nháp; gửi lỗi thì nháp được ghi lại
+  useLocalDraft(draftKey, draft?.base ?? version ?? '', qs, dirty && !pushing);
 
   // ── Lịch sử hoàn tác / làm lại từng bước ──
   const cur = useRef(qs);
@@ -1033,8 +1050,12 @@ export function QuestionEditor({
       toast.error(errors[0], { description: errors.length > 1 ? `và ${errors.length - 1} lỗi khác` : undefined });
       return;
     }
-    await onSave(cleaned);
+    setPushing(true);
+    const ok = await onSave(cleaned);
+    setPushing(false);
+    if (ok === false) return;
     setSaved(JSON.stringify(qs));
+    setRestored(null);
   };
 
   const undoRedo = (
@@ -1062,6 +1083,30 @@ export function QuestionEditor({
 
   return (
     <div onKeyDown={onKeyDown}>
+      {restored && (
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-2 rounded-sm border border-sun-600/40 bg-sun-100 px-3 py-2 text-[13px] text-navy-900">
+          <History aria-hidden className="size-4 shrink-0 text-amber-600" />
+          <span className="min-w-0 flex-1">
+            Đã khôi phục bản đang soạn dở chưa lưu (lưu tạm lúc <b>{draftTime(restored.at)}</b>). Bấm <b>Lưu câu hỏi</b> để lưu lên máy chủ.
+            {restored.stale && <span className="block text-warning">Lưu ý: đề trên máy chủ đã được sửa sau bản nháp này (vd ở trang in đề / máy khác) — lưu bản nháp sẽ ghi đè lên bản đó.</span>}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-critical"
+            onClick={() => {
+              commit(JSON.parse(saved) as AssessmentQuestion[]);
+              setRestored(null);
+              toast.message('Đã bỏ bản nháp, dùng bản đã lưu — bấm Hoàn tác nếu muốn lấy lại');
+            }}
+          >
+            Bỏ bản nháp, dùng bản đã lưu
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => setRestored(null)}>
+            Giữ bản nháp
+          </Button>
+        </div>
+      )}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {undoRedo}
         <Button variant="secondary" size="sm" onClick={() => setImporting(true)}>
@@ -1264,7 +1309,9 @@ export function QuestionEditor({
 
       <div className={cn('sticky bottom-0 z-20 -mx-4 mt-6 border-t border-ivory-300 bg-ivory-50/95 px-4 py-3 backdrop-blur md:-mx-8 md:px-8', !dirty && 'hidden')}>
         <div className="flex items-center gap-3">
-          <p className="min-w-0 flex-1 truncate text-[13px] text-muted">Có thay đổi chưa lưu</p>
+          <p className="min-w-0 flex-1 truncate text-[13px] text-muted">
+            Có thay đổi chưa lưu<span className="hidden sm:inline"> · đã giữ tạm trên máy này (tải lại trang vẫn còn)</span>
+          </p>
           {undoRedo}
           <Button
             variant="ghost"
@@ -1272,6 +1319,7 @@ export function QuestionEditor({
             title="Trả về bản đã lưu (vẫn hoàn tác lại được)"
             onClick={() => {
               commit(JSON.parse(saved) as AssessmentQuestion[]);
+              setRestored(null);
               toast.message('Đã trả về bản đã lưu — bấm Hoàn tác nếu muốn lấy lại');
             }}
           >

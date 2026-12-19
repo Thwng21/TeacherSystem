@@ -278,13 +278,17 @@ export function AssignmentDetailPage({ id }: { id: string }) {
             hasSubmissions={a.submissions > 0}
             saving={update.isPending}
             promptInfo={promptInfoOf(a)}
+            draftKey={`exam-questions:${a.id}`}
+            version={a.updatedAt}
             onSave={async (questions) => {
               try {
                 const r = await update.mutateAsync({ questions });
                 toast.success(r.regraded ? `Đã lưu ${questions.length} câu và chấm lại ${r.regraded} bài đã nộp` : `Đã lưu ${questions.length} câu hỏi`);
+                return true;
               } catch (e) {
-                toast.error(errMsg(e, 'Không lưu được'));
-                throw e;
+                // Mất mạng / lỗi máy chủ: thay đổi vẫn còn trên trang và trong bản nháp trên máy
+                toast.error(errMsg(e, 'Không lưu được'), { description: 'Thay đổi vẫn được giữ tạm trên máy này — có mạng lại thì bấm Lưu câu hỏi.' });
+                return false;
               }
             }}
           />
