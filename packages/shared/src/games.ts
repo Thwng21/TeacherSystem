@@ -4,7 +4,14 @@
  * nên điểm lưu vào CSDL không phụ thuộc vào con số trình duyệt gửi lên.
  */
 
-export const GAME_TEMPLATES = ['QUIZ', 'TRUE_FALSE', 'MATCHING', 'MEMORY', 'SCRAMBLE', 'FILL_BLANK', 'ORDERING', 'FLASHCARDS'] as const;
+export const GAME_TEMPLATES = ['QUIZ', 'TRUE_FALSE', 'MATCHING', 'MEMORY', 'SCRAMBLE', 'FILL_BLANK', 'ORDERING', 'FLASHCARDS', 'BALLOONS', 'RAIN', 'WHACK', 'SPOT'] as const;
+/** Trò chơi phản xạ dùng dữ liệu trắc nghiệm (câu hỏi + phương án) giống `QUIZ`. */
+export const REFLEX_QUIZ_TEMPLATES = ['BALLOONS', 'RAIN', 'WHACK'] as const;
+export type ReflexQuizTemplate = (typeof REFLEX_QUIZ_TEMPLATES)[number];
+/** Mẫu dùng dữ liệu trắc nghiệm (soạn, dán nhanh, nhập từ đề như Đố vui nhanh). */
+export const isQuizLike = (t: string): t is 'QUIZ' | ReflexQuizTemplate => t === 'QUIZ' || (REFLEX_QUIZ_TEMPLATES as readonly string[]).includes(t);
+/** Mẫu dùng dữ liệu cặp (vế trái — vế phải). */
+export const isPairLike = (t: string): t is 'MATCHING' | 'MEMORY' | 'SPOT' => t === 'MATCHING' || t === 'MEMORY' || t === 'SPOT';
 export type GameTemplate = (typeof GAME_TEMPLATES)[number];
 
 export interface QuizItem {
@@ -50,6 +57,10 @@ export interface GameDataMap {
   FILL_BLANK: { items: FillItem[] };
   ORDERING: { items: OrderingItem[] };
   FLASHCARDS: { cards: FlashcardItem[] };
+  BALLOONS: { items: QuizItem[]; secondsPerItem?: number };
+  RAIN: { items: QuizItem[]; secondsPerItem?: number };
+  WHACK: { items: QuizItem[]; secondsPerItem?: number };
+  SPOT: { pairs: PairItem[]; secondsPerItem?: number };
 }
 export type GameData = GameDataMap[GameTemplate];
 
@@ -66,6 +77,12 @@ export interface GameAnswerMap {
   ORDERING: number[][];
   /** Thẻ học sinh tự đánh dấu "đã thuộc" */
   FLASHCARDS: boolean[];
+  /** Phương án học sinh chọn ĐẦU TIÊN cho mỗi câu (null = hết giờ) */
+  BALLOONS: (number | null)[];
+  RAIN: (number | null)[];
+  WHACK: (number | null)[];
+  /** Với mỗi cặp i: chỉ số cặp của thẻ học sinh bấm ĐẦU TIÊN (null = hết giờ) */
+  SPOT: (number | null)[];
 }
 export type GameAnswers = GameAnswerMap[GameTemplate];
 
@@ -179,6 +196,46 @@ export const GAME_TEMPLATE_INFO: Record<GameTemplate, GameTemplateInfo> = {
     color: 'amber',
     minItems: 1,
   },
+  BALLOONS: {
+    code: 'BALLOONS',
+    name: 'Bắn bóng bay',
+    tagline: 'Đáp án bay loạn xạ — bắn trúng quả đúng',
+    description: 'Câu hỏi hiện phía trên, các phương án nằm trên những quả bóng bay trôi lung tung khắp màn hình. Học sinh phải tìm và bấm đúng quả bóng trước khi hết giờ — càng nhanh, chuỗi đúng càng dài thì càng nhiều điểm.',
+    pedagogy: 'Phản xạ · Học thuộc',
+    icon: 'PartyPopper',
+    color: 'coral',
+    minItems: 1,
+  },
+  RAIN: {
+    code: 'RAIN',
+    name: 'Mưa đáp án',
+    tagline: 'Hứng đúng đáp án đang rơi',
+    description: 'Các phương án rơi xuống như mưa, đáp án sai và đúng xen kẽ nhau, rơi lại liên tục. Học sinh bấm hứng đúng đáp án trước khi nó chạm đất. Bấm nhầm bị trừ điểm.',
+    pedagogy: 'Phản xạ · Ôn tập nhanh',
+    icon: 'CloudRain',
+    color: 'sky',
+    minItems: 1,
+  },
+  WHACK: {
+    code: 'WHACK',
+    name: 'Đập chuột',
+    tagline: 'Đáp án thò lên khỏi hang — đập nhanh!',
+    description: 'Chín cái hang, các phương án lần lượt thò lên rồi lặn xuống rất nhanh ở vị trí ngẫu nhiên. Học sinh phải canh và đập đúng con mang đáp án đúng.',
+    pedagogy: 'Phản xạ · Khởi động',
+    icon: 'Hammer',
+    color: 'amber',
+    minItems: 1,
+  },
+  SPOT: {
+    code: 'SPOT',
+    name: 'Truy tìm',
+    tagline: 'Tìm thẻ đúng giữa bảng thẻ lộn xộn',
+    description: 'Bảng đầy thẻ (vế phải) nằm lộn xộn, nghiêng ngả. Mỗi lượt hiện một từ / khái niệm (vế trái) — học sinh tìm thật nhanh thẻ tương ứng. Thẻ tìm đúng biến mất, bấm sai thì bảng xáo lại.',
+    pedagogy: 'Từ vựng · Học thuộc',
+    icon: 'ScanSearch',
+    color: 'grape',
+    minItems: 3,
+  },
 };
 
 // ───────────────────────────── Tiện ích ─────────────────────────────
@@ -223,7 +280,7 @@ const asArray = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 /** Số "mục" của trò chơi — dùng hiển thị và kiểm tra dữ liệu. */
 export function gameItemCount(template: GameTemplate, data: GameData): number {
   const d = data as unknown as Record<string, unknown[]>;
-  if (template === 'MATCHING' || template === 'MEMORY') return asArray(d.pairs).length;
+  if (isPairLike(template)) return asArray(d.pairs).length;
   if (template === 'FLASHCARDS') return asArray(d.cards).length;
   return asArray(d.items).length;
 }
@@ -254,6 +311,9 @@ export function validateGameData(template: GameTemplate, raw: unknown): string[]
 
   switch (template) {
     case 'QUIZ':
+    case 'BALLOONS':
+    case 'RAIN':
+    case 'WHACK':
       list('items').forEach((it, i) => {
         const opts = asArray<unknown>(it.options);
         if (!str(it.prompt, 1000)) errors.push(`Câu ${i + 1}: thiếu nội dung câu hỏi`);
@@ -275,6 +335,16 @@ export function validateGameData(template: GameTemplate, raw: unknown): string[]
         if (!str(p.left, 200) || !str(p.right, 200)) errors.push(`Cặp ${i + 1}: cần đủ hai vế`);
       });
       if (template === 'MEMORY' && pairs.length > 12) errors.push('Lật thẻ trí nhớ: tối đa 12 cặp để vừa màn hình');
+      break;
+    }
+    case 'SPOT': {
+      const pairs = list('pairs');
+      pairs.forEach((p, i) => {
+        if (!str(p.left, 200) || !str(p.right, 120)) errors.push(`Cặp ${i + 1}: cần đủ hai vế (vế phải tối đa 120 ký tự)`);
+      });
+      if (pairs.length > 40) errors.push('Truy tìm: tối đa 40 cặp để bảng vừa màn hình');
+      const rights = new Set(pairs.map((p) => normalizeAnswer(String(p.right ?? ''))));
+      if (rights.size < pairs.length) errors.push('Truy tìm: các thẻ vế phải không được trùng nhau');
       break;
     }
     case 'SCRAMBLE':
@@ -319,7 +389,10 @@ export function gradeGame(template: GameTemplate, data: GameData, answers: unkno
   };
 
   switch (template) {
-    case 'QUIZ': {
+    case 'QUIZ':
+    case 'BALLOONS':
+    case 'RAIN':
+    case 'WHACK': {
       const d = data as GameDataMap['QUIZ'];
       const a = asArray<number | null>(answers);
       d.items.forEach((it, i) => {
@@ -335,7 +408,8 @@ export function gradeGame(template: GameTemplate, data: GameData, answers: unkno
       d.items.forEach((it, i) => push(a[i] === it.answer, lbl(it.answer), lbl(a[i])));
       break;
     }
-    case 'MATCHING': {
+    case 'MATCHING':
+    case 'SPOT': {
       const d = data as GameDataMap['MATCHING'];
       const a = asArray<number | null>(answers);
       d.pairs.forEach((p, i) => {

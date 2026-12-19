@@ -1,5 +1,5 @@
-import { Brain, CircleCheckBig, Layers, ListOrdered, Puzzle, Shuffle, TextCursorInput, Zap, type LucideIcon } from 'lucide-react';
-import type { GameData, GameDataMap, GameTemplate, GameTemplateInfo } from '@teacheros/shared';
+import { Brain, CircleCheckBig, CloudRain, Hammer, Layers, ListOrdered, PartyPopper, Puzzle, ScanSearch, Shuffle, TextCursorInput, Zap, type LucideIcon } from 'lucide-react';
+import { isPairLike, isQuizLike, type GameData, type GameDataMap, type GameTemplate, type GameTemplateInfo } from '@teacheros/shared';
 
 export const TEMPLATE_ICON: Record<GameTemplate, LucideIcon> = {
   QUIZ: Zap,
@@ -10,6 +10,10 @@ export const TEMPLATE_ICON: Record<GameTemplate, LucideIcon> = {
   FILL_BLANK: TextCursorInput,
   ORDERING: ListOrdered,
   FLASHCARDS: Layers,
+  BALLOONS: PartyPopper,
+  RAIN: CloudRain,
+  WHACK: Hammer,
+  SPOT: ScanSearch,
 };
 
 /** Lớp màu Tailwind theo màu của mẫu. */
@@ -90,10 +94,54 @@ export const SAMPLE_DATA: { [K in GameTemplate]: GameDataMap[K] } = {
       { front: 'Phần cứng là gì?', back: 'Các thiết bị vật lý cấu thành máy tính.' },
     ],
   },
+  BALLOONS: {
+    secondsPerItem: 12,
+    items: [
+      { prompt: 'Thiết bị nào là thiết bị VÀO?', options: ['Màn hình', 'Bàn phím', 'Máy in', 'Loa'], answer: 1 },
+      { prompt: '1 byte = ? bit', options: ['4', '8', '16', '1024'], answer: 1 },
+      { prompt: 'Phím tắt sao chép', options: ['Ctrl + C', 'Ctrl + V', 'Ctrl + X', 'Ctrl + Z'], answer: 0 },
+      { prompt: 'Hệ điều hành là', options: ['Word', 'Windows', 'Scratch', 'Chrome'], answer: 1 },
+    ],
+  },
+  RAIN: {
+    secondsPerItem: 12,
+    items: [
+      { prompt: 'Đơn vị nhỏ nhất lưu thông tin', options: ['bit', 'byte', 'KB', 'MB'], answer: 0 },
+      { prompt: 'Thiết bị RA', options: ['Chuột', 'Bàn phím', 'Màn hình', 'Micro'], answer: 2 },
+      { prompt: 'Bộ nhớ mất dữ liệu khi tắt máy', options: ['RAM', 'ROM', 'Ổ cứng', 'USB'], answer: 0 },
+    ],
+  },
+  WHACK: {
+    secondsPerItem: 10,
+    items: [
+      { prompt: 'Phím tắt dán', options: ['Ctrl + V', 'Ctrl + C', 'Ctrl + S', 'Ctrl + A'], answer: 0 },
+      { prompt: 'Phím tắt lưu tệp', options: ['Ctrl + Z', 'Ctrl + S', 'Ctrl + P', 'Ctrl + X'], answer: 1 },
+      { prompt: 'Phím tắt hoàn tác', options: ['Ctrl + Y', 'Ctrl + A', 'Ctrl + Z', 'Ctrl + V'], answer: 2 },
+    ],
+  },
+  SPOT: {
+    secondsPerItem: 15,
+    pairs: [
+      { left: 'CPU', right: 'Bộ xử lý trung tâm' },
+      { left: 'RAM', right: 'Bộ nhớ tạm thời' },
+      { left: 'Ổ cứng', right: 'Lưu trữ lâu dài' },
+      { left: 'Màn hình', right: 'Hiển thị hình ảnh' },
+      { left: 'Bàn phím', right: 'Nhập chữ và số' },
+      { left: 'Loa', right: 'Phát âm thanh' },
+      { left: 'Máy in', right: 'In ra giấy' },
+      { left: 'Chuột', right: 'Trỏ và nhấp chọn' },
+    ],
+  },
 };
 
 export function emptyData(t: GameTemplate): GameData {
   switch (t) {
+    case 'BALLOONS':
+    case 'RAIN':
+    case 'WHACK':
+      return { secondsPerItem: 12, items: [{ prompt: '', options: ['', '', '', ''], answer: 0 }] };
+    case 'SPOT':
+      return { secondsPerItem: 15, pairs: [{ left: '', right: '' }, { left: '', right: '' }, { left: '', right: '' }] };
     case 'QUIZ':
       return { secondsPerItem: 20, items: [{ prompt: '', options: ['', '', '', ''], answer: 0 }] };
     case 'TRUE_FALSE':
@@ -129,6 +177,19 @@ export const BULK_HELP: Record<GameTemplate, { hint: string; example: string }> 
     example: 'Các bước gửi thư điện tử\nĐăng nhập hộp thư\nSoạn thư\nNhấn Gửi',
   },
   FLASHCARDS: { hint: 'Mỗi dòng: mặt trước | mặt sau', example: 'Thuật toán là gì? | Dãy các bước giải quyết bài toán' },
+  BALLOONS: {
+    hint: 'Giống Đố vui nhanh: mỗi câu một khối, cách nhau bởi dòng trống. Dòng đầu là câu hỏi, các dòng sau là phương án; đánh dấu * trước đáp án đúng. Phương án nên ngắn để vừa quả bóng.',
+    example: 'Thiết bị vào?\nMàn hình\n*Bàn phím\nMáy in\n\n1 byte = ? bit\n4\n*8\n16',
+  },
+  RAIN: {
+    hint: 'Giống Đố vui nhanh: mỗi câu một khối, cách nhau bởi dòng trống; đánh dấu * trước đáp án đúng. Phương án nên ngắn.',
+    example: 'Thiết bị ra?\nChuột\n*Màn hình\nBàn phím',
+  },
+  WHACK: {
+    hint: 'Giống Đố vui nhanh: mỗi câu một khối, cách nhau bởi dòng trống; đánh dấu * trước đáp án đúng. Phương án nên thật ngắn (1–4 từ).',
+    example: 'Phím tắt dán?\n*Ctrl + V\nCtrl + C\nCtrl + S',
+  },
+  SPOT: { hint: 'Mỗi dòng một cặp: từ / khái niệm | thẻ cần tìm (thẻ ngắn, không trùng nhau). Nên có từ 6 cặp trở lên.', example: 'CPU | Bộ xử lý trung tâm\nRAM | Bộ nhớ tạm thời\nLoa | Phát âm thanh' },
 };
 
 const splitPipe = (line: string) => {
@@ -146,6 +207,9 @@ const blocks = (s: string) =>
 export function parseBulk(t: GameTemplate, text: string): unknown[] {
   switch (t) {
     case 'QUIZ':
+    case 'BALLOONS':
+    case 'RAIN':
+    case 'WHACK':
       return blocks(text).map(([prompt, ...opts]) => {
         const answer = Math.max(0, opts.findIndex((o) => o.startsWith('*')));
         return { prompt, options: opts.map((o) => o.replace(/^\*\s*/, '')).slice(0, 6), answer };
@@ -157,6 +221,7 @@ export function parseBulk(t: GameTemplate, text: string): unknown[] {
       });
     case 'MATCHING':
     case 'MEMORY':
+    case 'SPOT':
       return lines(text).map((l) => {
         const [left, right] = splitPipe(l);
         return { left, right };
@@ -180,5 +245,10 @@ export function parseBulk(t: GameTemplate, text: string): unknown[] {
 
 /** Tên khóa chứa danh sách mục theo mẫu. */
 export function listKey(t: GameTemplate): 'items' | 'pairs' | 'cards' {
-  return t === 'MATCHING' || t === 'MEMORY' ? 'pairs' : t === 'FLASHCARDS' ? 'cards' : 'items';
+  return isPairLike(t) ? 'pairs' : t === 'FLASHCARDS' ? 'cards' : 'items';
+}
+
+/** Mẫu có đặt thời gian mỗi câu. */
+export function isTimed(t: GameTemplate) {
+  return isQuizLike(t) || t === 'TRUE_FALSE' || t === 'SPOT';
 }

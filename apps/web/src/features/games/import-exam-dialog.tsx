@@ -4,12 +4,13 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileText, FileUp, Upload } from 'lucide-react';
 import { toast } from 'sonner';
-import { parseExamText, type ExamImportResult, type QuizItem, type TrueFalseItem } from '@teacheros/shared';
+import { GAME_TEMPLATE_INFO, parseExamText, type ExamImportResult, type QuizItem, type TrueFalseItem } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import { cn } from '@/lib/cn';
 import { useCreateGame, useImportExamFile } from './api';
+import { TEMPLATE_ICON } from './templates';
 
 const SAMPLE = `Câu 1: Đơn vị nhỏ nhất đo lượng thông tin là
 A. Byte
@@ -34,12 +35,15 @@ export function ImportExamDialog({ open, onClose }: { open: boolean; onClose: ()
   const [drag, setDrag] = useState(false);
   const [result, setResult] = useState<ExamImportResult | null>(null);
   const [title, setTitle] = useState('');
+  // Đề trắc nghiệm có thể chơi dạng Đố vui hoặc các trò phản xạ (cùng dữ liệu câu hỏi + phương án)
+  const [playAs, setPlayAs] = useState<'QUIZ' | 'BALLOONS' | 'RAIN' | 'WHACK'>('QUIZ');
 
   const reset = () => {
     setResult(null);
     setFileName('');
     setText('');
     setTitle('');
+    setPlayAs('QUIZ');
     importFile.reset();
   };
   const close = () => {
@@ -72,7 +76,7 @@ export function ImportExamDialog({ open, onClose }: { open: boolean; onClose: ()
   const save = async () => {
     if (!result || items.length === 0) return;
     try {
-      const g = await create.mutateAsync({ title: title.trim().slice(0, 200) || 'Đề nhập từ file', template: result.template, data: result.data, maxAttempts: 1, showAnswers: true });
+      const g = await create.mutateAsync({ title: title.trim().slice(0, 200) || 'Đề nhập từ file', template: result.template === 'QUIZ' ? playAs : result.template, data: result.template === 'QUIZ' && playAs !== 'QUIZ' ? { ...result.data, secondsPerItem: 12 } : result.data, maxAttempts: 1, showAnswers: true });
       toast.success(`Đã tạo trò chơi với ${items.length} câu. Thầy kiểm tra lại đáp án rồi giao cho lớp.`);
       close();
       router.push(`/teacher/games/${g.id}?tab=content`);
@@ -205,6 +209,30 @@ export function ImportExamDialog({ open, onClose }: { open: boolean; onClose: ()
           <Field label="Tên bài" required>
             {(p) => <Input {...p} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />}
           </Field>
+          {result.template === 'QUIZ' && (
+            <div>
+              <p className="mb-1.5 text-[13px] font-medium text-ink">Chơi dưới dạng</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Chơi dưới dạng">
+                {(['QUIZ', 'BALLOONS', 'RAIN', 'WHACK'] as const).map((t) => {
+                  const Icon = TEMPLATE_ICON[t];
+                  const on = playAs === t;
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => setPlayAs(t)}
+                      title={GAME_TEMPLATE_INFO[t].tagline}
+                      className={cn('flex items-center gap-2 rounded-sm border px-2.5 py-2 text-left text-[13px] font-medium', on ? 'border-navy-700 bg-navy-700 text-white' : 'border-ivory-300 bg-white text-navy-800 hover:border-navy-300')}
+                    >
+                      <Icon aria-hidden className="size-4 shrink-0" /> {GAME_TEMPLATE_INFO[t].name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {result.warnings.length > 0 && (
             <ul className="space-y-1 rounded-sm border border-amber-600/30 bg-amber-100 p-3 text-[13px] text-ink">
               {result.warnings.map((w, i) => (

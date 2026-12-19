@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Select, Textarea } from '@/components/ui/field';
 import { cn } from '@/lib/cn';
-import { BULK_HELP, emptyData, listKey, parseBulk } from './templates';
+import { BULK_HELP, emptyData, isTimed, listKey, parseBulk } from './templates';
+
+const isReflex = (t: GameTemplate) => t === 'BALLOONS' || t === 'RAIN' || t === 'WHACK' || t === 'SPOT';
 
 type AnyItem = Record<string, unknown>;
 
@@ -20,6 +22,10 @@ const ITEM_LABEL: Record<GameTemplate, string> = {
   FILL_BLANK: 'Câu',
   ORDERING: 'Bài sắp xếp',
   FLASHCARDS: 'Thẻ',
+  BALLOONS: 'Câu hỏi',
+  RAIN: 'Câu hỏi',
+  WHACK: 'Câu hỏi',
+  SPOT: 'Cặp',
 };
 
 function Row({ index, label, onUp, onDown, onRemove, onCopy, children, first, last }: {
@@ -61,7 +67,10 @@ function Row({ index, label, onUp, onDown, onRemove, onCopy, children, first, la
 function ItemFields({ template, item, set, index }: { template: GameTemplate; item: AnyItem; set: (patch: AnyItem) => void; index: number }) {
   const str = (k: string) => (typeof item[k] === 'string' ? (item[k] as string) : '');
   switch (template) {
-    case 'QUIZ': {
+    case 'QUIZ':
+    case 'BALLOONS':
+    case 'RAIN':
+    case 'WHACK': {
       const opts = (item.options as string[]) ?? [];
       const answer = (item.answer as number) ?? 0;
       return (
@@ -134,10 +143,11 @@ function ItemFields({ template, item, set, index }: { template: GameTemplate; it
       );
     case 'MATCHING':
     case 'MEMORY':
+    case 'SPOT':
       return (
         <div className="grid gap-2 sm:grid-cols-2">
-          <Input aria-label="Vế trái" value={str('left')} onChange={(e) => set({ left: e.target.value })} placeholder={template === 'MEMORY' ? 'Thẻ A' : 'Vế trái (thuật ngữ)'} className="h-9" />
-          <Input aria-label="Vế phải" value={str('right')} onChange={(e) => set({ right: e.target.value })} placeholder={template === 'MEMORY' ? 'Thẻ B (cặp với A)' : 'Vế phải (ý nghĩa)'} className="h-9" />
+          <Input aria-label="Vế trái" value={str('left')} onChange={(e) => set({ left: e.target.value })} placeholder={template === 'MEMORY' ? 'Thẻ A' : template === 'SPOT' ? 'Từ / khái niệm (hiện để học sinh đi tìm)' : 'Vế trái (thuật ngữ)'} className="h-9" />
+          <Input aria-label="Vế phải" value={str('right')} onChange={(e) => set({ right: e.target.value })} placeholder={template === 'MEMORY' ? 'Thẻ B (cặp với A)' : template === 'SPOT' ? 'Thẻ cần tìm (ngắn gọn)' : 'Vế phải (ý nghĩa)'} className="h-9" />
         </div>
       );
     case 'SCRAMBLE':
@@ -202,7 +212,7 @@ export function GameEditor({ template, value, onChange }: { template: GameTempla
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulk, setBulk] = useState('');
   const blank = () => ((emptyData(template) as unknown as Record<string, AnyItem[]>)[key][0]);
-  const timed = template === 'QUIZ' || template === 'TRUE_FALSE';
+  const timed = isTimed(template);
 
   const applyBulk = (mode: 'append' | 'replace') => {
     const parsed = parseBulk(template, bulk) as AnyItem[];
@@ -228,7 +238,7 @@ export function GameEditor({ template, value, onChange }: { template: GameTempla
               onChange={(e) => onChange({ ...value, secondsPerItem: Number(e.target.value) } as GameData)}
               className="h-8 w-32"
             >
-              {[0, 10, 15, 20, 30, 45, 60, 90].map((s) => (
+              {(isReflex(template) ? [5, 8, 10, 12, 15, 20, 30] : [0, 10, 15, 20, 30, 45, 60, 90]).map((s) => (
                 <option key={s} value={s}>
                   {s ? `${s} giây` : 'Không giới hạn'}
                 </option>
