@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Be_Vietnam_Pro, Source_Serif_4 } from 'next/font/google';
 import { AppSplash } from '@/components/layout/app-splash';
+import { openGraphFor, SITE_AUTHOR, SITE_DESCRIPTION, SITE_KEYWORDS, SITE_SHORT_NAME, SITE_TITLE, SITE_URL } from '@/lib/site';
 import { Providers } from './providers';
 import './globals.css';
 
@@ -18,10 +19,30 @@ const serif = Source_Serif_4({
   display: 'swap',
 });
 
+const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
+const bingVerification = process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION?.trim();
+
 export const metadata: Metadata = {
-  title: { default: 'TeacherOS', template: '%s · TeacherOS' },
-  description: 'Teaching Workspace of Thầy Thương — không gian làm việc số cho từng tiết dạy Tin học.',
-  robots: { index: false, follow: false },
+  metadataBase: new URL(SITE_URL),
+  title: { default: SITE_TITLE, template: `%s · ${SITE_SHORT_NAME}` },
+  description: SITE_DESCRIPTION,
+  keywords: SITE_KEYWORDS,
+  applicationName: SITE_SHORT_NAME,
+  authors: [{ name: SITE_AUTHOR, url: SITE_URL }],
+  creator: SITE_AUTHOR,
+  publisher: SITE_AUTHOR,
+  category: 'education',
+  openGraph: openGraphFor('/'),
+  twitter: { card: 'summary', title: SITE_TITLE, description: SITE_DESCRIPTION, images: ['/brand/logo-512.png'] },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1, 'max-video-preview': -1 },
+  },
+  verification: {
+    ...(googleVerification ? { google: googleVerification } : {}),
+    ...(bingVerification ? { other: { 'msvalidate.01': bingVerification } } : {}),
+  },
 };
 
 export const viewport: Viewport = { themeColor: '#1a37a8' };

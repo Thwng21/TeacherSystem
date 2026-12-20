@@ -48,7 +48,16 @@ const nextConfig: NextConfig = {
     return [{ source: '/api/v1/:path*', destination: `${API_INTERNAL_URL}/api/v1/:path*` }];
   },
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }];
+    // Khu vực sau đăng nhập và trang quản trị ẩn: không cho công cụ tìm kiếm lập chỉ mục.
+    const noindex = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
+    const privatePaths = ['/teacher', '/student', '/admin', '/quan-tri', '/change-password', '/reset-password', '/forgot-password'];
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      ...privatePaths.flatMap((p) => [
+        { source: p, headers: noindex },
+        { source: `${p}/:path*`, headers: noindex },
+      ]),
+    ];
   },
 };
 
