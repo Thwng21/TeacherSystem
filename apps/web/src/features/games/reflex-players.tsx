@@ -11,6 +11,7 @@ import { Check, CornerDownLeft, Flame, SkipForward, Timer, Trophy, Volume2, Volu
 import { MAX_GAME_SPEED, MIN_GAME_SPEED, shuffle, typedAnswerAccepts, type GameAnswerMap, type GameDataMap } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
+import { useLiveReport } from './live-progress';
 
 type QuizMode = 'BALLOONS' | 'RAIN' | 'WHACK';
 type Opt = { k: number; text: string };
@@ -166,7 +167,23 @@ export function Summary({ score, correct, total, best, onDone }: { score: number
  * Bộ đếm lượt chơi dùng chung: thứ tự câu ngẫu nhiên, đồng hồ từng câu, điểm, chuỗi đúng.
  * `answer(id)` = đáp án đúng của lượt `id`; `pick(k)` ghi lựa chọn đầu tiên rồi sang lượt sau.
  */
-export function useRounds({ count, seconds, showFeedback, answer, onFinish }: { count: number; seconds?: number; showFeedback: boolean; answer: (id: number) => number; onFinish: (a: (number | null)[]) => void }) {
+export function useRounds({
+  count,
+  seconds,
+  showFeedback,
+  answer,
+  onFinish,
+  progress,
+}: {
+  count: number;
+  seconds?: number;
+  showFeedback: boolean;
+  answer: (id: number) => number;
+  onFinish: (a: (number | null)[]) => void;
+  /** Bài làm thật để báo khi chơi trực tiếp (mặc định: lựa chọn từng lượt) */
+  progress?: () => unknown;
+}) {
+  const report = useLiveReport();
   const totalMs = (seconds && seconds > 0 ? seconds : DEFAULT_SECONDS) * 1000;
   const [order] = useState(() => shuffle(Array.from({ length: count }, (_, i) => i)));
   const [r, setR] = useState(0);
@@ -190,6 +207,7 @@ export function useRounds({ count, seconds, showFeedback, answer, onFinish }: { 
     const right = answer(id);
     const ok = k === right;
     answers.current[id] = k;
+    report(progress ? progress() : [...answers.current], r + 1 >= count);
     const left = Math.max(0, totalMs - (performance.now() - startAt.current));
     if (ok) {
       const g = gain(left, totalMs, combo);
@@ -699,7 +717,7 @@ export function SpotPlayer({ data, showFeedback, onFinish }: { data: GameDataMap
 export function TypeAnswerPlayer({ data, showFeedback, onFinish }: { data: GameDataMap['TYPE_ANSWER']; showFeedback: boolean; onFinish: (a: GameAnswerMap['TYPE_ANSWER']) => void }) {
   const items = data.items;
   const texts = useRef<string[]>(items.map(() => ''));
-  const g = useRounds({ count: items.length, seconds: data.secondsPerItem || 20, showFeedback, answer: () => 1, onFinish: () => onFinish(texts.current) });
+  const g = useRounds({ count: items.length, seconds: data.secondsPerItem || 20, showFeedback, answer: () => 1, onFinish: () => onFinish(texts.current), progress: () => [...texts.current] });
   const [text, setText] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const item = items[g.id];

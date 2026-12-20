@@ -13,6 +13,7 @@ import {
 } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
+import { useLiveReport, useReportOnChange } from './live-progress';
 import { ReflexQuizPlayer, SpotPlayer, TypeAnswerPlayer } from './reflex-players';
 import { SentencePlayer, SortPlayer, WordGuessPlayer } from './word-players';
 
@@ -59,12 +60,15 @@ function ChoiceRunner({
   showFeedback,
   twoChoice = false,
   onFinish,
+  onPick,
 }: {
   items: ChoiceItem[];
   seconds: number;
   showFeedback: boolean;
   twoChoice?: boolean;
   onFinish: (answers: (number | null)[]) => void;
+  /** Mỗi lần chọn (để báo tiến độ khi chơi trực tiếp) */
+  onPick?: (answers: (number | null)[], last: boolean) => void;
 }) {
   const [i, setI] = useState(0);
   const [answers, setAnswers] = useState<(number | null)[]>([]);
@@ -80,6 +84,7 @@ function ChoiceRunner({
       const next = [...answers];
       next[i] = v;
       setAnswers(next);
+      onPick?.(Array.from(next, (x) => x ?? null), i + 1 >= items.length);
       setStreak((s) => (v === item.answer ? s + 1 : 0));
       const delay = showFeedback ? (item.explain ? 2600 : 1300) : 350;
       setTimeout(() => {
@@ -91,7 +96,7 @@ function ChoiceRunner({
         }
       }, delay);
     },
-    [picked, answers, i, item, items.length, onFinish, seconds, showFeedback],
+    [picked, answers, i, item, items.length, onFinish, onPick, seconds, showFeedback],
   );
 
   useEffect(() => {
@@ -188,12 +193,15 @@ function ChoiceRunner({
 }
 
 export function QuizPlayer({ data, showFeedback, onFinish }: PlayerProps<'QUIZ'>) {
-  return <ChoiceRunner items={data.items} seconds={data.secondsPerItem ?? 0} showFeedback={showFeedback} onFinish={onFinish} />;
+  const report = useLiveReport();
+  return <ChoiceRunner items={data.items} seconds={data.secondsPerItem ?? 0} showFeedback={showFeedback} onFinish={onFinish} onPick={report} />;
 }
 
 export function TrueFalsePlayer({ data, showFeedback, onFinish }: PlayerProps<'TRUE_FALSE'>) {
   const items = useMemo(() => data.items.map((it) => ({ prompt: it.statement, options: ['Đúng', 'Sai'], answer: it.answer ? 0 : 1, explain: it.explain })), [data]);
-  return <ChoiceRunner items={items} twoChoice seconds={data.secondsPerItem ?? 0} showFeedback={showFeedback} onFinish={(a) => onFinish(a.map((v) => (v === null ? null : v === 0)))} />;
+  const report = useLiveReport();
+  const toBool = (a: (number | null)[]) => a.map((v) => (v === null ? null : v === 0));
+  return <ChoiceRunner items={items} twoChoice seconds={data.secondsPerItem ?? 0} showFeedback={showFeedback} onFinish={(a) => onFinish(toBool(a))} onPick={(a, last) => report(toBool(a), last)} />;
 }
 
 // ───────────────────────── Ghép đôi ─────────────────────────
@@ -206,6 +214,7 @@ export function MatchingPlayer({ data, onFinish }: PlayerProps<'MATCHING'>) {
   const [links, setLinks] = useState<(number | null)[]>(() => Array(n).fill(null));
   const [sel, setSel] = useState<number | null>(0);
   const linkedCount = links.filter((v) => v !== null).length;
+  useReportOnChange(links);
 
   const pickRight = (r: number) => {
     if (sel === null) {
@@ -293,6 +302,8 @@ export function MemoryPlayer({ data, onFinish }: PlayerProps<'MEMORY'>) {
   const [moves, setMoves] = useState(0);
   const [miss, setMiss] = useState(false);
   const finished = useRef(false);
+  const memo = useMemo(() => ({ moves, matched: matched.size }), [moves, matched]);
+  useReportOnChange(memo, 300);
 
   useEffect(() => {
     if (matched.size === n && !finished.current) {
@@ -380,6 +391,7 @@ export function ScramblePlayer({ data, showFeedback, onFinish }: PlayerProps<'SC
   const tiles = useMemo(() => [...scrambleWord(item.word)], [item]);
   const [used, setUsed] = useState<number[]>([]);
   const [verdict, setVerdict] = useState<null | boolean>(null);
+  const report = useLiveReport();
   const target = item.word.replace(/\s/g, '').toLocaleUpperCase('vi');
   const built = used.map((k) => tiles[k]).join('');
 
@@ -387,6 +399,7 @@ export function ScramblePlayer({ data, showFeedback, onFinish }: PlayerProps<'SC
     const all = [...answers];
     all[i] = ans;
     setAnswers(all);
+    report(Array.from(all, (x) => x ?? ''), i + 1 >= data.items.length);
     const ok = ans === target;
     setVerdict(ok);
     setTimeout(
@@ -473,6 +486,7 @@ export function FillBlankPlayer({ data, onFinish }: PlayerProps<'FILL_BLANK'>) {
   const [vals, setVals] = useState<string[][]>(() => parsed.map((p) => p.blanks.map(() => '')));
   const totalBlanks = parsed.reduce((t, p) => t + p.blanks.length, 0);
   const filled = vals.flat().filter((v) => v.trim()).length;
+  useReportOnChange(vals);
 
   return (
     <div className="space-y-4">
@@ -522,6 +536,7 @@ export function OrderingPlayer({ data, showFeedback, onFinish }: PlayerProps<'OR
   }, [item]);
   const [order, setOrder] = useState<number[]>(initial);
   const [checked, setChecked] = useState(false);
+  const report = useLiveReport();
   useEffect(() => {
     setOrder(initial);
     setChecked(false);
@@ -539,6 +554,7 @@ export function OrderingPlayer({ data, showFeedback, onFinish }: PlayerProps<'OR
     const all = [...answers];
     all[i] = order;
     setAnswers(all);
+    report(Array.from(all, (x) => x ?? []), i + 1 >= data.items.length);
     setChecked(true);
     setTimeout(
       () => {

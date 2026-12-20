@@ -127,7 +127,7 @@ export function WordGuessPlayer({ data, showFeedback, onFinish }: { data: GameDa
   const items = data.items;
   const lives = data.lives ?? DEFAULT_GUESS_LIVES;
   const texts = useRef<string[]>(items.map(() => ''));
-  const g = useRounds({ count: items.length, seconds: data.secondsPerItem || 60, showFeedback, answer: () => 1, onFinish: () => onFinish(texts.current) });
+  const g = useRounds({ count: items.length, seconds: data.secondsPerItem || 60, showFeedback, answer: () => 1, onFinish: () => onFinish(texts.current), progress: () => [...texts.current] });
   const [guesses, setGuesses] = useState('');
   const item = items[g.id];
 
@@ -244,7 +244,7 @@ function scramble(tokens: string[]): number[] {
 export function SentencePlayer({ data, showFeedback, onFinish }: { data: GameDataMap['SENTENCE']; showFeedback: boolean; onFinish: (a: GameAnswerMap['SENTENCE']) => void }) {
   const items = data.items;
   const orders = useRef<number[][]>(items.map(() => []));
-  const g = useRounds({ count: items.length, seconds: data.secondsPerItem || 30, showFeedback, answer: () => 1, onFinish: () => onFinish(orders.current) });
+  const g = useRounds({ count: items.length, seconds: data.secondsPerItem || 30, showFeedback, answer: () => 1, onFinish: () => onFinish(orders.current), progress: () => orders.current.map((o) => [...o]) });
   const item = items[g.id];
   const tokens = useMemo(() => sentenceTokens(item.sentence), [item]);
   const pool = useMemo(() => scramble(tokens), [tokens]);

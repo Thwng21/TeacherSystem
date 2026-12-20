@@ -19,6 +19,7 @@ import { AssignPanel as SharedAssignPanel } from '@/features/assignments/shared-
 import { useAssignGame, useDuplicateGame, useGame, useGameResults, useSetGameTargets, useUnassignGame, useUpdateGame } from './api';
 import { GameForm } from './game-form';
 import { GAME_STATUS } from './games-list-page';
+import { LiveLaunchButton } from './live-ui';
 import { COLOR, TEMPLATE_ICON } from './templates';
 
 type Tab = 'results' | 'assign' | 'content';
@@ -244,6 +245,7 @@ export function GameDetailPage({ id }: { id: string }) {
         }
         actions={
           <>
+            <LiveLaunchButton game={g} />
             <Button
               variant="secondary"
               loading={dup.isPending}

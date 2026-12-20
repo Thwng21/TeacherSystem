@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowLeft, Clock, Gamepad2, Play, Star, Trophy } from 'lucide-react';
+import { ArrowLeft, Clock, Gamepad2, Play, Radio, Star, Trophy } from 'lucide-react';
 import { GAME_TEMPLATE_INFO } from '@teacheros/shared';
 import { Badge } from '@/components/ui/badge';
 import { buttonClass } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { dateTime } from '@/lib/format';
 import type { StudentGameItem } from '@/types/teaching';
 import { useStudentGame, useStudentGames, useSubmitGame } from './api';
 import { GameRunner } from './game-runner';
+import { useStudentLiveList } from './live-api';
 import { COLOR, TEMPLATE_ICON } from './templates';
 
 function GameCard({ g }: { g: StudentGameItem }) {
@@ -61,6 +62,50 @@ function GameCard({ g }: { g: StudentGameItem }) {
   );
 }
 
+/** Phòng thi đấu trực tiếp đang mở cho lớp em (tự làm mới vài giây một lần). */
+function LiveRooms() {
+  const q = useStudentLiveList();
+  const rooms = q.data ?? [];
+  if (!rooms.length) return null;
+  return (
+    <section className="mt-6">
+      <SectionRule title="Đang thi đấu" aside={`${rooms.length} phòng`} />
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {rooms.map((r) => {
+          const info = GAME_TEMPLATE_INFO[r.template];
+          const ended = r.status === 'ENDED';
+          return (
+            <li key={r.id}>
+              <Link
+                href={`/student/games/live/${r.id}`}
+                className={cn(
+                  'group relative flex items-center gap-3 overflow-hidden rounded-sm border-2 p-4 transition-all hover:-translate-y-0.5 hover:shadow-paper',
+                  ended ? 'border-ivory-300 bg-white' : 'border-coral-600 bg-coral-100',
+                )}
+              >
+                <span className={cn('relative grid size-12 shrink-0 place-items-center rounded-full text-white', ended ? 'bg-amber-600' : 'bg-coral-600')}>
+                  {ended ? <Trophy aria-hidden className="size-6" /> : <Radio aria-hidden className="size-6" />}
+                  {!ended && <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-coral-600/40" />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className={cn('text-[11.5px] font-bold uppercase tracking-wider', ended ? 'text-amber-600' : 'text-coral-600')}>
+                    {r.status === 'LOBBY' ? 'Phòng chờ · vào ngay' : r.status === 'RUNNING' ? 'Đang thi đấu' : 'Đã kết thúc · xem bảng vinh danh'}
+                  </p>
+                  <p className="truncate font-serif text-[18px] font-semibold text-navy-900">{r.title}</p>
+                  <p className="text-[12.5px] text-muted">
+                    {info.name} · Lớp {r.className} · {r.players} bạn trong phòng
+                  </p>
+                </div>
+                <span className={cn('shrink-0 text-[13px] font-bold', ended ? 'text-amber-600' : 'text-coral-600')}>{ended ? 'Xem' : 'Vào phòng'} →</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function StudentGamesPage() {
   const q = useStudentGames();
   const todo = (q.data ?? []).filter((g) => g.attempts === 0 && !g.closed);
@@ -73,6 +118,8 @@ export function StudentGamesPage() {
         <h1 className="relative mt-2 font-serif text-[28px] font-semibold leading-9">Trò chơi học tập</h1>
         <p className="relative mt-1.5 max-w-xl text-[14.5px] text-ivory-50/80">Thầy cô giao các trò chơi ôn bài ở đây. Chơi nhiều lần để đạt điểm cao nhất nhé!</p>
       </section>
+
+      <LiveRooms />
 
       {q.isError && <ErrorState className="mt-6" error={q.error} onRetry={() => q.refetch()} />}
       {q.isPending && <ListSkeleton rows={4} />}

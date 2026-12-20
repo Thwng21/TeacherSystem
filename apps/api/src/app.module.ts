@@ -13,6 +13,7 @@ import { RequestContextMiddleware } from './common/middleware/request-context.mi
 import { AppConfigModule } from './config/config.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { GamesModule } from './games/games.module';
+import { LiveModule } from './live/live.module';
 import { TimetableModule } from './timetable/timetable.module';
 import { AttendanceModule } from './attendance/attendance.module';
 import { CurriculumModule } from './curriculum/curriculum.module';
@@ -49,6 +50,7 @@ import { UsersModule } from './users/users.module';
     AdminModule,
     TimetableModule,
     GamesModule,
+    LiveModule,
     AttendanceModule,
     CurriculumModule,
     LessonPlansModule,

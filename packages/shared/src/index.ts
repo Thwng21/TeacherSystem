@@ -110,6 +110,7 @@ export const GENDER_LABELS: Record<Gender, string> = {
 };
 
 export * from './games';
+export * from './live';
 export * from './exam-import';
 export * from './assessment-import';
 export * from './ai';
