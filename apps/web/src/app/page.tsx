@@ -50,13 +50,13 @@ function jsonLd() {
   return {
     '@context': 'https://schema.org',
     '@graph': [
-      { '@type': 'WebSite', '@id': `${SITE_URL}/#website`, url: SITE_URL, name: SITE_NAME, description: SITE_DESCRIPTION, inLanguage: 'vi-VN', publisher: { '@id': `${SITE_URL}/#author` } },
+      { '@type': 'WebSite', '@id': `${SITE_URL}/#website`, url: SITE_URL, name: SITE_NAME, alternateName: ['TeacherOS', 'TTTeacher'], description: SITE_DESCRIPTION, inLanguage: 'vi-VN', publisher: { '@id': `${SITE_URL}/#author` } },
       org,
       {
         '@type': 'SoftwareApplication',
         '@id': `${SITE_URL}/#app`,
         name: 'TeacherOS',
-        alternateName: ['TeacherOS Thầy Thương', 'Góc dạy học của Thầy Thương'],
+        alternateName: ['TTTeacher', 'Teacher OS', 'TeacherOS Thầy Thương', 'Góc dạy học của Thầy Thương'],
         url: SITE_URL,
         applicationCategory: 'EducationalApplication',
         operatingSystem: 'Web, Windows, macOS, Android, iOS',
@@ -104,7 +104,7 @@ export default function Home() {
           {/* Phần mở đầu */}
           <section className="mx-auto grid max-w-6xl items-center gap-10 px-5 pb-14 pt-6 sm:px-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:pt-12">
             <div>
-              <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-brand-700">Góc dạy học của Thầy Thương</p>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-brand-700">TTTeacher · Góc dạy học của Thầy Thương</p>
               <h1 className="mt-3 font-serif text-[32px] font-semibold leading-[1.2] text-brand-900 sm:text-[44px]">
                 TeacherOS – phần mềm quản lý dạy học cho giáo viên Việt Nam
               </h1>

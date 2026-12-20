@@ -14,11 +14,11 @@ function resolveSiteUrl(): string {
 
 export const SITE_URL = resolveSiteUrl();
 
-export const SITE_NAME = 'TeacherOS – Thầy Thương';
+export const SITE_NAME = 'TeacherOS (TTTeacher) – Thầy Thương';
 export const SITE_SHORT_NAME = 'TeacherOS';
 export const SITE_AUTHOR = 'Thầy Thương (Thuong-Computer Sciences)';
 
-export const SITE_TITLE = 'TeacherOS – Phần mềm quản lý dạy học, soạn giáo án, tạo đề kiểm tra cho giáo viên';
+export const SITE_TITLE = 'TeacherOS (TTTeacher) – Phần mềm quản lý dạy học, soạn giáo án, tạo đề kiểm tra cho giáo viên';
 
 export const SITE_DESCRIPTION =
   'TeacherOS của Thầy Thương: nền tảng miễn phí giúp giáo viên Tin học soạn giáo án theo Công văn 5512, tạo đề kiểm tra và in đề nhiều mã, ' +
@@ -26,6 +26,9 @@ export const SITE_DESCRIPTION =
 
 export const SITE_KEYWORDS = [
   'TeacherOS',
+  'TTTeacher',
+  'ttteacher',
+  'Teacher OS',
   'Thầy Thương',
   'Thuong-Computer Sciences',
   'phần mềm quản lý dạy học',
@@ -86,8 +89,8 @@ export const SITE_FEATURES: { title: string; text: string }[] = [
 
 export const SITE_FAQ: { q: string; a: string }[] = [
   {
-    q: 'TeacherOS là gì?',
-    a: 'TeacherOS là nền tảng quản lý dạy học do Thầy Thương (Thuong-Computer Sciences) xây dựng, gom thời khóa biểu, giáo án, lớp học, điểm danh, bài tập, đề kiểm tra, trò chơi học tập và học liệu vào một nơi cho giáo viên và học sinh.',
+    q: 'TeacherOS (TTTeacher) là gì?',
+    a: 'TeacherOS, còn gọi là TTTeacher (ttteacher.vercel.app), là nền tảng quản lý dạy học do Thầy Thương (Thuong-Computer Sciences) xây dựng, gom thời khóa biểu, giáo án, lớp học, điểm danh, bài tập, đề kiểm tra, trò chơi học tập và học liệu vào một nơi cho giáo viên và học sinh.',
   },
   {
     q: 'TeacherOS có miễn phí không?',
