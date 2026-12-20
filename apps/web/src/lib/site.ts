@@ -1,11 +1,11 @@
 /**
  * Thông tin công khai của website dùng cho SEO (metadata, sitemap, robots, JSON-LD, llms.txt).
  *
- * Địa chỉ gốc lấy theo thứ tự: NEXT_PUBLIC_SITE_URL (đặt khi có tên miền riêng)
+ * Chỉ đọc ở máy chủ (không có tiền tố NEXT_PUBLIC_). Địa chỉ gốc lấy theo thứ tự: SITE_URL (đặt khi có tên miền riêng)
  * → VERCEL_PROJECT_PRODUCTION_URL (Vercel tự cấp) → localhost khi chạy trên máy.
  */
 function resolveSiteUrl(): string {
-  const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  const explicit = (process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL)?.trim();
   if (explicit) return explicit.replace(/\/+$/, '');
   const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
   if (vercel) return `https://${vercel.replace(/\/+$/, '')}`;

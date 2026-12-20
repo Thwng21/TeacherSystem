@@ -19,8 +19,8 @@ const serif = Source_Serif_4({
   display: 'swap',
 });
 
-const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
-const bingVerification = process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION?.trim();
+const googleVerification = (process.env.GOOGLE_SITE_VERIFICATION || process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION)?.trim();
+const bingVerification = (process.env.BING_SITE_VERIFICATION || process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION)?.trim();
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
