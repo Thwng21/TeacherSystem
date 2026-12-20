@@ -19,7 +19,10 @@ const serif = Source_Serif_4({
   display: 'swap',
 });
 
-const googleVerification = (process.env.GOOGLE_SITE_VERIFICATION || process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION)?.trim();
+// Mã xác minh Google Search Console là công khai (nằm trong HTML), nên ghi sẵn làm mặc định; biến môi trường vẫn ghi đè được.
+const googleVerification =
+  (process.env.GOOGLE_SITE_VERIFICATION || process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION)?.trim() ||
+  'sc_KHTUQAKfrv6wSrOjJFCL3sLyaOEMFXmJp2YoVh3k';
 const bingVerification = (process.env.BING_SITE_VERIFICATION || process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION)?.trim();
 
 export const metadata: Metadata = {
