@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Clock, Play, RotateCcw, Star, X } from 'lucide-react';
 import { GAME_TEMPLATE_INFO, gameItemCount, type GameData, type GameResult, type GameTemplate } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
@@ -120,6 +120,11 @@ export function GameRunner({
   const [round, setRound] = useState(0);
   const started = useRef(0);
   const [seconds, setSeconds] = useState(0);
+  const playBox = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (phase === 'playing') playBox.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [phase, round]);
 
   const start = () => {
     started.current = Date.now();
@@ -179,7 +184,12 @@ export function GameRunner({
 
   if (phase === 'playing') {
     return (
-      <div key={round}>
+      <div
+        key={round}
+        // Đưa khung chơi lên sát đầu màn hình để điện thoại thấy trọn câu hỏi + sân chơi
+        ref={playBox}
+        className="scroll-mt-20"
+      >
         <TemplatePlayer template={template} data={data} showFeedback={showFeedback} onFinish={finish} />
       </div>
     );

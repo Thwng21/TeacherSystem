@@ -100,8 +100,8 @@ export function Hud({
 }) {
   const pct = Math.max(0, Math.min(100, (leftMs / totalMs) * 100));
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+    <div className="space-y-1.5 sm:space-y-2">
+      <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] sm:gap-2 sm:text-[13px]">
         <span className="tabular rounded-full bg-ivory-100 px-2.5 py-1 font-semibold text-navy-800">
           Câu {Math.min(index + 1, total)}/{total}
         </span>
@@ -123,9 +123,9 @@ export function Hud({
       <div className="h-2 overflow-hidden rounded-full bg-ivory-200" aria-hidden>
         <div className={cn('h-full rounded-full transition-[width] duration-100 ease-linear', pct < 30 ? 'bg-critical' : 'bg-gradient-to-r from-leaf-600 to-sky-600')} style={{ width: `${pct}%` }} />
       </div>
-      <div className="relative rounded-sm border border-ivory-300 bg-white px-4 py-3 text-center shadow-paper">
+      <div className="relative rounded-sm border border-ivory-300 bg-white px-3 py-2 text-center shadow-paper sm:px-4 sm:py-3">
         <p className="eyebrow">{label}</p>
-        <div className="mt-1 whitespace-pre-line break-words font-serif text-[19px] font-semibold leading-7 text-navy-900 sm:text-[22px]">{target}</div>
+        <div className="mt-0.5 whitespace-pre-line break-words font-serif text-[17px] font-semibold leading-6 text-navy-900 sm:mt-1 sm:text-[22px] sm:leading-7">{target}</div>
         {flash && (
           <span
             key={`${index}-${flash.gain}`}
@@ -313,7 +313,7 @@ function BalloonArena({ options, onPick, reveal, level, showFeedback, speed = 1 
   }, [options, level, speed]);
 
   return (
-    <div ref={box} className="relative h-[min(62vh,540px)] min-h-[340px] overflow-hidden rounded-sm border border-sky-200 bg-gradient-to-b from-sky-100 via-sky-50 to-white">
+    <div ref={box} className="relative h-[min(calc(100dvh-250px),540px)] min-h-[300px] overflow-hidden rounded-sm border border-sky-200 bg-gradient-to-b from-sky-100 via-sky-50 to-white">
       <div aria-hidden className="pointer-events-none absolute -left-6 top-8 h-10 w-32 rounded-full bg-white/80 blur-[1px]" />
       <div aria-hidden className="pointer-events-none absolute right-10 top-24 h-8 w-24 rounded-full bg-white/70 blur-[1px]" />
       {options.map((o, n) => {
@@ -406,7 +406,7 @@ function RainArena({ options, onPick, reveal, level, showFeedback, speed = 1 }: 
   }, [options, level, lanes, speed]);
 
   return (
-    <div ref={box} className="relative h-[min(62vh,540px)] min-h-[340px] overflow-hidden rounded-sm border border-navy-700/30 bg-gradient-to-b from-navy-900 via-navy-800 to-sky-700">
+    <div ref={box} className="relative h-[min(calc(100dvh-250px),540px)] min-h-[300px] overflow-hidden rounded-sm border border-navy-700/30 bg-gradient-to-b from-navy-900 via-navy-800 to-sky-700">
       <div aria-hidden className="absolute inset-x-0 bottom-0 h-3 bg-leaf-600" />
       {options.map((o, n) => {
         const hit = reveal?.k === o.k;
@@ -497,7 +497,7 @@ function WhackArena({ options, onPick, reveal, level, showFeedback, answer, spee
 
   const text = (k: number) => options.find((o) => o.k === k)?.text ?? '';
   return (
-    <div className="grid h-[min(62vh,540px)] min-h-[340px] grid-cols-3 grid-rows-3 gap-2 rounded-sm border border-leaf-600/30 bg-gradient-to-b from-leaf-100 to-leaf-600/30 p-2 sm:gap-3 sm:p-3">
+    <div className="grid h-[min(calc(100dvh-250px),540px)] min-h-[300px] grid-cols-3 grid-rows-3 gap-2 rounded-sm border border-leaf-600/30 bg-gradient-to-b from-leaf-100 to-leaf-600/30 p-2 sm:gap-3 sm:p-3">
       {holes.map((m, i) => {
         const hit = m && reveal?.k === m.k;
         const isRight = m && reveal && showFeedback && m.k === reveal.answer;
@@ -577,15 +577,27 @@ export function ReflexQuizPlayer({ mode, data, showFeedback, onFinish }: { mode:
 // ───────────────────────────── Truy tìm ─────────────────────────────
 
 type Slot = { left: number; top: number; rot: number; w: number };
+type Layout = { slots: Map<number, Slot>; height: number; small: boolean };
 
-/** Rải thẻ vào lưới rồi lệch ngẫu nhiên trong ô + nghiêng → trông lộn xộn mà không chồng lên nhau. */
-function scatter(ids: number[], W: number): { slots: Map<number, Slot>; height: number } {
-  const n = ids.length;
-  const cols = Math.max(2, Math.min(n, Math.floor(W / 118)));
+/**
+ * Rải thẻ vào lưới rồi lệch ngẫu nhiên trong ô + nghiêng → trông lộn xộn mà không chồng lên nhau.
+ * Chọn số cột sao cho cả bảng vừa chiều cao `H` (màn hình điện thoại); thẻ nhỏ lại khi chật.
+ */
+function scatter(ids: number[], W: number, H: number): Layout {
+  const n = Math.max(1, ids.length);
+  const MIN_CELL_W = 74;
+  const MIN_CELL_H = 56;
+  const maxCols = Math.max(2, Math.min(n, Math.floor(W / MIN_CELL_W)));
+  let cols = Math.max(2, Math.min(n, Math.floor(W / 118)));
+  // Thêm cột đến khi đủ thấp (hoặc ô đã hẹp tối đa)
+  while (cols < maxCols && Math.ceil(n / cols) * MIN_CELL_H > H - 12) cols++;
   const rows = Math.max(1, Math.ceil(n / cols));
   const cellW = W / cols;
-  const cellH = 78;
-  const cardW = Math.min(150, cellW * 0.86);
+  const cellH = Math.max(MIN_CELL_H, Math.min(78, (H - 12) / rows));
+  const small = cellW < 100 || cellH < 64;
+  const cardW = Math.min(150, cellW * (small ? 0.92 : 0.86));
+  const cardH = small ? 54 : 62;
+  const tilt = small ? 10 : 24;
   const cells = shuffle(Array.from({ length: cols * rows }, (_, i) => i));
   const slots = new Map<number, Slot>();
   ids.forEach((id, j) => {
@@ -593,26 +605,39 @@ function scatter(ids: number[], W: number): { slots: Map<number, Slot>; height: 
     const col = c % cols;
     const row = Math.floor(c / cols);
     const jx = (cellW - cardW) * Math.random();
-    const jy = Math.random() * 18;
-    slots.set(id, { left: col * cellW + jx, top: row * cellH + jy + 6, rot: (Math.random() - 0.5) * 24, w: cardW });
+    const jy = Math.random() * Math.max(0, cellH - cardH);
+    slots.set(id, { left: col * cellW + jx, top: row * cellH + jy + 6, rot: (Math.random() - 0.5) * tilt, w: cardW });
   });
-  return { slots, height: rows * cellH + 30 };
+  return { slots, height: rows * cellH + 18, small };
 }
 
 export function SpotPlayer({ data, showFeedback, onFinish }: { data: GameDataMap['SPOT']; showFeedback: boolean; onFinish: (a: GameAnswerMap['SPOT']) => void }) {
   const pairs = data.pairs;
   const g = useRounds({ count: pairs.length, seconds: data.secondsPerItem ?? 15, showFeedback, answer: (id) => id, onFinish });
   const board = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const [avail, setAvail] = useState(420);
   const [found, setFound] = useState<Set<number>>(() => new Set());
 
   useEffect(() => {
     const el = board.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    // Chiều cao còn lại của màn hình dưới khung câu hỏi (trừ thanh trên cùng + dòng ghi chú)
+    const measure = () => {
+      setWidth(el.clientWidth);
+      const vh = window.visualViewport?.height ?? window.innerHeight;
+      const above = root.current ? el.getBoundingClientRect().top - root.current.getBoundingClientRect().top : 160;
+      setAvail(Math.max(240, Math.min(560, vh - 72 - above - 36)));
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    setWidth(el.clientWidth);
-    return () => ro.disconnect();
+    window.addEventListener('resize', measure);
+    measure();
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, [g.done]);
 
   // Thẻ đã xong lượt (đúng hay sai) rời bảng; mỗi lượt mới bảng xáo lại vị trí
@@ -621,14 +646,18 @@ export function SpotPlayer({ data, showFeedback, onFinish }: { data: GameDataMap
   }, [g.reveal]);
   const remaining = useMemo(() => pairs.map((_, i) => i).filter((i) => !found.has(i) || i === g.reveal?.answer), [pairs, found, g.reveal]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ xáo lại khi sang lượt mới hoặc đổi cỡ bảng
-  const layout = useMemo(() => scatter(remaining, Math.max(240, width)), [g.r, width, pairs.length]);
+  const layout = useMemo(() => scatter(remaining, Math.max(240, width), avail), [g.r, width, avail, pairs.length]);
 
   if (g.done) return <Summary score={g.score} correct={g.correct} total={pairs.length} best={g.best} onDone={g.finish} />;
   const target = pairs[g.id];
   return (
-    <div className="space-y-3">
+    <div ref={root} className="space-y-3">
       <Hud label="Tìm thẻ tương ứng với" target={target.left} index={g.r} total={pairs.length} leftMs={g.leftMs} totalMs={g.totalMs} score={g.score} combo={g.combo} flash={g.flash} sound={g.sound} />
-      <div ref={board} className="relative overflow-hidden rounded-sm border border-grape-600/25 bg-[radial-gradient(#d8c8f0_1px,transparent_1px)] bg-grape-100/40 [background-size:18px_18px]" style={{ height: Math.max(320, layout.height) }}>
+      <div
+        ref={board}
+        className="relative overflow-hidden rounded-sm border border-grape-600/25 bg-[radial-gradient(#d8c8f0_1px,transparent_1px)] bg-grape-100/40 [background-size:18px_18px]"
+        style={{ height: Math.max(Math.min(320, avail), layout.height) }}
+      >
         {remaining.map((id) => {
           const s = layout.slots.get(id);
           if (!s) return null;
@@ -641,7 +670,8 @@ export function SpotPlayer({ data, showFeedback, onFinish }: { data: GameDataMap
               disabled={!!g.reveal}
               onClick={() => g.pick(id)}
               className={cn(
-                'absolute select-none rounded-sm border-2 bg-white px-2 py-1.5 text-center text-[13px] font-semibold leading-tight text-navy-900 shadow-md transition-[left,top,transform,opacity] duration-500 hover:z-10 hover:scale-105 hover:border-grape-600',
+                'absolute select-none rounded-sm border-2 bg-white text-center font-semibold leading-tight text-navy-900 shadow-md transition-[left,top,transform,opacity] duration-500 hover:z-10 hover:scale-105 hover:border-grape-600',
+                layout.small ? 'px-1 py-1 text-[11.5px]' : 'px-2 py-1.5 text-[13px]',
                 'border-ivory-300',
                 hit && !g.reveal?.ok && 'animate-shake border-critical bg-critical-soft',
                 isRight && 'scale-110 border-positive bg-positive-soft',
