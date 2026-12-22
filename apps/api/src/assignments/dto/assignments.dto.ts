@@ -186,6 +186,36 @@ export class SaveScoresDto {
   rows: ScoreRowDto[];
 }
 
+export class ScanRowDto {
+  @ApiProperty()
+  @IsUUID()
+  studentId: string;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Mã đề; null = đề không có mã' })
+  @IsOptional()
+  @IsInt()
+  code?: number | null;
+
+  @ApiProperty({ description: 'Câu trả lời theo mã câu (theo thứ tự phương án của mã đề)' })
+  @IsObject()
+  answers: Record<string, unknown>;
+
+  @ApiPropertyOptional({ description: 'Điểm các câu chấm tay theo mã câu' })
+  @IsOptional()
+  @IsObject()
+  manual?: Record<string, number | null>;
+}
+
+export class SaveScansDto {
+  @ApiProperty({ type: [ScanRowDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(60)
+  @ValidateNested({ each: true })
+  @Type(() => ScanRowDto)
+  rows: ScanRowDto[];
+}
+
 export class PublishDto {
   @ApiProperty({ description: 'true = trả bài (công bố điểm); false = thu hồi' })
   @IsBoolean()

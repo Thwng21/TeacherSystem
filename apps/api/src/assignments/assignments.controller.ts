@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, ReqMeta, Roles } from '../common/decorators';
 import type { AuthUser, RequestMeta } from '../common/types/auth-user';
 import { AssignmentsService } from './assignments.service';
-import { AssignClassesDto, CreateAssignmentDto, GradebookQueryDto, ManualGradeDto, PublishDto, SaveAnswersDto, SaveScoresDto, SetTargetsDto, UpdateAssignmentDto } from './dto/assignments.dto';
+import { AssignClassesDto, CreateAssignmentDto, GradebookQueryDto, ManualGradeDto, PublishDto, SaveAnswersDto, SaveScansDto, SaveScoresDto, SetTargetsDto, UpdateAssignmentDto } from './dto/assignments.dto';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 export function xlsxFile(buffer: Buffer, filename: string): StreamableFile {
@@ -92,6 +92,24 @@ export class AssignmentsController {
   @ApiOperation({ summary: 'Bảng điểm một lớp: học sinh, điểm, trạng thái, thống kê' })
   sheet(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('classId', ParseUUIDPipe) classId: string) {
     return this.svc.sheet(user, id, classId);
+  }
+
+  @Get(':id/classes/:classId/scans')
+  @ApiOperation({ summary: 'Kết quả đã quét từ phiếu trả lời' })
+  scans(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('classId', ParseUUIDPipe) classId: string) {
+    return this.svc.scans(user, id, classId);
+  }
+
+  @Put(':id/classes/:classId/scans')
+  @ApiOperation({ summary: 'Lưu bài quét bằng camera: chấm lại ở máy chủ theo mã đề' })
+  saveScans(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('classId', ParseUUIDPipe) classId: string,
+    @Body() dto: SaveScansDto,
+    @ReqMeta() meta: RequestMeta,
+  ) {
+    return this.svc.saveScans(user, id, classId, dto, meta);
   }
 
   @Put(':id/classes/:classId/scores')

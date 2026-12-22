@@ -3,11 +3,11 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { BookCheck, CalendarClock, Copy, Layers, ListChecks, Lock, Printer, Settings2, Unlock } from 'lucide-react';
+import { BookCheck, CalendarClock, ClipboardList, Copy, Layers, ListChecks, Lock, Printer, ScanLine, Settings2, Unlock } from 'lucide-react';
 import { toast } from 'sonner';
 import { ASSESSMENT_KIND_LABELS, ASSESSMENT_KINDS, findExamTemplate, type AssessmentKind, type ExamPromptInfo } from '@teacheros/shared';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonClass } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { PageHeader } from '@/components/ui/page';
 import { ErrorState, ListSkeleton } from '@/components/ui/states';
@@ -216,6 +216,16 @@ export function AssignmentDetailPage({ id }: { id: string }) {
             >
               <Printer aria-hidden className="size-4" /> In đề
             </Link>
+            {!online && a.questions.length > 0 && (
+              <>
+                <Link href={`/teacher/assignments/${a.id}/sheet`} className={buttonClass('secondary')}>
+                  <ClipboardList aria-hidden className="size-4" /> Phiếu trả lời
+                </Link>
+                <Link href={`/teacher/assignments/${a.id}/scan`} className={buttonClass('primary')}>
+                  <ScanLine aria-hidden className="size-4" /> Chấm bằng camera
+                </Link>
+              </>
+            )}
             <Button
               variant="secondary"
               loading={dup.isPending}

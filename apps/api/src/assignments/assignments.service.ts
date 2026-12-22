@@ -5,6 +5,7 @@ import {
   defaultPaperLayout,
   draftCount,
   normalizePaperLayout,
+  omrVersions,
   validatePaperLayout,
   ASSESSMENT_KIND_LABELS,
   gradeSheet,
@@ -26,7 +27,7 @@ import { AccessService } from '../common/access/access.service';
 import { AuthUser, isAdmin, RequestMeta } from '../common/types/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
 import { isTargeted, setClassTargets, splitTargets, targetsStudent, targetUserIds } from '../common/targeting';
-import { AssignClassesDto, CreateAssignmentDto, ManualGradeDto, SaveScoresDto, UpdateAssignmentDto } from './dto/assignments.dto';
+import { AssignClassesDto, CreateAssignmentDto, ManualGradeDto, SaveScansDto, SaveScoresDto, UpdateAssignmentDto } from './dto/assignments.dto';
 
 /** Bài tập/kiểm tra (không phải trò chơi, không phải bài thực hành). */
 const ASSESSMENT_TYPES: AssignmentType[] = ['QUIZ', 'EXERCISE', 'PAPER'];
@@ -45,6 +46,8 @@ interface OnlineResult {
   earned?: number;
   maxRaw?: number;
   pending?: number;
+  /** Bài trên giấy quét bằng camera: mã đề của phiếu */
+  scan?: { code: number | null };
 }
 
 const modeOf = (type: AssignmentType): AssignmentMode => (type === 'PAPER' ? 'PAPER' : 'ONLINE');
@@ -294,7 +297,8 @@ export class AssignmentsService {
       },
     });
     let regraded = 0;
-    if (online && (dto.questions !== undefined || dto.totalPoints !== undefined)) regraded = await this.regrade(id);
+    // Bài trên giấy: đề hoặc mã đề đổi thì chấm lại các phiếu đã quét
+    if (dto.questions !== undefined || dto.totalPoints !== undefined || (!online && dto.paperLayout !== undefined)) regraded = await this.regrade(id);
     await this.audit.log({ actorId: user.id, action: 'assignment.update', entityType: 'assignment', entityId: id, metadata: { fields: Object.keys(dto), regraded }, ip: meta.ip });
     return { ...(await this.get(user, id)), regraded };
   }
@@ -398,11 +402,18 @@ export class AssignmentsService {
     const a = await this.prisma.assignment.findUniqueOrThrow({ where: { id: assignmentId } });
     const questions = this.questionsOf(a);
     const subs = await this.prisma.submission.findMany({ where: { assignmentId, status: { not: 'IN_PROGRESS' } }, include: { grade: true } });
+    const versions = a.type === 'PAPER' ? this.versionsOf(a) : [];
+    let count = 0;
     for (const s of subs) {
       const prev = (s.result ?? {}) as unknown as OnlineResult;
-      await this.applyGrading(s.id, questions, Number(a.totalPoints), prev, null, null, null);
+      // Điểm nhập tay của bài trên giấy không có bài làm để chấm lại
+      if (a.type === 'PAPER' && !prev.scan) continue;
+      const own = prev.scan ? versions.find((v) => v.code === prev.scan!.code)?.questions : questions;
+      if (!own) continue; // mã đề đã bị xóa: giữ nguyên điểm cũ
+      await this.applyGrading(s.id, own, Number(a.totalPoints), prev, null, null, null);
+      count++;
     }
-    return subs.length;
+    return count;
   }
 
   /**
@@ -434,7 +445,7 @@ export class AssignmentsService {
     }
     earned = roundScore(earned);
     const maxRaw = totalRawPoints(questions);
-    const result: OnlineResult = { answers: prev.answers ?? {}, seed: prev.seed ?? '', items, earned, maxRaw, pending };
+    const result: OnlineResult = { answers: prev.answers ?? {}, seed: prev.seed ?? '', items, earned, maxRaw, pending, ...(prev.scan ? { scan: prev.scan } : {}) };
     const autoScore = scaleScore(sheet.earned, maxRaw, scale);
     const score = scaleScore(earned, maxRaw, scale);
     const existing = await this.prisma.grade.findUnique({ where: { submissionId } });
@@ -480,7 +491,7 @@ export class AssignmentsService {
       const off = officialSubmission(mine);
       const inProgress = mine.some((s) => s.status === 'IN_PROGRESS');
       const r = (off?.result ?? {}) as unknown as OnlineResult & { absent?: boolean };
-      if (off && a.type !== 'PAPER' && r.items) {
+      if (off && r.items) {
         for (const q of questions) {
           const it = r.items[q.id];
           const v = it?.manual ?? it?.auto;
@@ -565,7 +576,7 @@ export class AssignmentsService {
         }
         const published = existing?.grade?.status === 'PUBLISHED';
         const sub = existing
-          ? await tx.submission.update({ where: { id: existing.id }, data: { status: published ? 'RETURNED' : 'GRADED', result: { absent: !!r.absent } } })
+          ? await tx.submission.update({ where: { id: existing.id }, data: { status: published ? 'RETURNED' : 'GRADED', result: this.keepScan(existing.result, num(existing.grade?.score), score, !!r.absent) } })
           : await tx.submission.create({
               data: { assignmentId: id, assignmentClassId: ac.id, studentId: r.studentId, attemptNo: 1, status: 'GRADED', submittedAt: new Date(), result: { absent: !!r.absent } },
             });
@@ -579,6 +590,68 @@ export class AssignmentsService {
       await this.audit.log({ actorId: user.id, action: 'assignment.scores', entityType: 'assignment', entityId: id, metadata: { classId, saved, cleared }, ip: meta.ip }, tx);
     });
     return { saved, cleared };
+  }
+
+  // ───────────────────────── Phiếu quét bằng camera ─────────────────────────
+
+  private versionsOf(a: { id: string; questionData: Prisma.JsonValue; paperLayout: Prisma.JsonValue }) {
+    return omrVersions(this.questionsOf(a), normalizePaperLayout(a.paperLayout, defaultPaperLayout({})), a.id);
+  }
+
+  /** Thầy cô sửa tay điểm tổng → bỏ dấu "đã quét" để sau này không bị chấm lại đè lên; vẫn giữ thống kê từng câu. */
+  private keepScan(result: Prisma.JsonValue, before: number | null, after: number | null, absent: boolean): Prisma.InputJsonValue {
+    const r = (result ?? {}) as unknown as OnlineResult;
+    if (absent || !r.items) return { absent };
+    const { scan, ...rest } = r;
+    return { ...rest, ...(scan && before === after ? { scan } : {}), absent } as unknown as Prisma.InputJsonValue;
+  }
+
+  async scans(user: AuthUser, id: string, classId: string) {
+    const a = await this.getOwned(user, id);
+    const ac = await this.getAssignmentClass(user, id, classId);
+    const [students, subs] = await Promise.all([this.roster(classId), this.prisma.submission.findMany({ where: { assignmentClassId: ac.id }, include: { grade: true } })]);
+    return {
+      class: { id: ac.class.id, name: ac.class.name },
+      totalPoints: Number(a.totalPoints),
+      rows: students
+        .filter((st) => isTargeted(ac, st.studentId))
+        .map((st) => {
+          const s = subs.find((x) => x.studentId === st.studentId);
+          const r = (s?.result ?? {}) as unknown as OnlineResult & { absent?: boolean };
+          return {
+            ...st,
+            score: num(s?.grade?.score),
+            absent: !!r.absent,
+            published: s?.grade?.status === 'PUBLISHED',
+            scan: r.scan ? { code: r.scan.code, answers: r.answers ?? {}, items: r.items ?? {}, pending: r.pending ?? 0, earned: r.earned ?? 0, maxRaw: r.maxRaw ?? 0 } : null,
+          };
+        }),
+    };
+  }
+
+  /** Lưu các phiếu đã quét. Máy chủ chấm lại từ các ô đã tô, không nhận điểm do trình duyệt tính. */
+  async saveScans(user: AuthUser, id: string, classId: string, dto: SaveScansDto, meta: RequestMeta) {
+    const a = await this.getOwned(user, id);
+    if (a.type !== 'PAPER') throw new BadRequestException('Chỉ quét phiếu cho bài kiểm tra trên giấy');
+    const ac = await this.getAssignmentClass(user, id, classId);
+    const members = new Set((await this.roster(classId)).filter((r) => isTargeted(ac, r.studentId)).map((r) => r.studentId));
+    const versions = this.versionsOf(a);
+    const jobs = dto.rows.map((r) => {
+      if (!members.has(r.studentId)) throw new BadRequestException('Có học sinh không thuộc lớp này hoặc không được giao bài');
+      const v = versions.find((x) => x.code === (r.code ?? null));
+      if (!v) throw new BadRequestException(`Bài không có mã đề ${r.code ?? '(trống)'}`);
+      return { r, v, answers: this.cleanAnswers(v.questions, r.answers) };
+    });
+    if (new Set(dto.rows.map((r) => r.studentId)).size !== dto.rows.length) throw new BadRequestException('Một học sinh có hai phiếu trong cùng lần lưu');
+    for (const { r, v, answers } of jobs) {
+      const old = await this.prisma.submission.findFirst({ where: { assignmentClassId: ac.id, studentId: r.studentId } });
+      const prev = (old?.result ?? {}) as unknown as OnlineResult;
+      const result = { answers, seed: '', items: prev.items, scan: { code: v.code } };
+      const s = old ?? (await this.prisma.submission.create({ data: { assignmentId: id, assignmentClassId: ac.id, studentId: r.studentId, attemptNo: 1, status: 'SUBMITTED', submittedAt: new Date() } }));
+      await this.applyGrading(s.id, v.questions, Number(a.totalPoints), result, r.manual ?? null, null, user.id);
+    }
+    await this.audit.log({ actorId: user.id, action: 'assignment.scan', entityType: 'assignment', entityId: id, metadata: { classId, count: jobs.length }, ip: meta.ip });
+    return this.scans(user, id, classId);
   }
 
   /** Chi tiết một bài làm trực tuyến để chấm tay / xem lại. */

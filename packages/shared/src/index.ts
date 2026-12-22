@@ -128,3 +128,4 @@ export * from './exam-codes';
 export * from './exam-prompt';
 export * from './bell-schedule';
 export * from './question-bank';
+export * from './omr';

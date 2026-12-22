@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AnswerSheet, AssessmentKind, AssessmentQuestion, AssignmentMode, PaperLayout } from '@teacheros/shared';
+import type { AnswerSheet, AssessmentKind, AssessmentQuestion, AssignmentMode, PaperLayout, QuestionGrade } from '@teacheros/shared';
 import { api } from '@/lib/api-client';
 import type {
   AssignmentDetail,
@@ -54,6 +54,40 @@ export const useSubmission = (id: string, sid: string | null) =>
   useQuery({ queryKey: asgKeys.submission(id, sid ?? ''), queryFn: () => api<SubmissionDetail>(`/assignments/${id}/submissions/${sid}`), enabled: !!sid });
 export const useGradebook = (classId: string | null) =>
   useQuery({ queryKey: asgKeys.gradebook(classId ?? ''), queryFn: () => api<Gradebook>('/assignments/gradebook', { query: { classId } }), enabled: !!classId });
+
+/** Bài trên giấy chấm bằng phiếu: kết quả đã quét của một học sinh */
+export interface ScanRow {
+  studentId: string;
+  studentCode: string;
+  fullName: string;
+  score: number | null;
+  absent: boolean;
+  published: boolean;
+  scan: { code: number | null; answers: AnswerSheet; items: Record<string, QuestionGrade & { manual?: number | null }>; pending: number; earned: number; maxRaw: number } | null;
+}
+export interface ScanSheet {
+  class: { id: string; name: string };
+  totalPoints: number;
+  rows: ScanRow[];
+}
+export interface ScanRowInput {
+  studentId: string;
+  code: number | null;
+  answers: AnswerSheet;
+  manual?: Record<string, number>;
+}
+export const useScans = (id: string, classId: string | null) =>
+  useQuery({ queryKey: [...asgKeys.detail(id), 'scans', classId], queryFn: () => api<ScanSheet>(`/assignments/${id}/classes/${classId}/scans`), enabled: !!classId });
+export function useSaveScans(id: string, classId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (rows: ScanRowInput[]) => api<ScanSheet>(`/assignments/${id}/classes/${classId}/scans`, { method: 'PUT', body: { rows } }),
+    onSuccess: (data) => {
+      qc.setQueryData([...asgKeys.detail(id), 'scans', classId], data);
+      void qc.invalidateQueries({ queryKey: asgKeys.sheet(id, classId) });
+    },
+  });
+}
 
 function useInvalidate() {
   const qc = useQueryClient();
