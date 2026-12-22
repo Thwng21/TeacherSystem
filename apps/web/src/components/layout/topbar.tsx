@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { ChevronRight, LogOut, Menu as MenuIcon, Search, Settings, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { authApi } from '@/features/auth/auth-api';
+import { HelpButton } from '@/features/lesson/help-button';
 import { NotificationBell } from '@/features/notifications/notification-ui';
 import { useSession } from '@/features/auth/session-store';
 import { longDate } from '@/lib/format';
@@ -146,6 +147,7 @@ export function Topbar({ area }: { area: 'teacher' | 'student' | 'admin' }) {
         {longDate()}
       </time>
       {area === 'teacher' && <StudentSearch />}
+      {area === 'student' && <HelpButton />}
       <NotificationBell area={area} />
       <Menu
         label="Tài khoản"

@@ -82,6 +82,8 @@ Ký hiệu trạng thái: ✅ đã triển khai & kiểm thử · 🟡 đã tri�
 - ✅ Bảng tổng kết điểm cho phụ huynh theo học kỳ và cả năm
 - ✅ Sổ điểm lớp chia Học kỳ I / Học kỳ II / Cả năm, Excel mỗi học kỳ một trang tính; quy tắc chung ở `api/src/assignments/term-grades.ts` (dùng cho cả bảng phụ huynh)
 - ✅ Màn hình Vào tiết: `/teacher/lesson` (tự mở tiết đang dạy), `/teacher/lesson/:id`; nháp nhật ký ở `api/src/journal/lesson-draft.ts`
+- ✅ Chia nhóm trong màn hình Vào tiết (trộn đều, ngẫu nhiên, cùng sức học), chiếu lên bảng, cộng điểm cả nhóm; lưu ở `system_settings` khóa `grp:<lớp>:<giáo viên>`
+- ✅ Học sinh bấm “Cần giúp” trong giờ học; hàng chờ giữ trong bộ nhớ API (`api/src/classroom/help-queue.ts`), chạy nhiều máy chủ thì phải chuyển sang kho chung
 
 ## PHASE 6 — PRODUCTION
 - 🟨 (13/12/2026) Security review & dependency audit — đã sửa: đặt lại mật khẩu nguyên tử (chống dùng token 2 lần), production mặc định phải duyệt đăng ký, CSP + HSTS cho web, chống CSV injection, giới hạn giải nén file Word (zip bomb), nâng puppeteer-core 26. Còn lại: các cảnh báo npm audit cần nâng phiên bản lớn (Prisma 7, Next 16, ExcelJS) — chỉ ảnh hưởng công cụ build/đường mã không dùng

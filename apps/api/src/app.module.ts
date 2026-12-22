@@ -23,6 +23,7 @@ import { AssignmentsModule } from './assignments/assignments.module';
 import { FilesModule } from './files/files.module';
 import { PracticeModule } from './practice/practice.module';
 import { QuestionBankModule } from './question-bank/question-bank.module';
+import { ClassroomModule } from './classroom/classroom.module';
 import { ConductModule } from './conduct/conduct.module';
 import { JournalModule } from './journal/journal.module';
 import { ParentsModule } from './parents/parents.module';
@@ -67,6 +68,7 @@ import { UsersModule } from './users/users.module';
     PushModule,
     JournalModule,
     SeatingModule,
+    ClassroomModule,
     ConductModule,
     ParentsModule,
     SharedItemsModule,

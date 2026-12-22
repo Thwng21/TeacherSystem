@@ -28,6 +28,8 @@ interface ModeProps {
   flipped: boolean;
   /** Không truyền = ghế trống không bấm được */
   onAdd?: OnAdd;
+  /** id học sinh → số thứ tự đang chờ giúp */
+  hands?: Map<string, number>;
 }
 
 export function StudentChips({ list, selected, look, onPick }: { list: SeatingStudent[]; selected?: string | null; look?: (s: SeatingStudent) => { className?: string }; onPick: (s: SeatingStudent) => void }) {
@@ -58,6 +60,7 @@ export function AttendanceMode({
   plan,
   flipped,
   onAdd,
+  hands,
   lesson,
   onDirty,
 }: ModeProps & {
@@ -93,7 +96,8 @@ export function AttendanceMode({
   };
   const look = (s: SeatingStudent) => {
     const m = marks[s.id];
-    return m ? { className: STATUS_INFO[m].solid, label: STATUS_INFO[m].label } : { label: 'chưa điểm danh' };
+    const hand = hands?.get(s.id);
+    return m ? { className: STATUS_INFO[m].solid, label: STATUS_INFO[m].label, hand } : { label: 'chưa điểm danh', hand };
   };
   const count = (st: AttendanceStatus) => data.students.filter((s) => marks[s.id] === st).length;
   const left = data.students.filter((s) => !marks[s.id]).length;
@@ -173,7 +177,7 @@ export function AttendanceMode({
 
 // ───────────────────────── Cộng điểm trên sơ đồ ─────────────────────────
 
-export function PointsMode({ data, plan, flipped, onAdd, date }: ModeProps & { /** Ghi cho ngày này; không truyền = hôm nay */ date?: string }) {
+export function PointsMode({ data, plan, flipped, onAdd, hands, date }: ModeProps & { /** Ghi cho ngày này; không truyền = hôm nay */ date?: string }) {
   const q = useConduct(data.class.id);
   const { give, pending } = useGivePoints(data.class.id);
   const [who, setWho] = useState<SeatingStudent | null>(null);
@@ -184,7 +188,8 @@ export function PointsMode({ data, plan, flipped, onAdd, date }: ModeProps & { /
   const outside = data.students.filter((s) => !seated.has(s.id));
   const look = (s: SeatingStudent) => {
     const n = today.get(s.id) ?? 0;
-    return n ? { tag: <b className={cn('tabular rounded-full bg-ivory-100 px-1.5 text-[12px]', pointTone(n))}>{signed(n)}</b>, label: `hôm nay ${signed(n)} điểm` } : {};
+    const hand = hands?.get(s.id);
+    return n ? { hand, tag: <b className={cn('tabular rounded-full bg-ivory-100 px-1.5 text-[12px]', pointTone(n))}>{signed(n)}</b>, label: `hôm nay ${signed(n)} điểm` } : { hand };
   };
   return (
     <div className="space-y-4">

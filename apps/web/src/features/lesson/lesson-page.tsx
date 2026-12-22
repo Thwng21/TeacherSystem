@@ -15,12 +15,15 @@ import { useJournalEntry, useLessonBoard, type JournalDetail, type LessonBoard }
 import { JournalDialog } from '@/features/journal/journal-editor';
 import { PHASES, useLessonPlan, type LessonPlanDetail } from '@/features/lesson-plans/api';
 import { LessonPickers } from '@/features/schedule/lesson-links';
-import { dayMonth, dmy, dowLong, ymdOf } from '@/features/schedule/week-utils';
+import { dayMonth, dmy, dowLong, todayYmd, ymdOf } from '@/features/schedule/week-utils';
 import { useSeating, type SeatingStudent } from '@/features/seating/api';
 import { AttendanceMode, PointsMode } from '@/features/seating/seat-modes';
 import { cn } from '@/lib/cn';
 import type { GameListItem } from '@/types/teaching';
-import { lessonClock, remainingSteps } from './lesson-clock';
+import { useHelp } from './classroom-api';
+import { GroupMode } from './group-mode';
+import { HelpPanel } from './help-panel';
+import { helpLive, lessonClock, remainingSteps } from './lesson-clock';
 
 /** Danh sách nhỏ nhớ trên máy (các hoạt động đã dạy xong). */
 function useTicks(key: string) {
@@ -227,9 +230,9 @@ function tempLayout(students: SeatingStudent[]) {
   return arrangeSeats({ ...base, rows: Math.ceil(students.length / base.cols) }, students, 'NUMBER');
 }
 
-function ClassMap({ d, onDirty }: { d: JournalDetail; onDirty: (v: boolean) => void }) {
+function ClassMap({ d, hands, onDirty }: { d: JournalDetail; hands: Map<string, number>; onDirty: (v: boolean) => void }) {
   const q = useSeating(d.class.id);
-  const [mode, setMode] = useState<'attendance' | 'points'>('attendance');
+  const [mode, setMode] = useState<'attendance' | 'points' | 'groups'>('attendance');
   const [flipped, setFlipped] = useState(true);
   const [planId, setPlanId] = useState<string | null>(null);
   const data = q.data;
@@ -246,7 +249,8 @@ function ClassMap({ d, onDirty }: { d: JournalDetail; onDirty: (v: boolean) => v
       tint="bg-leaf-600"
       className="order-3"
       aside={
-        plan && (
+        plan &&
+        mode !== 'groups' && (
           <Button variant="ghost" size="sm" aria-pressed={flipped} onClick={() => setFlipped(!flipped)}>
             <ArrowUpDown aria-hidden className="size-4" /> {flipped ? 'Nhìn từ cuối lớp' : 'Nhìn từ bàn giáo viên'}
           </Button>
@@ -274,14 +278,15 @@ function ClassMap({ d, onDirty }: { d: JournalDetail; onDirty: (v: boolean) => v
                 [
                   ['attendance', 'Điểm danh'],
                   ['points', 'Cộng, trừ điểm'],
+                  ['groups', 'Chia nhóm'],
                 ] as const
               ).map(([k, label]) => (
-                <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} className={cn('h-9 rounded-xs px-3 text-[13.5px] font-medium', mode === k ? 'bg-navy-900 text-ivory-50' : 'text-muted hover:text-ink')}>
+                <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} className={cn('h-9 rounded-xs px-2.5 text-[13.5px] font-medium sm:px-3', mode === k ? 'bg-navy-900 text-ivory-50' : 'text-muted hover:text-ink')}>
                   {label}
                 </button>
               ))}
             </div>
-            {data.plans.length > 1 && (
+            {mode !== 'groups' && data.plans.length > 1 && (
               <select aria-label="Sơ đồ" value={saved?.id} onChange={(e) => setPlanId(e.target.value)} className="h-10 max-w-44 rounded-xs border border-ivory-300 bg-white px-2 text-[13.5px]">
                 {data.plans.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -290,7 +295,7 @@ function ClassMap({ d, onDirty }: { d: JournalDetail; onDirty: (v: boolean) => v
                 ))}
               </select>
             )}
-            {!saved && (
+            {mode !== 'groups' && !saved && (
               <Link href={`/teacher/seating?class=${d.class.id}`} className="text-[13px] font-medium text-navy-700 hover:underline">
                 Đang tạm xếp theo số thứ tự. Tạo sơ đồ chỗ ngồi
               </Link>
@@ -298,11 +303,12 @@ function ClassMap({ d, onDirty }: { d: JournalDetail; onDirty: (v: boolean) => v
           </div>
           {/* Giữ cả hai để chuyển qua lại không mất dấu điểm danh chưa lưu */}
           <div className={cn(mode !== 'attendance' && 'hidden')}>
-            <AttendanceMode data={data} plan={plan} flipped={flipped} lesson={lesson} onDirty={onDirty} />
+            <AttendanceMode data={data} plan={plan} flipped={flipped} hands={hands} lesson={lesson} onDirty={onDirty} />
           </div>
           <div className={cn(mode !== 'points' && 'hidden')}>
-            <PointsMode data={data} plan={plan} flipped={flipped} date={d.date} />
+            <PointsMode data={data} plan={plan} flipped={flipped} hands={hands} date={d.date} />
           </div>
+          {mode === 'groups' && <GroupMode classId={d.class.id} className={d.class.name} entryId={d.id} date={d.date === todayYmd() ? undefined : d.date} />}
         </>
       )}
     </Card>
@@ -506,6 +512,14 @@ export function LessonPage({ id }: { id: string }) {
   const [writing, setWriting] = useState(false);
   const [dirty, setDirty] = useState(false);
   const onDirty = useCallback((v: boolean) => setDirty(v), []);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const live = !!d && d.status !== 'CANCELLED' && d.status !== 'RESCHEDULED' && helpLive(d, now);
+  const help = useHelp(id, live);
+  const hands = useMemo(() => new Map((live ? (help.data?.hands ?? []) : []).map((h, i) => [h.studentId, i + 1])), [help.data, live]);
 
   // Chưa lưu điểm danh mà đóng tab: trình duyệt hỏi lại
   useEffect(() => {
@@ -550,7 +564,7 @@ export function LessonPage({ id }: { id: string }) {
   return (
     <div>
       <Header d={d} board={board.data} onFinish={finish} />
-      <nav aria-label="Các phần của tiết" className="sticky top-14 z-20 -mx-4 mt-3 flex gap-1.5 overflow-x-auto bg-ivory-50 px-4 py-2 lg:hidden">
+      <nav aria-label="Các phần của tiết" className="sticky top-16 z-10 -mx-4 mt-3 flex gap-1.5 overflow-x-auto bg-ivory-50 px-4 py-2 lg:hidden">
         {JUMPS.filter(([k]) => !d.future || k !== 'lop').map(([k, label]) => (
           <a key={k} href={`#${k}`} className="inline-flex h-9 shrink-0 items-center rounded-full border border-ivory-300 bg-white px-3 text-[13.5px] font-medium">
             {label}
@@ -563,10 +577,11 @@ export function LessonPage({ id }: { id: string }) {
           <CircleCheckBig aria-hidden className="size-4 shrink-0 text-leaf-600" /> Tiết này đã ghi nhật ký. Vẫn sửa được điểm danh và nhật ký.
         </p>
       )}
+      {live && help.data && <HelpPanel entryId={d.id} data={help.data} />}
       {/* Điện thoại: một cột theo đúng trình tự lên lớp. Máy tính: hai cột. */}
       <div className="mt-4 flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)] lg:items-start">
         <div className="contents lg:flex lg:flex-col lg:gap-4">
-          {!d.future && <ClassMap key={d.id} d={d} onDirty={onDirty} />}
+          {!d.future && <ClassMap key={d.id} d={d} hands={hands} onDirty={onDirty} />}
           <Plan d={d} plan={plan} done={done} toggle={toggle} />
         </div>
         <div className="contents lg:flex lg:flex-col lg:gap-4">

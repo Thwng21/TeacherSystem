@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pin, Plus } from 'lucide-react';
+import { Hand, Pin, Plus } from 'lucide-react';
 import { seatKey, type SeatingLayout } from '@teacheros/shared';
 import { cn } from '@/lib/cn';
 import type { SeatingStudent } from './api';
@@ -16,6 +16,8 @@ export interface SeatLook {
   className?: string;
   tag?: ReactNode;
   label?: string;
+  /** Số thứ tự trong hàng chờ giúp: ghế sáng lên */
+  hand?: number;
 }
 
 /**
@@ -126,7 +128,7 @@ export function SeatGrid({
                         type="button"
                         data-seat={off ? undefined : k}
                         aria-pressed={s ? selected === s.id : undefined}
-                        aria-label={s ? `${s.fullName}, bàn ${r + 1}, cột ${c + 1}${st?.label ? `, ${st.label}` : ''}` : `${off ? 'Không có ghế' : 'Ghế trống'}, bàn ${r + 1}, cột ${c + 1}${canAdd && !off ? ', bấm để thêm học sinh' : ''}`}
+                        aria-label={s ? `${s.fullName}, bàn ${r + 1}, cột ${c + 1}${st?.label ? `, ${st.label}` : ''}${st?.hand ? `, đang cần giúp, thứ ${st.hand}` : ''}` : `${off ? 'Không có ghế' : 'Ghế trống'}, bàn ${r + 1}, cột ${c + 1}${canAdd && !off ? ', bấm để thêm học sinh' : ''}`}
                         onPointerDown={s ? grab(s.id) : undefined}
                         onClick={() => {
                           if (moved.current) return;
@@ -143,13 +145,20 @@ export function SeatGrid({
                           s && selected === s.id && 'border-navy-700 ring-2 ring-navy-700',
                           over && 'border-navy-700 bg-navy-100',
                           drag && s?.id === drag.id && 'opacity-40',
+                          st?.hand && 'ring-4 ring-inset ring-sun-500',
                         )}
                       >
                         {s ? (
                           <>
                             <span className="line-clamp-2 w-full break-words text-[13px] font-semibold leading-4">{shortName(s.fullName)}</span>
-                            <span className="tabular mt-0.5 text-[11.5px] opacity-75">{s.number ?? ''}</span>
-                            {st?.tag && <span className="absolute right-0.5 top-0.5">{st.tag}</span>}
+                            {st?.hand ? (
+                              <span className="tabular mt-1 inline-flex items-center gap-0.5 rounded-full bg-sun-500 px-2 text-[12px] font-bold leading-[18px] text-navy-950">
+                                <Hand aria-hidden className="size-3" /> {st.hand}
+                              </span>
+                            ) : (
+                              <span className="tabular mt-0.5 text-[11.5px] opacity-75">{s.number ?? ''}</span>
+                            )}
+                            {st?.tag && !st.hand && <span className="absolute bottom-1 right-1">{st.tag}</span>}
                             {onDrop && layout.pinned.includes(s.id) && <Pin aria-label="Giữ chỗ" className="absolute left-1 top-1 size-3 text-coral-600" />}
                           </>
                         ) : off ? (

@@ -16,6 +16,12 @@ export function lessonClock(l: Slot, now: Date): { text: string; progress: numbe
   return t - end < 12 * 3600_000 ? { text: 'Đã hết giờ', progress: null } : null;
 }
 
+/** Từ 5 phút trước tới 10 phút sau tiết: học sinh gọi giúp được (khớp help-queue.ts ở máy chủ). */
+export function helpLive(l: Slot, now: Date): boolean {
+  const { start, end } = slotTime(l);
+  return start - 5 * 60_000 <= now.getTime() && now.getTime() <= end + 10 * 60_000;
+}
+
 /** Tiết nên mở ngay: đang diễn ra, hoặc sắp vào trong 15 phút. */
 export function currentLesson<T extends Slot>(list: T[], now: Date): T | null {
   const t = now.getTime();
