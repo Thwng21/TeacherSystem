@@ -13,6 +13,7 @@ import type { AuthUser, RequestMeta } from '../common/types/auth-user';
 import { ConductModule, ConductService } from '../conduct/conduct.module';
 import { vnDate } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { buildGradeTables, type TableGroup } from './grade-table';
 
 const DAY = 86_400_000;
 const hash = (t: string) => createHash('sha256').update(t).digest('hex');
@@ -184,7 +185,17 @@ export class ParentsService {
     // Chỉ các lớp giáo viên này còn dạy và học sinh còn học; hết phân công thì link tự hết tác dụng
     const members = await this.prisma.classMember.findMany({
       where: { studentId: link.studentId, status: 'ACTIVE', class: { deletedAt: null, teachers: { some: { teacherId: link.teacherId, unassignedAt: null } } } },
-      select: { class: { select: { id: true, name: true, academicYear: { select: { name: true } } } } },
+      select: {
+        class: {
+          select: {
+            id: true,
+            name: true,
+            termId: true,
+            academicYear: { select: { name: true, terms: { select: { id: true, name: true, startDate: true, endDate: true } } } },
+            teachers: { select: { teacherId: true, subject: true, unassignedAt: true } },
+          },
+        },
+      },
     });
     if (!members.length) throw gone();
     const classIds = members.map((x) => x.class.id);
@@ -199,6 +210,20 @@ export class ParentsService {
       select: { status: true, note: true, session: { select: { date: true, class: { select: { name: true } }, timetableEntry: { select: { period: true, subject: true } } } } },
     });
     const grades = (await this.assignments.studentGrades(asStudent)).filter((g) => g.final && classIds.includes(g.classId));
+    // Mỗi giáo viên có điểm trong lớp là một bảng; bảng của người gửi đường dẫn đứng đầu
+    const groups: TableGroup[] = members.flatMap(({ class: c }) =>
+      [...new Map(grades.filter((g) => g.classId === c.id).map((g) => [g.teacherId, g.teacher])).entries()]
+        .sort(([a], [b]) => Number(b === link.teacherId) - Number(a === link.teacherId))
+        .map(([teacherId, teacher]) => ({
+          classId: c.id,
+          teacherId,
+          teacher,
+          className: c.name,
+          subject: (c.teachers.find((t) => t.teacherId === teacherId && !t.unassignedAt) ?? c.teachers.find((t) => t.teacherId === teacherId))?.subject ?? '',
+          terms: c.academicYear.terms.filter((t) => !c.termId || t.id === c.termId),
+        })),
+    );
+    const { tables, labels } = buildGradeTables(grades, groups);
     const work = (await this.assignments.studentList(asStudent)).filter((a) => classIds.includes(a.classId));
     const conduct = await this.conduct.book(link.studentId, classIds);
     const lessons = await this.prisma.timetableEntry.findMany({
@@ -231,7 +256,8 @@ export class ParentsService {
           .slice(0, 20)
           .map((r) => ({ date: ymd(r.session.date), status: r.status, note: r.note, className: r.session.class.name, period: r.session.timetableEntry?.period ?? null, subject: r.session.timetableEntry?.subject ?? null })),
       },
-      grades: grades.slice(0, 60).map((g) => ({ title: g.title, kind: g.kind, className: g.className, score: g.score, absent: g.absent, totalPoints: g.totalPoints, comment: g.comment, returnedAt: g.returnedAt })),
+      gradeTables: tables,
+      grades: grades.slice(0, 60).map((g, i) => ({ column: labels[i], title: g.title, kind: g.kind, className: g.className, score: g.score, absent: g.absent, totalPoints: g.totalPoints, comment: g.comment, returnedAt: g.returnedAt })),
       work: work
         .filter((a) => !a.attempts && !a.notOpenYet)
         .slice(0, 30)

@@ -1088,8 +1088,8 @@ export class AssignmentsService {
       },
       include: {
         grade: true,
-        assignment: { select: { id: true, title: true, type: true, assessmentKind: true, totalPoints: true, resultVisibility: true, practiceId: true, teacher: { select: { user: { select: { profile: { select: { fullName: true } } } } } } } },
-        assignmentClass: { select: { id: true, dueAt: true, class: { select: { id: true, name: true } } } },
+        assignment: { select: { id: true, title: true, type: true, assessmentKind: true, totalPoints: true, resultVisibility: true, practiceId: true, teacherId: true, teacher: { select: { user: { select: { profile: { select: { fullName: true } } } } } } } },
+        assignmentClass: { select: { id: true, dueAt: true, createdAt: true, class: { select: { id: true, name: true } } } },
       },
     });
     const byAc = new Map<string, typeof subs>();
@@ -1112,7 +1112,9 @@ export class AssignmentsService {
           kind: (a.assessmentKind as AssessmentKind | null) ?? 'TX',
           className: off.assignmentClass.class.name,
           classId: off.assignmentClass.class.id,
+          teacherId: a.teacherId,
           teacher: a.teacher.user.profile?.fullName ?? '',
+          date: off.assignmentClass.dueAt ?? off.assignmentClass.createdAt,
           totalPoints: Number(a.totalPoints),
           score: null,
           absent: false,
@@ -1133,7 +1135,10 @@ export class AssignmentsService {
         kind: (a.assessmentKind as AssessmentKind | null) ?? 'TX',
         className: off.assignmentClass.class.name,
         classId: off.assignmentClass.class.id,
+        teacherId: a.teacherId,
         teacher: a.teacher.user.profile?.fullName ?? '',
+        /** Ngày của cột điểm trong sổ */
+        date: off.assignmentClass.dueAt ?? off.assignmentClass.createdAt,
         totalPoints: Number(a.totalPoints),
         score: num(off.grade?.score) ?? (published || r.pending ? null : num(off.autoScore)),
         absent: !!r.absent,

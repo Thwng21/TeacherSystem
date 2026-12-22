@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AlertCircle, CalendarDays, CheckCircle2, ClipboardCheck, Clock, Link2Off, Megaphone, MessageSquareQuote, RotateCw, Star, Trophy } from 'lucide-react';
-import { ASSESSMENT_KIND_LABELS } from '@teacheros/shared';
 import { Badge, type Tone } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { SectionRule } from '@/components/ui/page';
@@ -14,6 +13,7 @@ import { api, ApiError } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { dateTime, shortDate } from '@/lib/format';
 import type { AttendanceStatus, ParentView } from './api';
+import { GradeDetails, GradeSummary } from './grade-tables';
 
 const ATT: Record<AttendanceStatus, { label: string; tone: Tone; bar: string }> = {
   PRESENT: { label: 'Có mặt', tone: 'positive', bar: 'bg-leaf-600' },
@@ -107,8 +107,11 @@ const Box = ({ children }: { children: ReactNode }) => <ul className="divide-y d
 const None = ({ children }: { children: ReactNode }) => <p className="rounded-sm border border-dashed border-ivory-300 px-4 py-4 text-[14px] text-muted">{children}</p>;
 
 function Report({ d }: { d: ParentView }) {
-  const scored = d.grades.filter((g) => g.score !== null && !g.absent);
-  const avg = scored.length ? scored.reduce((t, g) => t + ((g.score as number) / g.totalPoints) * 10, 0) / scored.length : null;
+  const tables = d.gradeTables ?? [];
+  // Trung bình lấy đúng từ bảng của thầy cô gửi đường dẫn, không tự cộng lại
+  const now = tables[0]?.rows.filter((r) => r.average !== null).at(-1);
+  const avg = tables[0]?.year ?? now?.average ?? null;
+  const avgNote = !tables[0] || avg === null ? 'Chưa có điểm' : tables[0].year !== null ? 'Cả năm' : [now?.name, now?.complete ? null : 'tạm tính'].filter(Boolean).join(', ');
   const total = Object.values(d.attendance.counts).reduce((a, b) => a + b, 0);
   const late = d.work.filter((w) => w.overdue || w.closed).length;
   const days = [...new Set(d.lessons.map((l) => l.date))];
@@ -134,7 +137,7 @@ function Report({ d }: { d: ParentView }) {
 
       <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile icon={<ClipboardCheck aria-hidden />} label="Đi học" value={d.attendance.rate === null ? '—' : `${fmtScore(d.attendance.rate)}%`} note={total ? `${total} tiết đã điểm danh` : 'Chưa có dữ liệu'} />
-        <Tile icon={<Trophy aria-hidden />} label="Điểm trung bình" value={avg === null ? '—' : fmtScore(Math.round(avg * 10) / 10)} note={avg === null ? 'Chưa có điểm' : `Từ ${scored.length} bài, thang 10`} tone={avg === null ? undefined : scoreTone(avg)} />
+        <Tile icon={<Trophy aria-hidden />} label="Điểm trung bình" value={fmtScore(avg)} note={avgNote} tone={avg === null ? undefined : scoreTone(avg)} />
         <Tile icon={<Clock aria-hidden />} label="Bài chưa làm" value={d.work.length} note={late ? `${late} bài quá hạn` : d.work.length ? 'Còn trong hạn' : 'Đã làm đủ bài'} tone={late ? 'text-coral-600' : undefined} />
         <Tile icon={<Star aria-hidden />} label="Điểm nề nếp" value={signed(d.conduct.total)} note={`Cộng ${d.conduct.plus}, trừ ${d.conduct.minus}`} tone={pointTone(d.conduct.total)} />
       </div>
@@ -156,32 +159,18 @@ function Report({ d }: { d: ParentView }) {
       )}
 
       <section className="mt-8">
-        <SectionRule title="Điểm và nhận xét" aside={d.grades.length ? `${d.grades.length} bài` : undefined} />
+        <SectionRule title="Bảng tổng kết điểm" aside={d.grades.length ? `${d.grades.length} bài` : undefined} />
         {d.grades.length ? (
           <>
-            <Box>
-              {grades.map((g, i) => (
-                <li key={i} className="flex items-start gap-4 px-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="break-words font-medium">{g.title}</p>
-                    <p className="text-[13px] text-muted">
-                      {[g.kind && ASSESSMENT_KIND_LABELS[g.kind], g.returnedAt && `trả bài ${shortDate(g.returnedAt)}`].filter(Boolean).join(' · ')}
-                    </p>
-                    {g.comment && <p className="mt-1 break-words text-[13.5px] text-navy-800">Nhận xét: {g.comment}</p>}
-                  </div>
-                  <p className="shrink-0 text-right">
-                    {g.absent ? (
-                      <Badge tone="critical">Vắng</Badge>
-                    ) : (
-                      <span className={cn('tabular font-serif text-[22px] font-semibold', scoreTone(g.score, g.totalPoints))}>
-                        {fmtScore(g.score)}
-                        <span className="text-[13px] text-subtle">/{g.totalPoints}</span>
-                      </span>
-                    )}
-                  </p>
-                </li>
-              ))}
-            </Box>
+            {tables.length > 0 && (
+              <div className="mb-6 space-y-6">
+                {tables.map((t, i) => (
+                  <GradeSummary key={i} t={t} showTeacher={tables.length > 1} />
+                ))}
+              </div>
+            )}
+            <h3 className="mb-2 text-[14.5px] font-semibold text-navy-900">Chi tiết từng bài</h3>
+            <GradeDetails grades={grades} />
             {d.grades.length > 8 && (
               <Button variant="ghost" size="sm" className="mt-2" onClick={() => setAllGrades((v) => !v)}>
                 {allGrades ? 'Thu gọn' : `Xem tất cả ${d.grades.length} bài`}

@@ -28,6 +28,18 @@ export interface NewLinks {
 
 export type AttendanceStatus = 'PRESENT' | 'LATE' | 'EXCUSED_ABSENT' | 'UNEXCUSED_ABSENT' | 'OTHER';
 
+export interface GradeCell {
+  score: number | null;
+  absent: boolean;
+}
+export interface GradeTable {
+  className: string;
+  subject: string;
+  teacher: string;
+  rows: { name: string | null; tx: GradeCell[]; gk: GradeCell[]; ck: GradeCell[]; average: number | null; complete: boolean }[];
+  year: number | null;
+}
+
 export interface ParentView {
   student: { fullName: string };
   classes: { name: string; year: string }[];
@@ -40,7 +52,9 @@ export interface ParentView {
     rate: number | null;
     issues: { date: string; status: AttendanceStatus; note: string | null; className: string; period: number | null; subject: string | null }[];
   };
-  grades: { title: string; kind: AssessmentKind | null; className: string; score: number | null; absent: boolean; totalPoints: number; comment: string | null; returnedAt: string | null }[];
+  /** Thiếu khi máy chủ còn bản cũ */
+  gradeTables?: GradeTable[];
+  grades: { column?: string | null; title: string; kind: AssessmentKind | null; className: string; score: number | null; absent: boolean; totalPoints: number; comment: string | null; returnedAt: string | null }[];
   work: { title: string; className: string; kind: AssessmentKind | null; dueAt: string | null; overdue: boolean; closed: boolean; inProgress: boolean }[];
   conduct: Omit<ConductBook, 'records'> & { records: Omit<ConductBook['records'][number], 'id'>[] };
   lessons: { id: string; date: string; period: number | null; startTime: string; endTime: string; subject: string; room: string | null; status: string; class: string }[];
