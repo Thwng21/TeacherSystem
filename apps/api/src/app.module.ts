@@ -3,6 +3,7 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { AcademicYearsModule } from './academic-years/academic-years.module';
 import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './audit/audit.module';
+import { BackupModule } from './backup/backup.module';
 import { AuthModule } from './auth/auth.module';
 import { ClassesModule } from './classes/classes.module';
 import { CommonModule } from './common/common.module';
@@ -48,6 +49,7 @@ import { UsersModule } from './users/users.module';
     ClassesModule,
     DashboardModule,
     AdminModule,
+    BackupModule,
     TimetableModule,
     GamesModule,
     LiveModule,

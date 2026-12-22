@@ -109,13 +109,31 @@ docker compose exec api npm run prisma:seed        # chỉ lần đầu
 
 ## 6. Sao lưu
 
+**Tự động (khuyên dùng).** Đặt `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STORAGE_BUCKET` trên máy chủ API (bucket để Private):
+
+- Ảnh đề, bài nộp, học liệu được lưu lên Supabase Storage thay cho đĩa máy chủ (đĩa của Render mất sau mỗi lần triển khai).
+- Ở production, database được sao lưu mỗi 24 giờ vào thư mục `backups/` của bucket, giữ 14 bản mới nhất, mỗi bản được đọc lại để kiểm tra.
+- Trang **Quản trị → Sao lưu & kho tệp**: sao lưu ngay, kiểm tra, tải về máy, chuyển tệp cũ từ đĩa lên đám mây.
+
+Khôi phục vào một database **trống** (database đang có tài khoản sẽ bị từ chối), chạy trong `apps/api`:
+
+```bash
+DATABASE_URL="postgresql://<database-mới>" DIRECT_URL="postgresql://<database-mới>" npx prisma migrate deploy
+RESTORE_DATABASE_URL="postgresql://<database-mới>" node dist/backup/restore-cli.js teacheros-YYYYMMDD-HHMMSS.ndjson.gz
+# Chỉ kiểm tra tệp, không ghi gì:
+node dist/backup/restore-cli.js teacheros-YYYYMMDD-HHMMSS.ndjson.gz --check
+```
+
+Bản sao lưu không gồm phiên đăng nhập (mọi người đăng nhập lại sau khi khôi phục) và không gồm nội dung tệp trong kho.
+
+**Thủ công bằng pg_dump** (máy có cài PostgreSQL client):
+
 ```bash
 DATABASE_URL=postgresql://... ./infrastructure/scripts/backup.sh ./backups
-# Khôi phục:
 pg_restore --clean --if-exists --no-owner -d "postgresql://..." backups/teacheros-YYYYMMDD-HHMMSS.dump
 ```
 
-Script giữ 14 bản gần nhất. Nên chạy hằng ngày và chép bản sao ra ngoài máy chủ; định kỳ thử khôi phục vào một database tạm.
+Mỗi tháng nên tải một bản về máy: bản trên đám mây nằm cùng dự án Supabase với database.
 
 ## 7. Cấu trúc
 

@@ -1,24 +1,55 @@
-import { BadRequestException, Injectable, NotFoundException, StreamableFile } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, ServiceUnavailableException, StreamableFile } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
-import { extname, join, resolve, sep } from 'node:path';
+import { extname } from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
+import { BlobStore, createBlobStores, LocalBlobStore } from './blob-store';
+
+const IMAGE_TYPES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
+
+export interface StorageCheck {
+  kind: BlobStore['kind'];
+  total: number;
+  /** Đã nằm trong kho chính */
+  stored: number;
+  /** Chỉ còn trên đĩa máy chủ, cần chuyển lên đám mây */
+  localOnly: number;
+  /** Số tệp vừa chuyển trong lượt này */
+  moved: number;
+  /** Mất hẳn nội dung (chỉ còn tên trong database); tối đa 50 tệp gần nhất */
+  missing: { id: string; name: string; createdAt: Date }[];
+  missingCount: number;
+}
 
 /**
- * Lưu file tải lên vào đĩa cục bộ (STORAGE_DIR, mặc định ./uploads) + metadata ở bảng files.
- * Tên file trên đĩa là UUID — không dùng tên gốc do người dùng gửi.
+ * Tệp tải lên: nội dung ở kho tệp (Supabase Storage nếu đã cấu hình, không thì đĩa STORAGE_DIR), metadata ở bảng files.
+ * Tên tệp trong kho là UUID — không dùng tên gốc do người dùng gửi.
+ * Khi dùng Supabase, tệp cũ còn trên đĩa vẫn đọc được cho tới khi quản trị chuyển hết lên đám mây.
  */
 @Injectable()
 export class StorageService {
-  private readonly root = resolve(process.env.STORAGE_DIR || 'uploads');
+  private readonly log = new Logger(StorageService.name);
+  readonly primary: BlobStore;
+  private readonly local: LocalBlobStore;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {
+    const s = createBlobStores();
+    this.primary = s.primary;
+    this.local = s.local;
+  }
 
-  private pathOf(key: string): string {
-    const p = resolve(this.root, key);
-    if (!p.startsWith(this.root + sep)) throw new BadRequestException('Đường dẫn file không hợp lệ');
-    return p;
+  private fail(e: unknown): never {
+    this.log.error(`Kho tệp lỗi: ${String(e)}`);
+    throw new ServiceUnavailableException('Kho lưu tệp đang gặp sự cố, thầy cô thử lại sau ít phút');
+  }
+
+  private async read(key: string): Promise<Buffer | null> {
+    try {
+      const b = await this.primary.get(key);
+      if (b || this.primary === this.local) return b;
+      return await this.local.get(key);
+    } catch (e) {
+      this.fail(e);
+    }
   }
 
   /** Ảnh minh họa đề: kiểm tra chữ ký file thật (không tin đuôi/MIME do trình duyệt gửi), lưu dưới thư mục img/. */
@@ -43,21 +74,14 @@ export class StorageService {
   async readImage(fileId: string): Promise<{ buffer: Buffer; type: string }> {
     const f = await this.prisma.fileObject.findUnique({ where: { id: fileId } });
     if (!f || !f.storageKey.startsWith('img/')) throw new NotFoundException('Không tìm thấy ảnh');
-    const type = { '.png': 'image/png', '.jpg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }[extname(f.storageKey)] ?? 'application/octet-stream';
-    return { buffer: await readFile(this.pathOf(f.storageKey)), type };
+    const buffer = await this.read(f.storageKey);
+    if (!buffer) throw new NotFoundException('Ảnh không còn trên máy chủ');
+    return { buffer, type: IMAGE_TYPES[extname(f.storageKey)] ?? 'application/octet-stream' };
   }
 
   async streamImage(fileId: string): Promise<StreamableFile> {
-    const f = await this.prisma.fileObject.findUnique({ where: { id: fileId } });
-    if (!f || !f.storageKey.startsWith('img/')) throw new NotFoundException('Không tìm thấy ảnh');
-    const full = this.pathOf(f.storageKey);
-    try {
-      await stat(full);
-    } catch {
-      throw new NotFoundException('Ảnh không còn trên máy chủ');
-    }
-    const type = { '.png': 'image/png', '.jpg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }[extname(f.storageKey)] ?? 'application/octet-stream';
-    return new StreamableFile(createReadStream(full), { type, disposition: 'inline', length: f.sizeBytes });
+    const { buffer, type } = await this.readImage(fileId);
+    return new StreamableFile(buffer, { type, disposition: 'inline', length: buffer.length });
   }
 
   async save(file: Express.Multer.File, ownerId: string | null, allowedExt: readonly string[], maxBytes: number, prefix = '') {
@@ -67,37 +91,37 @@ export class StorageService {
     if (!file.size) throw new BadRequestException('File rỗng');
     const now = new Date();
     const key = `${prefix}${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${randomUUID()}${ext}`;
-    const full = this.pathOf(key);
-    await mkdir(join(full, '..'), { recursive: true });
-    await writeFile(full, file.buffer);
+    await this.primary.put(key, file.buffer, prefix === 'img/' ? IMAGE_TYPES[ext] : undefined).catch((e: unknown) => this.fail(e));
     // Tên gốc: chuẩn hóa UTF-8 (multer đọc header dạng latin1)
     const name = Buffer.from(file.originalname, 'latin1').toString('utf8').replace(/[\\/\0]/g, '_').slice(0, 255);
-    return this.prisma.fileObject.create({
-      data: {
-        ownerId,
-        storageKey: key,
-        originalName: name,
-        mimeType: (file.mimetype || 'application/octet-stream').slice(0, 120),
-        sizeBytes: file.size,
-        sha256: createHash('sha256').update(file.buffer).digest('hex'),
-      },
-    });
+    try {
+      return await this.prisma.fileObject.create({
+        data: {
+          ownerId,
+          storageKey: key,
+          originalName: name,
+          mimeType: (file.mimetype || 'application/octet-stream').slice(0, 120),
+          sizeBytes: file.size,
+          sha256: createHash('sha256').update(file.buffer).digest('hex'),
+        },
+      });
+    } catch (e) {
+      // Không ghi được database → bỏ luôn nội dung, tránh tệp mồ côi chiếm dung lượng
+      await this.primary.remove(key).catch(() => undefined);
+      throw e;
+    }
   }
 
   async stream(fileId: string): Promise<StreamableFile> {
     const f = await this.prisma.fileObject.findUnique({ where: { id: fileId } });
     if (!f) throw new NotFoundException('Không tìm thấy file');
-    const full = this.pathOf(f.storageKey);
-    try {
-      await stat(full);
-    } catch {
-      throw new NotFoundException('File không còn trên máy chủ');
-    }
+    const buffer = await this.read(f.storageKey);
+    if (!buffer) throw new NotFoundException('File không còn trên máy chủ');
     const ascii = f.originalName.replace(/[^\w.-]/g, '_');
-    return new StreamableFile(createReadStream(full), {
+    return new StreamableFile(buffer, {
       type: 'application/octet-stream',
       disposition: `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(f.originalName)}`,
-      length: f.sizeBytes,
+      length: buffer.length,
     });
   }
 
@@ -106,6 +130,46 @@ export class StorageService {
     const f = await this.prisma.fileObject.findUnique({ where: { id: fileId } });
     if (!f) return;
     await this.prisma.fileObject.delete({ where: { id: fileId } });
-    await unlink(this.pathOf(f.storageKey)).catch(() => undefined);
+    await this.primary.remove(f.storageKey).catch((e: unknown) => this.log.warn(`Chưa xoá được ${f.storageKey}: ${String(e)}`));
+    if (this.primary !== this.local) await this.local.remove(f.storageKey).catch(() => undefined);
+  }
+
+  // ───────────────────────── Quản trị kho tệp ─────────────────────────
+
+  /**
+   * Đối chiếu bảng files với kho tệp. `migrate` = chép các tệp chỉ còn trên đĩa lên đám mây
+   * (không xoá bản trên đĩa; chạy lại nhiều lần vẫn an toàn).
+   */
+  async check(migrate = false): Promise<StorageCheck> {
+    const files = await this.prisma.fileObject.findMany({
+      select: { id: true, storageKey: true, originalName: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    try {
+      // Liệt kê theo thư mục thay vì hỏi từng tệp
+      const have = new Set<string>();
+      for (const d of new Set(files.map((f) => f.storageKey.slice(0, f.storageKey.lastIndexOf('/'))))) for (const b of await this.primary.list(d)) have.add(b.key);
+      let stored = 0;
+      let localOnly = 0;
+      let moved = 0;
+      const missing: StorageCheck['missing'] = [];
+      for (const f of files) {
+        if (have.has(f.storageKey)) {
+          stored++;
+          continue;
+        }
+        const data = this.primary === this.local ? null : await this.local.get(f.storageKey);
+        if (!data) missing.push({ id: f.id, name: f.originalName, createdAt: f.createdAt });
+        else if (!migrate) localOnly++;
+        else {
+          await this.primary.put(f.storageKey, data, IMAGE_TYPES[extname(f.storageKey)]);
+          moved++;
+          stored++;
+        }
+      }
+      return { kind: this.primary.kind, total: files.length, stored, localOnly, moved, missing: missing.slice(0, 50), missingCount: missing.length };
+    } catch (e) {
+      this.fail(e);
+    }
   }
 }
