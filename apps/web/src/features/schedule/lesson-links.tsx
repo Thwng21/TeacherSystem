@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { BookMarked, BookOpenText, ClipboardCheck, Dices } from 'lucide-react';
+import { BookMarked, BookOpenText, ClipboardCheck, Dices, NotebookPen } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select } from '@/components/ui/field';
 import { useClassCurriculumLessons } from '@/features/curriculum/api';
@@ -93,6 +93,9 @@ export function LessonLinks({ lesson }: { lesson: TimetableLesson }) {
         className="ml-4 inline-flex items-center gap-1.5 text-[13px] font-medium text-coral-600 hover:underline"
       >
         <Dices aria-hidden className="size-4" /> Kiểm tra bài cũ
+      </Link>
+      <Link href={`/teacher/journal?entry=${lesson.id}`} className="ml-4 inline-flex items-center gap-1.5 text-[13px] font-medium text-sky-600 hover:underline">
+        <NotebookPen aria-hidden className="size-4" /> Nhật ký tiết dạy
       </Link>
     </div>
   );

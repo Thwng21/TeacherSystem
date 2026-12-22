@@ -53,6 +53,8 @@ const SEGMENT_LABELS: Record<string, string> = {
   conduct: 'Nề nếp & khen thưởng',
   parents: 'Phụ huynh',
   shared: 'Chia sẻ đồng nghiệp',
+  questions: 'Hỏi đáp',
+  monitor: 'Theo dõi làm bài',
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

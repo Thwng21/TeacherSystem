@@ -19,6 +19,7 @@ import { ApiError } from '@/lib/api-client';
 import { dateTime, shortDate } from '@/lib/format';
 import type { StudentDetail } from '@/types/api';
 import { AccountBadge } from './account-badge';
+import { StudentTeachingRecords } from './teaching-records';
 import { useResetStudentPassword, useSetStudentStatus, useStudent, useUpdateStudent } from './api';
 
 const schema = z.object({
@@ -144,6 +145,7 @@ export function StudentDetailPage({ id }: { id: string }) {
             <p className="mt-4 max-w-xl text-[12px] text-subtle">
               TeacherOS chỉ lưu họ tên, ngày sinh, giới tính và lớp học — đủ cho việc dạy học. Không nhập địa chỉ, số điện thoại hay thông tin gia đình.
             </p>
+            <StudentTeachingRecords studentId={s.id} />
           </section>
 
           <aside className="flex flex-col gap-9 lg:col-span-5">
@@ -180,7 +182,6 @@ export function StudentDetailPage({ id }: { id: string }) {
                   </li>
                 ))}
               </ol>
-              <p className="mt-3 text-[12px] text-subtle">Điểm danh và kết quả bài tập sẽ được bổ sung vào hồ sơ từ Phase 3.</p>
             </section>
           </aside>
         </div>
