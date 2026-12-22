@@ -7,11 +7,12 @@ export function longDate(d: Date | string = new Date()): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** 21/03/2014 — cột DATE (UTC 00:00) hiển thị đúng ngày. */
+/** 21/03/2014 — cột DATE (UTC 00:00) giữ đúng ngày; mốc thời gian thì theo ngày ở Việt Nam. */
 export function shortDate(value: string | Date | null | undefined): string {
   if (!value) return '—';
   const d = typeof value === 'string' ? new Date(value) : value;
-  return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(d);
+  const timeZone = d.getTime() % 86_400_000 === 0 ? 'UTC' : TZ;
+  return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone }).format(d);
 }
 
 /** 07:42, 12/12/2026 */

@@ -227,6 +227,7 @@ export class AssignmentExtrasService {
         title: `${this.person(me)} (${ac.class.name}) hỏi về “${ac.assignment.title}”`,
         body: body.slice(0, 300),
         link: `/teacher/questions?thread=${id}.${user.studentId}`,
+        key: `ask:${c.id}`,
         senderId: user.id,
         userIds: [teacher.userId],
       });
@@ -238,6 +239,8 @@ export class AssignmentExtrasService {
   async withdraw(user: AuthUser, commentId: string) {
     const r = await this.prisma.assignmentComment.updateMany({ where: { id: commentId, authorId: user.id, fromTeacher: false, readAt: null, deletedAt: null }, data: { deletedAt: new Date() } });
     if (!r.count) throw new BadRequestException('Thầy cô đã đọc câu hỏi này nên không rút lại được');
+    // Thông báo cũng chứa nội dung câu hỏi nên phải gỡ theo
+    await this.prisma.notification.deleteMany({ where: { senderId: user.id, data: { path: ['key'], equals: `ask:${commentId}` } } });
   }
 
   /** Hộp hỏi đáp: mọi luồng của giáo viên, luồng đang chờ trả lời lên trước. */

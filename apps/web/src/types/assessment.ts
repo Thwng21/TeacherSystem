@@ -171,6 +171,8 @@ export interface StudentAssignmentDetail {
   notOpenYet: boolean;
   closed: boolean;
   resultVisibility: ResultVisibility;
+  /** Máy chủ bản cũ chưa trả về trường này */
+  options?: import('@/features/assignments/extras-api').AssignmentOptions;
   attempts: {
     id: string;
     attemptNo: number;

@@ -14,6 +14,7 @@ import { PageHeader, SectionRule } from '@/components/ui/page';
 import { authApi } from '@/features/auth/auth-api';
 import { ChangePasswordForm } from '@/features/auth/password-forms';
 import { useSession } from '@/features/auth/session-store';
+import { PushCard } from '@/features/push/push-card';
 import { ApiError } from '@/lib/api-client';
 
 const teacherSchema = z.object({
@@ -165,6 +166,12 @@ export function AccountSettings({ area }: { area: 'teacher' | 'student' | 'admin
         <section aria-labelledby="s-password">
           <SectionRule id="s-password" title="Mật khẩu" />
           <ChangePasswordForm />
+          {area !== 'admin' && (
+            <div className="mt-10">
+              <SectionRule title="Thông báo trên máy" />
+              <PushCard area={area} />
+            </div>
+          )}
           <div className="mt-10">
             <SectionRule title="Phiên đăng nhập" />
             <p className="mb-3 max-w-md text-[13px] text-muted">

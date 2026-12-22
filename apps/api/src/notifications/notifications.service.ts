@@ -299,7 +299,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       await this.notify({
         type: 'LESSON_UPCOMING',
         title: `Hôm nay có ${lessons.length} tiết dạy`,
-        body: lessons.map((l) => `Tiết ${l.period} (${l.startTime}) – ${l.class.name}${l.room ? `, phòng ${l.room}` : ''}`).join('\n'),
+        body: lessons.map((l) => `Tiết ${l.period} (${l.startTime}) – ${l.class.name}${l.room ? `, ${/^ph[oò]ng/i.test(l.room.normalize('NFC')) ? '' : 'phòng '}${l.room}` : ''}`).join('\n'),
         link: '/teacher/schedule',
         userIds: [user.id],
         key: `today:${today}`,

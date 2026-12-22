@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { BookCheck, CalendarClock, ClipboardList, Copy, Layers, ListChecks, Lock, Printer, ScanLine, Settings2, Unlock } from 'lucide-react';
+import { BookCheck, CalendarClock, ClipboardList, Copy, Layers, ListChecks, Lock, MonitorDot, Printer, ScanLine, Settings2, Unlock } from 'lucide-react';
 import { toast } from 'sonner';
 import { ASSESSMENT_KIND_LABELS, ASSESSMENT_KINDS, findExamTemplate, type AssessmentKind, type ExamPromptInfo } from '@teacheros/shared';
 import { Badge } from '@/components/ui/badge';
@@ -11,12 +11,14 @@ import { Button, buttonClass } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { PageHeader } from '@/components/ui/page';
 import { ErrorState, ListSkeleton } from '@/components/ui/states';
+import { ShareButton } from '@/features/shared-items/share-dialog';
 import { cn } from '@/lib/cn';
 import type { AssignmentDetail, ResultVisibility } from '@/types/assessment';
 import { useAssignClasses, useAssignment, useDuplicateAssignment, useSetAssignmentTargets, useUnassignClass, useUpdateAssignment } from './api';
 import { ASG_STATUS, MODE_INFO } from './assignments-list-page';
 import { GradingPanel } from './grading';
 import { ExamCodesPanel } from './exam-codes-panel';
+import { OptionsCard } from './options-card';
 import { QuestionEditor } from './question-editor';
 import { AssignPanel, errMsg, KindBadge } from './shared-ui';
 
@@ -216,6 +218,11 @@ export function AssignmentDetailPage({ id }: { id: string }) {
             >
               <Printer aria-hidden className="size-4" /> In đề
             </Link>
+            {online && a.classes.length > 0 && (
+              <Link href={`/teacher/assignments/${a.id}/monitor`} className={buttonClass('secondary')}>
+                <MonitorDot aria-hidden className="size-4" /> Theo dõi
+              </Link>
+            )}
             {!online && a.questions.length > 0 && (
               <>
                 <Link href={`/teacher/assignments/${a.id}/sheet`} className={buttonClass('secondary')}>
@@ -226,6 +233,7 @@ export function AssignmentDetailPage({ id }: { id: string }) {
                 </Link>
               </>
             )}
+            {a.questions.length > 0 && <ShareButton kind="EXAM" id={a.id} title={a.title} />}
             <Button
               variant="secondary"
               loading={dup.isPending}
@@ -322,7 +330,12 @@ export function AssignmentDetailPage({ id }: { id: string }) {
             successNote={online ? 'Học sinh thấy bài trong mục “Bài tập”.' : 'Chuyển sang thẻ “Nhập điểm & trả bài” để nhập điểm.'}
           />
         )}
-        {activeTab === 'settings' && <SettingsForm key={a.updatedAt} a={a} />}
+        {activeTab === 'settings' && (
+          <>
+            <SettingsForm key={a.updatedAt} a={a} />
+            <OptionsCard id={a.id} online={online} hasClass={a.classes.length > 0} />
+          </>
+        )}
       </div>
     </div>
   );

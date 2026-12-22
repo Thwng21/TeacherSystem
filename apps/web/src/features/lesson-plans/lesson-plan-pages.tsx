@@ -12,6 +12,7 @@ import { PageHeader, SectionRule } from '@/components/ui/page';
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { useCurricula, useCurriculum } from '@/features/curriculum/api';
 import { downloadFile } from '@/lib/api-client';
+import { ShareButton } from '@/features/shared-items/share-dialog';
 import { cn } from '@/lib/cn';
 import { dateTime, relativeTime } from '@/lib/format';
 import {
@@ -430,6 +431,7 @@ function Editor({ plan }: { plan: LessonPlanDetail }) {
           </div>
         </div>
         <div className="flex flex-wrap gap-2 print:hidden">
+          <ShareButton kind="LESSON_PLAN" id={plan.id} title={f.title} subject={f.subject} gradeLevel={f.gradeLevel} />
           <Button variant="secondary" onClick={() => setHistoryOpen(true)}>
             <History aria-hidden className="size-4" /> Phiên bản
           </Button>

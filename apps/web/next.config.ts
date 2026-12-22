@@ -50,7 +50,7 @@ const nextConfig: NextConfig = {
   async headers() {
     // Khu vực sau đăng nhập và trang quản trị ẩn: không cho công cụ tìm kiếm lập chỉ mục.
     const noindex = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
-    const privatePaths = ['/teacher', '/student', '/admin', '/quan-tri', '/change-password', '/reset-password', '/forgot-password'];
+    const privatePaths = ['/teacher', '/student', '/admin', '/quan-tri', '/phu-huynh', '/change-password', '/reset-password', '/forgot-password'];
     return [
       { source: '/:path*', headers: securityHeaders },
       ...privatePaths.flatMap((p) => [

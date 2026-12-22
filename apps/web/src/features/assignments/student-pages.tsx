@@ -12,8 +12,10 @@ import { SectionRule } from '@/components/ui/page';
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { cn } from '@/lib/cn';
 import { dateTime } from '@/lib/format';
+import { StudentQuestions } from '@/features/questions/student-questions';
 import type { StudentAssignmentDetail, StudentAssignmentItem, StudentGradeItem } from '@/types/assessment';
 import { useSaveAnswers, useStartAssignment, useStudentAssignment, useStudentAssignments, useStudentGrades, useSubmitAssignment } from './api';
+import { enterFullscreen, GuardNotice, leaveFullscreen, NO_GUARD, useExamGuard } from './exam-guard';
 import { QuestionPrompt } from './question-image';
 import { AnswerInput, AnswerReview, QuestionContext, QuestionHead, QuestionIntro, QuestionNote, questionScore } from './question-view';
 import { errMsg, fmtScore, KindBadge, scoreTone } from './shared-ui';
@@ -142,6 +144,7 @@ function Runner({ d, id }: { d: StudentAssignmentDetail; id: string }) {
   const [confirm, setConfirm] = useState(false);
   const offset = useMemo(() => new Date(d.serverTime).getTime() - Date.now(), [d.serverTime]);
   const left = useCountdown(cur.deadline, offset);
+  const guard = useExamGuard(id, d.options ?? NO_GUARD, offset);
   const firedRef = useRef(false);
   const refs = useRef<Record<string, HTMLElement | null>>({});
 
@@ -174,7 +177,9 @@ function Runner({ d, id }: { d: StudentAssignmentDetail; id: string }) {
 
   const doSubmit = async () => {
     try {
+      await guard.finish();
       await submit.mutateAsync(answers);
+      leaveFullscreen();
       setConfirm(false);
       toast.success('Đã nộp bài!');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -198,7 +203,7 @@ function Runner({ d, id }: { d: StudentAssignmentDetail; id: string }) {
   const total = cur.questions.length;
   const warn = left !== null && left <= 60;
 
-  return (
+  return guard.wrap(
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_240px]">
       <div className="min-w-0 space-y-4">
         {cur.questions.map((q, i) => (
@@ -278,7 +283,7 @@ function Runner({ d, id }: { d: StudentAssignmentDetail; id: string }) {
         description={count < total ? <span className="text-warning">Em còn {total - count} câu chưa trả lời. Sau khi nộp sẽ không sửa được nữa.</span> : 'Em đã trả lời tất cả các câu. Sau khi nộp sẽ không sửa được nữa.'}
         onConfirm={doSubmit}
       />
-    </div>
+    </div>,
   );
 }
 
@@ -392,6 +397,7 @@ export function StudentTakePage({ id }: { id: string }) {
             <p className="rounded-sm border border-ivory-300 bg-ivory-100 px-4 py-3 text-[14px] text-muted">{reason}</p>
           ) : (
             <div className="rounded-sm border-2 border-dashed border-sky-600/40 bg-sky-100/50 p-5 text-center">
+              <GuardNotice opt={d.options ?? NO_GUARD} />
               <p className="text-[14px] text-navy-800">
                 {d.timeLimitMinutes ? (
                   <>
@@ -405,9 +411,12 @@ export function StudentTakePage({ id }: { id: string }) {
                 className="mt-3"
                 loading={start.isPending}
                 onClick={async () => {
+                  // Trình duyệt chỉ cho mở toàn màn hình ngay trong lúc bấm
+                  if (d.options?.requireFull) void enterFullscreen();
                   try {
                     await start.mutateAsync();
                   } catch (e) {
+                    leaveFullscreen();
                     toast.error(errMsg(e, 'Không bắt đầu được'));
                   }
                 }}
@@ -424,6 +433,7 @@ export function StudentTakePage({ id }: { id: string }) {
           )}
         </>
       )}
+      {!(d.current && d.timeLimitMinutes) && <StudentQuestions id={id} />}
     </div>
   );
 }

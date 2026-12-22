@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/ui/page';
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
+import { PushCard } from '@/features/push/push-card';
 import { cn } from '@/lib/cn';
 import { dateTime } from '@/lib/format';
 import { useMarkAllRead, useNotifications, useRetract, useSentAnnouncements, useUnreadCount } from './api';
@@ -44,6 +45,10 @@ export function NotificationsPage({ area }: { area: 'teacher' | 'student' }) {
           </>
         }
       />
+
+      <div className="mt-5">
+        <PushCard area={area} />
+      </div>
 
       <div role="tablist" aria-label="Loại thông báo" className="mt-5 flex flex-wrap gap-1 border-b border-ivory-200">
         {(

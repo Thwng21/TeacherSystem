@@ -12,6 +12,7 @@ import { PageHeader, SectionRule, Table, Td, Th } from '@/components/ui/page';
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { ApiError, saveBlob } from '@/lib/api-client';
 import { csvRow } from '@/lib/csv';
+import { ShareButton } from '@/features/shared-items/share-dialog';
 import { cn } from '@/lib/cn';
 import { dateTime, relativeTime } from '@/lib/format';
 import type { GameDetail, GameResults } from '@/types/teaching';
@@ -246,6 +247,7 @@ export function GameDetailPage({ id }: { id: string }) {
         actions={
           <>
             <LiveLaunchButton game={g} />
+            <ShareButton kind="GAME" id={g.id} title={g.title} />
             <Button
               variant="secondary"
               loading={dup.isPending}
