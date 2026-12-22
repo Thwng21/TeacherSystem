@@ -3,8 +3,8 @@ import { buildGradeTables, type TableGrade, type TableGroup } from './grade-tabl
 
 const day = (s: string) => new Date(`${s}T00:00:00Z`);
 const terms = [
-  { id: '2', name: 'Học kỳ II', startDate: day('2027-01-18'), endDate: day('2027-05-31') },
-  { id: '1', name: 'Học kỳ I', startDate: day('2026-09-05'), endDate: day('2027-01-10') },
+  { id: '2', name: 'Học kỳ II', startDate: day('2027-01-18') },
+  { id: '1', name: 'Học kỳ I', startDate: day('2026-09-05') },
 ];
 const group = (over: Partial<TableGroup> = {}): TableGroup => ({ classId: 'c', teacherId: 't', className: '6A1', subject: 'Tin học', teacher: 'A', terms, ...over });
 const g = (kind: AssessmentKind, score: number | null, date: string, over: Partial<TableGrade> = {}): TableGrade => ({ classId: 'c', teacherId: 't', kind, score, absent: false, totalPoints: 10, date: day(date), ...over });

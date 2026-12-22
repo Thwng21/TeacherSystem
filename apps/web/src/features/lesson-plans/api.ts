@@ -70,7 +70,7 @@ const keys = { all: ['lesson-plans'] as const, detail: (id: string) => ['lesson-
 
 export const useLessonPlans = (q: { search?: string; gradeLevel?: number } = {}) =>
   useQuery({ queryKey: [...keys.all, 'list', q], queryFn: () => api<LessonPlanListItem[]>('/lesson-plans', { query: q }) });
-export const useLessonPlan = (id: string) => useQuery({ queryKey: keys.detail(id), queryFn: () => api<LessonPlanDetail>(`/lesson-plans/${id}`) });
+export const useLessonPlan = (id: string, enabled = true) => useQuery({ queryKey: keys.detail(id), queryFn: () => api<LessonPlanDetail>(`/lesson-plans/${id}`), enabled });
 
 export function useCreateLessonPlan() {
   const qc = useQueryClient();

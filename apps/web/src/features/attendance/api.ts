@@ -87,7 +87,10 @@ export function useSaveAttendance(classId: string) {
   return useMutation({
     mutationFn: (body: { date: string; timetableEntryId?: string; records: { studentId: string; status: AttendanceStatus; note?: string }[]; finalize?: boolean }) =>
       api<{ sessionId: string; status: string; changed: number }>(`/attendance/classes/${classId}`, { method: 'PUT', body }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['attendance'] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['attendance'] });
+      void qc.invalidateQueries({ queryKey: ['journal'] });
+    },
   });
 }
 

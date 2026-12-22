@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
-import { BookOpenText, ClipboardCheck, History, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { BookOpenText, ClipboardCheck, History, Plus, Trash2, Wand2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
@@ -11,7 +11,7 @@ import { ErrorState, ListSkeleton } from '@/components/ui/states';
 import { errMsg } from '@/features/assignments/shared-ui';
 import { dayMonth, dmy, dowLong } from '@/features/schedule/week-utils';
 import { cn } from '@/lib/cn';
-import { useDeleteJournal, useJournalEntry, useSaveJournal, type JournalDetail, type Rating } from './api';
+import { useDeleteJournal, useJournalEntry, useLessonBoard, useSaveJournal, type JournalDetail, type LessonBoard, type Rating } from './api';
 
 export const RATING_INFO: Record<Rating, { name: string; solid: string; chip: string }> = {
   A: { name: 'Tốt', solid: 'border-leaf-600 bg-leaf-600 text-white', chip: 'bg-leaf-100 text-leaf-600' },
@@ -38,19 +38,20 @@ function Quick({ items, onPick }: { items: string[]; onPick: (s: string) => void
   );
 }
 
-function Form({ d, onClose, onNext }: { d: JournalDetail; onClose: () => void; onNext?: () => void }) {
+function Form({ d, draft, nextSteps, onClose, onNext }: { d: JournalDetail; draft?: LessonBoard['draft']; nextSteps?: string; onClose: () => void; onNext?: () => void }) {
   const save = useSaveJournal();
   const del = useDeleteJournal();
   const j = d.journal;
   const [v, setV] = useState({
     contentTaught: j?.contentTaught ?? d.suggestion,
-    observations: j?.observations ?? '',
-    issues: j?.issues ?? '',
-    nextSteps: j?.nextSteps ?? '',
-    homework: j?.homework ?? '',
+    observations: j ? (j.observations ?? '') : (draft?.observations ?? ''),
+    issues: j ? (j.issues ?? '') : (draft?.issues ?? ''),
+    nextSteps: j ? (j.nextSteps ?? '') : (nextSteps ?? ''),
+    homework: j ? (j.homework ?? '') : (draft?.homework ?? ''),
     rating: j?.rating ?? (null as Rating | null),
   });
-  const [notes, setNotes] = useState<{ studentId: string; fullName: string; note: string }[]>(j?.studentNotes ?? []);
+  const [notes, setNotes] = useState<{ studentId: string; fullName: string; note: string }[]>(j?.studentNotes ?? draft?.studentNotes ?? []);
+  const filled = !j && !!(draft?.observations || draft?.issues || draft?.homework || draft?.studentNotes.length || nextSteps);
   const [confirm, setConfirm] = useState(false);
   const set = (p: Partial<typeof v>) => setV((x) => ({ ...x, ...p }));
   const free = d.roster.filter((r) => !notes.some((n) => n.studentId === r.id));
@@ -69,6 +70,11 @@ function Form({ d, onClose, onNext }: { d: JournalDetail; onClose: () => void; o
 
   return (
     <div className="space-y-5">
+      {filled && (
+        <p className="flex items-start gap-2 rounded-sm bg-leaf-100 px-3 py-2 text-[13.5px] text-navy-900">
+          <Wand2 aria-hidden className="mt-0.5 size-4 shrink-0 text-leaf-600" /> Đã điền sẵn từ những gì thầy cô ghi trong tiết. Xem lại, sửa nếu cần rồi bấm Lưu nhật ký.
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <section className="rounded-sm border border-ivory-300 bg-white p-3 text-[13.5px]">
           <h3 className="flex items-center gap-1.5 font-semibold text-navy-900">
@@ -244,9 +250,18 @@ function Form({ d, onClose, onNext }: { d: JournalDetail; onClose: () => void; o
   );
 }
 
-export function JournalDialog({ entryId, onClose, onNext }: { entryId: string | null; onClose: () => void; onNext?: () => void }) {
+export function JournalDialog({ entryId, nextSteps, onClose, onNext }: { entryId: string | null; /** Gợi ý việc cho tiết sau (phần giáo án chưa dạy tới) */ nextSteps?: string; onClose: () => void; onNext?: () => void }) {
   const q = useJournalEntry(entryId);
   const d = q.data;
+  // Tiết chưa có nhật ký: chờ bản nháp mới nhất; máy chủ không trả được thì mở phiếu trống như thường
+  const wants = !!d && !d.journal && !d.future;
+  const board = useLessonBoard(wants ? entryId : null);
+  const waiting = wants && board.isFetching;
+  const [ready, setReady] = useState<string | null>(null);
+  useEffect(() => {
+    if (!entryId) setReady(null);
+    else if (d && d.id === entryId && !waiting) setReady(entryId);
+  }, [entryId, d, waiting]);
   return (
     <Dialog
       open={!!entryId}
@@ -256,8 +271,8 @@ export function JournalDialog({ entryId, onClose, onNext }: { entryId: string | 
       description={d && `${dowLong(d.date)} ${dmy(d.date)} · ${d.startTime} – ${d.endTime} · ${d.subject}`}
     >
       {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
-      {q.isPending && <ListSkeleton rows={5} />}
-      {d && (d.future ? <p className="text-muted">Tiết này chưa diễn ra. Thầy cô ghi nhật ký từ ngày {dmy(d.date)}.</p> : <Form key={d.id} d={d} onClose={onClose} onNext={onNext} />)}
+      {(q.isPending || (d && !d.future && ready !== d.id)) && <ListSkeleton rows={5} />}
+      {d && (d.future || ready === d.id) && (d.future ? <p className="text-muted">Tiết này chưa diễn ra. Thầy cô ghi nhật ký từ ngày {dmy(d.date)}.</p> : <Form key={d.id} d={d} draft={board.data?.draft} nextSteps={nextSteps} onClose={onClose} onNext={onNext} />)}
     </Dialog>
   );
 }

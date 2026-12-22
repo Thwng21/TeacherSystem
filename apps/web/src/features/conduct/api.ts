@@ -80,7 +80,10 @@ export const useMyConduct = () => useQuery({ queryKey: ['conduct', 'mine'], quer
 
 function useDone() {
   const qc = useQueryClient();
-  return () => void qc.invalidateQueries({ queryKey: ['conduct'] });
+  return () => {
+    void qc.invalidateQueries({ queryKey: ['conduct'] });
+    void qc.invalidateQueries({ queryKey: ['journal', 'board'] });
+  };
 }
 
 export function useAddConduct(classId: string) {

@@ -29,7 +29,8 @@ import {
   validateQuestions,
   type AssessmentQuestion,
 } from '@teacheros/shared';
-import { officialSubmission, termAverage } from './assignments.service';
+import { officialSubmission } from './assignments.service';
+import { termAverage } from './term-grades';
 
 const Q: AssessmentQuestion[] = [
   { id: 'a', type: 'SINGLE_CHOICE', prompt: 'CPU là gì?', options: ['Bộ nhớ', 'Bộ xử lý', 'Màn hình'], answer: 1, points: 1 },

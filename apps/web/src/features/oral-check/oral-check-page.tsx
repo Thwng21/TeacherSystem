@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
-import { Check, Maximize2, Minimize2, RotateCcw, Shuffle, Timer, UserRoundX, Volume2, VolumeX, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowLeft, Check, Maximize2, Minimize2, RotateCcw, Shuffle, Timer, UserRoundX, Volume2, VolumeX, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/field';
@@ -75,6 +75,7 @@ export function OralCheckPage() {
   const classId = picked ?? list[0]?.id ?? null;
   const [date, setDate] = useState(params.get('date') ?? today());
   const lesson = params.get('lesson');
+  const entry = params.get('entry');
   const q = useOralCheck(classId, date);
   const save = useSaveOralScore(classId ?? '', date);
 
@@ -196,6 +197,11 @@ export function OralCheckPage() {
               {q.data ? `Lớp ${q.data.class.name}` : 'Kiểm tra bài cũ'} <span aria-hidden>✨</span>
             </h1>
             {lesson && <p className="truncate text-[13px] text-white/70">Tiết: {lesson}</p>}
+            {entry && (
+              <Link href={`/teacher/lesson/${entry}`} className="mt-1 inline-flex h-8 items-center gap-1.5 rounded-xs bg-sun-500 px-3 text-[13px] font-semibold text-navy-950">
+                <ArrowLeft aria-hidden className="size-4" /> Về tiết dạy
+              </Link>
+            )}
           </div>
           <Select aria-label="Chọn lớp" className="h-9 w-36 !border-white/20 !bg-white/10 !text-white [&>option]:text-ink" value={classId ?? ''} onChange={(e) => setPicked(e.target.value)} disabled={spinning}>
             {list.map((c) => (

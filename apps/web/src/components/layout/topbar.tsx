@@ -49,6 +49,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   sheet: 'Phiếu trả lời',
   scan: 'Chấm phiếu bằng camera',
   journal: 'Nhật ký tiết dạy',
+  lesson: 'Vào tiết',
   seating: 'Sơ đồ chỗ ngồi',
   conduct: 'Nề nếp & khen thưởng',
   parents: 'Phụ huynh',

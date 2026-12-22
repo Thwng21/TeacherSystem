@@ -31,6 +31,7 @@ function useInvalidate() {
   return () => {
     void qc.invalidateQueries({ queryKey: scheduleKeys.all });
     void qc.invalidateQueries({ queryKey: ['dashboard'] });
+    void qc.invalidateQueries({ queryKey: ['journal'] });
   };
 }
 

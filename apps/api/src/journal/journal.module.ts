@@ -11,6 +11,7 @@ import { CurrentUser, ReqMeta, Roles } from '../common/decorators';
 import type { AuthUser, RequestMeta } from '../common/types/auth-user';
 import { vnDate } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { draftJournal, lessonAt } from './lesson-draft';
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 const DAY = 86_400_000;
@@ -103,7 +104,7 @@ export class JournalService {
       where: { id, teacherId: this.teacherId(user) },
       include: {
         class: { select: { id: true, name: true, gradeLevel: true } },
-        curriculumLesson: { select: { title: true, objectives: true } },
+        curriculumLesson: { select: { id: true, title: true, objectives: true } },
         lessonPlan: { select: { id: true, title: true, deletedAt: true } },
         journal: true,
         attendanceSession: { select: { id: true, records: { select: { status: true, studentId: true } } } },
@@ -200,7 +201,7 @@ export class JournalService {
     const recs = e.attendanceSession?.records ?? [];
     const nameOf = new Map(roster.map((r) => [r.id, r.fullName]));
     const j = e.journal;
-    const extra = notesOf(j?.studentNotes).filter((n) => !nameOf.has(n.studentId));
+    const extra = [...notesOf(j?.studentNotes), ...notesOf(prev?.studentNotes)].filter((n) => !nameOf.has(n.studentId));
     const old = extra.length ? await this.names(extra.map((n) => n.studentId)) : new Map<string, string>();
     return {
       id: e.id,
@@ -212,7 +213,10 @@ export class JournalService {
       status: e.status,
       class: e.class,
       future: ymd(e.date) > vnDate(),
+      room: e.room,
+      note: e.note,
       topic: e.curriculumLesson?.title ?? null,
+      curriculumLesson: e.curriculumLesson,
       lessonPlan: e.lessonPlan && !e.lessonPlan.deletedAt ? { id: e.lessonPlan.id, title: e.lessonPlan.title } : null,
       suggestion: e.curriculumLesson?.title ?? (e.lessonPlan && !e.lessonPlan.deletedAt ? e.lessonPlan.title : ''),
       previous: prev
@@ -222,6 +226,10 @@ export class JournalService {
             contentTaught: prev.contentTaught,
             homework: prev.homework,
             nextSteps: prev.nextSteps,
+            // Em đã chuyển lớp thì không nhắc lại
+            studentNotes: notesOf(prev.studentNotes)
+              .filter((n) => nameOf.has(n.studentId))
+              .map((n) => ({ ...n, fullName: nameOf.get(n.studentId)! })),
           }
         : null,
       attendance: recs.length
@@ -245,6 +253,85 @@ export class JournalService {
             updatedAt: j.updatedAt,
           }
         : null,
+    };
+  }
+
+  /** Dữ liệu cho màn hình "Vào tiết": các tiết trong ngày, bài lớp cần nộp, bài cũ vừa hỏi và nháp nhật ký. */
+  async board(user: AuthUser, id: string) {
+    const e = await this.entry(user, id);
+    const date = ymd(e.date);
+    const at = (hhmm: string) => new Date(`${date}T${hhmm}:00+07:00`);
+    const dayStart = at('00:00');
+    const dayEnd = new Date(dayStart.getTime() + DAY);
+    const online = { teacherId: e.teacherId, deletedAt: null, status: { not: 'DRAFT' as const }, type: { not: 'PAPER' as const } };
+    const work = { select: { id: true, title: true, practiceId: true, gameTemplate: true } };
+    const [day, members, records, oral, due, given] = await Promise.all([
+      this.prisma.timetableEntry.findMany({
+        where: { teacherId: e.teacherId, date: e.date, status: { notIn: ['CANCELLED', 'RESCHEDULED'] } },
+        orderBy: { period: 'asc' },
+        select: { id: true, period: true, startTime: true, endTime: true, classId: true, class: { select: { name: true } }, journal: { select: { id: true } } },
+      }),
+      this.prisma.classMember.findMany({
+        where: { classId: e.classId, status: 'ACTIVE', student: { deletedAt: null } },
+        orderBy: { studentNumber: 'asc' },
+        select: { student: { select: { id: true, studentCode: true, user: { select: { profile: { select: { fullName: true } } } } } } },
+      }),
+      this.prisma.conductRecord.findMany({ where: { classId: e.classId, teacherId: e.teacherId, date: e.date }, orderBy: { createdAt: 'asc' }, select: { studentId: true, points: true, reason: true, createdAt: true } }),
+      this.prisma.grade.findMany({
+        where: {
+          score: { not: null },
+          gradedAt: { gte: dayStart, lt: dayEnd },
+          submission: { assignment: { teacherId: e.teacherId, type: 'PAPER', deletedAt: null, paperLayout: { path: ['oralCheck'], equals: e.classId } } },
+        },
+        orderBy: { gradedAt: 'asc' },
+        select: { score: true, gradedAt: true, submission: { select: { studentId: true } } },
+      }),
+      // Bài giao từ những ngày trước, hạn quanh ngày dạy; bài giao trong chính ngày này là bài về nhà mới
+      this.prisma.assignmentClass.findMany({
+        where: {
+          classId: e.classId,
+          createdAt: { lt: dayStart },
+          assignment: online,
+          OR: [{ dueAt: { gte: new Date(dayStart.getTime() - 7 * DAY), lt: new Date(dayEnd.getTime() + 2 * DAY) } }, { dueAt: null, createdAt: { gte: new Date(dayStart.getTime() - 7 * DAY) }, assignment: { gameTemplate: null } }],
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+        select: { dueAt: true, studentIds: true, assignment: work, submissions: { where: { submittedAt: { not: null } }, select: { studentId: true } } },
+      }),
+      this.prisma.assignmentClass.findMany({
+        where: { classId: e.classId, createdAt: { gte: dayStart, lt: dayEnd }, assignment: online },
+        orderBy: { createdAt: 'asc' },
+        select: { dueAt: true, createdAt: true, assignment: work },
+      }),
+    ]);
+    const nameOf = new Map(members.map((m) => [m.student.id, m.student.user.profile?.fullName ?? m.student.studentCode]));
+    const known = <T extends { studentId: string }>(list: T[]) => list.filter((x) => nameOf.has(x.studentId)).map((x) => ({ ...x, fullName: nameOf.get(x.studentId)! }));
+    const mine = day.filter((l) => l.classId === e.classId).map((l) => ({ id: l.id, start: at(l.startTime) }));
+    const here = (when: Date) => lessonAt(mine, when) === id;
+    const asked = known(oral.filter((g) => here(g.gradedAt)).map((g) => ({ studentId: g.submission.studentId, score: Number(g.score) })));
+    return {
+      day: day.map((l) => ({ id: l.id, period: l.period, startTime: l.startTime, endTime: l.endTime, className: l.class.name, written: !!l.journal })),
+      oral: asked,
+      work: due.map((x) => {
+        const did = new Set(x.submissions.map((s) => s.studentId));
+        const target = [...nameOf.keys()].filter((s) => !x.studentIds.length || x.studentIds.includes(s));
+        return {
+          id: x.assignment.id,
+          title: x.assignment.title,
+          practiceId: x.assignment.practiceId,
+          game: !!x.assignment.gameTemplate,
+          dueAt: x.dueAt,
+          total: target.length,
+          missing: target.filter((s) => !did.has(s)).map((s) => ({ studentId: s, fullName: nameOf.get(s)! })),
+        };
+      }),
+      draft: draftJournal({
+        attendance: known(e.attendanceSession?.records ?? []),
+        conduct: known(records.filter((r) => here(r.createdAt))),
+        oral: asked,
+        // Trò chơi mở để thi đấu tại lớp không có hạn: không phải bài về nhà
+        given: given.filter((g) => here(g.createdAt) && (g.dueAt || !g.assignment.gameTemplate)).map((g) => ({ title: g.assignment.title, dueAt: g.dueAt })),
+      }),
     };
   }
 
@@ -374,6 +461,12 @@ export class JournalController {
   @Get('entries/:id')
   detail(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.journal.detail(user, id);
+  }
+
+  @Get('entries/:id/board')
+  @ApiOperation({ summary: 'Màn hình Vào tiết: bài cần nộp, bài cũ vừa hỏi, nháp nhật ký' })
+  board(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.journal.board(user, id);
   }
 
   @Put('entries/:id')

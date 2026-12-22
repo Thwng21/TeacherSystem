@@ -295,14 +295,14 @@ export function LiveLaunchButton({ game }: { game: GameDetail }) {
   );
 }
 
-function LiveLaunchDialog({ game, onClose }: { game: GameDetail; onClose: () => void }) {
+export function LiveLaunchDialog({ game, classId: startClass = '', onClose }: { game: { id: string; classes: { id: string }[] }; /** Lớp chọn sẵn */ classId?: string; onClose: () => void }) {
   const router = useRouter();
   const classes = useClasses();
   const sessions = useLiveSessions(game.id);
   const create = useCreateLive();
   const assigned = new Set(game.classes.map((c) => c.id));
   const options = (classes.data?.items ?? []).filter((c) => c.academicYear.isCurrent || assigned.has(c.id)).sort((a, b) => Number(assigned.has(b.id)) - Number(assigned.has(a.id)) || a.name.localeCompare(b.name, 'vi'));
-  const [classId, setClassId] = useState('');
+  const [classId, setClassId] = useState(startClass);
   const [minutes, setMinutes] = useState(5);
   const chosen = classId || options[0]?.id || '';
   const active = (sessions.data ?? []).filter((s) => s.status !== 'ENDED');

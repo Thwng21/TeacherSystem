@@ -191,7 +191,7 @@ export class ParentsService {
             id: true,
             name: true,
             termId: true,
-            academicYear: { select: { name: true, terms: { select: { id: true, name: true, startDate: true, endDate: true } } } },
+            academicYear: { select: { name: true, terms: { select: { id: true, name: true, startDate: true } } } },
             teachers: { select: { teacherId: true, subject: true, unassignedAt: true } },
           },
         },

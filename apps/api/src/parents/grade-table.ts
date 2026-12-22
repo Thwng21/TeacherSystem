@@ -1,5 +1,5 @@
 import { roundScore, type AssessmentKind } from '@teacheros/shared';
-import { termAverage } from '../assignments/assignments.service';
+import { termAverage, termOf, yearAverage } from '../assignments/term-grades';
 
 export interface TableGrade {
   classId: string;
@@ -10,12 +10,13 @@ export interface TableGrade {
   totalPoints: number;
   /** Ngày của cột điểm trong sổ: hạn nộp, không có thì ngày giao */
   date: Date;
+  /** Học kỳ ghi sẵn của cột điểm miệng */
+  termId?: string | null;
 }
 export interface TableTerm {
   id: string;
   name: string;
   startDate: Date;
-  endDate: Date;
 }
 export interface TableGroup {
   classId: string;
@@ -40,9 +41,6 @@ export interface GradeTermRow {
   complete: boolean;
 }
 
-/** Học kỳ chứa ngày d; ngày rơi vào kỳ nghỉ thì tính cho học kỳ vừa qua. */
-const termOf = (terms: TableTerm[], d: Date) => [...terms].reverse().find((t) => t.startDate <= d) ?? terms[0] ?? null;
-
 /**
  * Bảng tổng kết điểm cho phụ huynh: mỗi môn (lớp + giáo viên) một bảng, mỗi học kỳ một dòng.
  * Không gộp các môn với nhau vì trung bình chung sẽ không khớp sổ điểm của giáo viên nào.
@@ -59,7 +57,7 @@ export function buildGradeTables(grades: TableGrade[], groups: TableGroup[]) {
     const terms = [...g.terms].sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
     const rows: GradeTermRow[] = [];
     for (const t of terms.length ? terms : [null]) {
-      const list = t ? mine.filter((x) => termOf(terms, x.date) === t) : mine;
+      const list = t ? mine.filter((x) => termOf(terms, x.date, x.termId)?.id === t.id) : mine;
       if (!list.length) continue;
       const cells = (kind: AssessmentKind) => {
         const of = list.filter((x) => x.kind === kind);
@@ -75,8 +73,7 @@ export function buildGradeTables(grades: TableGrade[], groups: TableGroup[]) {
       );
       rows.push({ name: t?.name ?? null, tx, gk, ck, average: avg.value, complete: avg.complete });
     }
-    // Cả năm theo TT22: (học kỳ I + 2 × học kỳ II) / 3, chỉ khi cả hai học kỳ đã đủ điểm
-    const year = terms.length === 2 && rows.length === 2 && rows.every((r) => r.complete) ? Math.round(((rows[0].average! + 2 * rows[1].average!) / 3) * 10) / 10 : null;
+    const year = terms.length === 2 ? yearAverage([0, 1].map((k) => rows[k] && { value: rows[k].average, complete: rows[k].complete })) : null;
     return [{ className: g.className, subject: g.subject, teacher: g.teacher, rows, year }];
   });
   return { tables, labels };

@@ -4,6 +4,7 @@ import {
   HeartHandshake,
   MessagesSquare,
   NotebookPen,
+  Presentation,
   Share2,
   Star,
   BookMarked,
@@ -65,6 +66,7 @@ export const TEACHER_NAV: NavGroup[] = [
   {
     label: 'Lớp học',
     items: [
+      { label: 'Vào tiết', href: '/teacher/lesson', icon: Presentation, tint: 'coral', badge: 'Mới' },
       { label: 'Lớp học', href: '/teacher/classes', icon: GraduationCap, tint: 'amber' },
       { label: 'Học sinh', href: '/teacher/students', icon: Users, tint: 'rose' },
       { label: 'Bài tập và kiểm tra', href: '/teacher/assignments', icon: FileQuestion, tint: 'coral', badge: 'Mới' },

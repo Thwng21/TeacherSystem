@@ -2,11 +2,11 @@
 
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, ArrowUpRight, CalendarClock, CalendarDays, Check, CircleDot, Gamepad2, GraduationCap, Users } from 'lucide-react';
+import { AlertCircle, ArrowUpRight, CalendarClock, CalendarDays, Check, CircleDot, Gamepad2, GraduationCap, Presentation, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { GAME_TEMPLATE_INFO } from '@teacheros/shared';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonClass } from '@/components/ui/button';
 import { useGames } from '@/features/games/api';
 import { COLOR, TEMPLATE_ICON } from '@/features/games/templates';
 import { useUpdateLesson } from '@/features/schedule/api';
@@ -70,6 +70,11 @@ function LessonRow({ lesson }: { lesson: LessonSummary }) {
       </div>
       <div className="col-start-2 flex flex-wrap items-center gap-2 sm:col-start-auto sm:justify-end">
         <Badge tone={st.tone}>{st.label}</Badge>
+        {lesson.status !== 'CANCELLED' && lesson.status !== 'RESCHEDULED' && (
+          <Link href={`/teacher/lesson/${lesson.id}`} className={buttonClass('primary', 'sm')}>
+            <Presentation aria-hidden className="size-3.5" /> Vào tiết
+          </Link>
+        )}
         {(lesson.status === 'SCHEDULED' || lesson.status === 'MAKEUP') && (
           <Button
             size="sm"
@@ -309,6 +314,9 @@ export function TeacherDashboard() {
                   {d.nextLesson.room ? ` · ${d.nextLesson.room}` : ''}
                 </div>
                 {d.nextLesson.curriculumLesson && <div className="mt-2 text-[14px]">{d.nextLesson.curriculumLesson.title}</div>}
+                <Link href={`/teacher/lesson/${d.nextLesson.id}`} className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-xs bg-sun-500 px-3.5 text-[13.5px] font-semibold text-navy-950 hover:bg-sun-500/90">
+                  <Presentation aria-hidden className="size-4" /> {d.nextLesson.date && d.nextLesson.date.slice(0, 10) !== d.today ? 'Xem trước tiết' : 'Vào tiết'}
+                </Link>
               </div>
             ) : (
               <p className="mt-2 text-[13px] leading-5 text-navy-100/75">Chưa có tiết nào được lên lịch.</p>

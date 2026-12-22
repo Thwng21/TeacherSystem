@@ -51,13 +51,24 @@ export interface JournalDetail {
   status: string;
   class: { id: string; name: string; gradeLevel: number };
   future: boolean;
+  /** room, note, curriculumLesson: thiếu khi máy chủ còn bản cũ */
+  room?: string | null;
+  note?: string | null;
   topic: string | null;
+  curriculumLesson?: { id: string; title: string; objectives: string | null } | null;
   lessonPlan: { id: string; title: string } | null;
   suggestion: string;
-  previous: { date: string; period: number; contentTaught: string; homework: string | null; nextSteps: string | null } | null;
+  previous: { date: string; period: number; contentTaught: string; homework: string | null; nextSteps: string | null; studentNotes?: JournalNote[] } | null;
   attendance: { total: number; present: number; late: string[]; absent: string[] } | null;
   roster: { id: string; number: number | null; fullName: string }[];
   journal: JournalContent | null;
+}
+
+export interface LessonBoard {
+  day: { id: string; period: number; startTime: string; endTime: string; className: string; written: boolean }[];
+  oral: { studentId: string; fullName: string; score: number }[];
+  work: { id: string; title: string; practiceId: string | null; game: boolean; dueAt: string | null; total: number; missing: { studentId: string; fullName: string }[] }[];
+  draft: { observations: string; issues: string; homework: string; studentNotes: JournalNote[] };
 }
 
 export interface JournalInput {
@@ -80,6 +91,10 @@ export const useJournal = (from: string, to: string, classId?: string) =>
 
 export const useJournalEntry = (id: string | null) =>
   useQuery({ queryKey: ['journal', 'entry', id], queryFn: () => api<JournalDetail>(`/journal/entries/${id}`), enabled: !!id, refetchOnWindowFocus: false });
+
+/** Diễn biến của tiết, luôn tải mới vì điểm danh, điểm miệng, nề nếp thay đổi ở các trang khác. */
+export const useLessonBoard = (id: string | null) =>
+  useQuery({ queryKey: ['journal', 'board', id], queryFn: () => api<LessonBoard>(`/journal/entries/${id}/board`), enabled: !!id, staleTime: 0, retry: 1 });
 
 export const useStudentNotes = (studentId: string) =>
   useQuery({

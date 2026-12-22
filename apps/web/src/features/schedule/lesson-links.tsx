@@ -1,20 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import { BookMarked, BookOpenText, ClipboardCheck, Dices, NotebookPen } from 'lucide-react';
+import { BookMarked, BookOpenText, ClipboardCheck, Dices, NotebookPen, Presentation } from 'lucide-react';
 import { toast } from 'sonner';
+import { buttonClass } from '@/components/ui/button';
 import { Select } from '@/components/ui/field';
 import { useClassCurriculumLessons } from '@/features/curriculum/api';
 import { useLessonPlans } from '@/features/lesson-plans/api';
 import type { TimetableLesson } from '@/types/teaching';
 import { useUpdateLesson } from './api';
 
-/** Liên kết một tiết dạy với bài trong phân phối chương trình, giáo án và điểm danh. */
-export function LessonLinks({ lesson }: { lesson: TimetableLesson }) {
+/** Chọn bài dạy và giáo án cho một tiết. */
+export function LessonPickers({ lesson }: { lesson: Pick<TimetableLesson, 'id' | 'curriculumLesson' | 'lessonPlan'> & { class: { id: string } } }) {
   const update = useUpdateLesson();
   const curricula = useClassCurriculumLessons(lesson.class.id);
   const plans = useLessonPlans();
-  const date = lesson.date.slice(0, 10);
 
   const patch = async (body: { curriculumLessonId?: string | null; lessonPlanId?: string | null }, msg: string) => {
     try {
@@ -26,7 +26,7 @@ export function LessonLinks({ lesson }: { lesson: TimetableLesson }) {
   };
 
   return (
-    <div className="space-y-3 rounded-sm border border-ivory-200 bg-ivory-50 p-3">
+    <div className="space-y-3">
       <label className="block">
         <span className="mb-1 flex items-center gap-1.5 text-[12.5px] font-medium">
           <BookMarked aria-hidden className="size-3.5 text-teal-600" /> Bài dạy
@@ -81,7 +81,19 @@ export function LessonLinks({ lesson }: { lesson: TimetableLesson }) {
           )}
         </div>
       </label>
+    </div>
+  );
+}
 
+/** Liên kết một tiết dạy với bài trong phân phối chương trình, giáo án và các việc trên lớp. */
+export function LessonLinks({ lesson }: { lesson: TimetableLesson }) {
+  const date = lesson.date.slice(0, 10);
+  return (
+    <div className="space-y-3 rounded-sm border border-ivory-200 bg-ivory-50 p-3">
+      <Link href={`/teacher/lesson/${lesson.id}`} className={buttonClass('primary', 'md', 'w-full')}>
+        <Presentation aria-hidden className="size-4" /> Vào tiết
+      </Link>
+      <LessonPickers lesson={lesson} />
       <Link
         href={`/teacher/attendance/${lesson.class.id}?date=${date}&entry=${lesson.id}`}
         className="inline-flex items-center gap-1.5 text-[13px] font-medium text-navy-700 hover:underline"

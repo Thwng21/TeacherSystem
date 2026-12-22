@@ -28,6 +28,7 @@ import { AccessService } from '../common/access/access.service';
 import { AuthUser, isAdmin, RequestMeta } from '../common/types/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
 import { isTargeted, setClassTargets, splitTargets, targetsStudent, targetUserIds } from '../common/targeting';
+import { summarizeTerms, termHint, termOf } from './term-grades';
 import { AssignClassesDto, CreateAssignmentDto, ManualGradeDto, SaveScansDto, SaveScoresDto, UpdateAssignmentDto } from './dto/assignments.dto';
 
 /** Bài tập/kiểm tra (không phải trò chơi, không phải bài thực hành). */
@@ -757,9 +758,12 @@ export class AssignmentsService {
     const klass = await this.access.assertCanManageClass(user, classId);
     const acs = await this.prisma.assignmentClass.findMany({
       where: { classId, assignment: { deletedAt: null, gameTemplate: null, type: { in: GRADED_TYPES }, ...(isAdmin(user) ? {} : { teacherId: user.teacherId ?? '' }) } },
-      include: { assignment: { select: { id: true, title: true, type: true, assessmentKind: true, totalPoints: true, practiceId: true } } },
+      include: { assignment: { select: { id: true, title: true, type: true, assessmentKind: true, totalPoints: true, practiceId: true, paperLayout: true } } },
       orderBy: { createdAt: 'asc' },
     });
+    const inYear = await this.prisma.class.findUnique({ where: { id: classId }, select: { termId: true, academicYear: { select: { terms: { orderBy: { startDate: 'asc' } } } } } });
+    // Lớp chỉ học một học kỳ thì sổ chỉ có học kỳ đó
+    const terms = (inYear?.academicYear.terms ?? []).filter((t) => !inYear?.termId || t.id === inYear.termId);
     const [students, subs] = await Promise.all([
       this.roster(classId),
       this.prisma.submission.findMany({ where: { assignmentClassId: { in: acs.map((a) => a.id) } }, include: { grade: true } }),
@@ -777,6 +781,7 @@ export class AssignmentsService {
       studentIds: ac.studentIds,
       /** Ngày dùng để sắp thứ tự thời gian (hạn nộp, không có thì ngày giao) */
       date: ac.dueAt ?? ac.createdAt,
+      termId: termOf(terms, ac.dueAt ?? ac.createdAt, termHint(ac.assignment.paperLayout))?.id ?? null,
     }));
     const rows = students.map((st) => {
       const scores = columns.map((c) => {
@@ -792,38 +797,61 @@ export class AssignmentsService {
           assigned: !c.studentIds.length || c.studentIds.includes(st.studentId),
         };
       });
-      return { ...st, scores, average: termAverage(columns, scores) };
+      return { ...st, scores, ...summarizeTerms(terms, columns, scores) };
     });
     const colAvg = columns.map((_, i) => {
       const v = rows.map((r) => r.scores[i].score).filter((x): x is number => x !== null);
       return v.length ? roundScore(v.reduce((t, x) => t + x, 0) / v.length) : null;
     });
-    return { class: { id: klass.id, name: klass.name }, columns, rows, columnAverages: colAvg };
+    const current = termOf(terms, new Date())?.id ?? null;
+    return { class: { id: klass.id, name: klass.name }, terms: terms.map((t) => ({ id: t.id, name: t.name, current: t.id === current })), columns, rows, columnAverages: colAvg };
   }
 
   async exportGradebook(user: AuthUser, classId: string) {
     const gb = await this.gradebook(user, classId);
     const wb = new ExcelJS.Workbook();
     wb.creator = 'TeacherOS';
-    const ws = wb.addWorksheet('Sổ điểm');
-    const lastCol = 4 + gb.columns.length + 1;
-    ws.mergeCells(1, 1, 1, Math.max(lastCol, 4));
-    ws.getCell('A1').value = `SỔ ĐIỂM — LỚP ${gb.class.name.toUpperCase()}`;
-    ws.getCell('A1').font = { bold: true, size: 14 };
-    ws.addRow(['ĐTB theo Thông tư 22: (Tổng ĐĐGtx + 2×ĐĐGgk + 3×ĐĐGck) / (số ĐĐGtx + 5); điểm quy về thang 10.']);
-    ws.addRow([]);
-    const head = ws.addRow(['STT', 'Mã HS', 'Họ và tên', ...gb.columns.map((c) => `${c.title} (${ASSESSMENT_KIND_LABELS[c.kind]}${c.totalPoints !== 10 ? `, /${c.totalPoints}` : ''})`), 'ĐTB']);
-    head.font = { bold: true };
-    head.alignment = { wrapText: true, vertical: 'middle' };
-    head.eachCell((c) => (c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE6D6' } }));
-    gb.rows.forEach((r, i) => {
-      ws.addRow([r.studentNumber ?? i + 1, r.studentCode, r.fullName, ...r.scores.map((s) => s.score ?? (s.absent ? 'Vắng' : '')), r.average.value ?? '']);
-    });
-    ws.addRow(['', '', 'Điểm trung bình lớp', ...gb.columnAverages.map((v) => v ?? ''), '']).font = { italic: true };
-    ws.getColumn(1).width = 6;
-    ws.getColumn(2).width = 14;
-    ws.getColumn(3).width = 28;
-    for (let i = 4; i <= lastCol; i++) ws.getColumn(i).width = 14;
+    const fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE6D6' } } as const;
+    const title = (ws: ExcelJS.Worksheet, text: string, cols: number, note: string) => {
+      ws.mergeCells(1, 1, 1, Math.max(cols, 4));
+      ws.getCell('A1').value = text;
+      ws.getCell('A1').font = { bold: true, size: 14 };
+      ws.addRow([note]);
+      ws.addRow([]);
+    };
+    const headRow = (ws: ExcelJS.Worksheet, cells: string[]) => {
+      const head = ws.addRow(cells);
+      head.font = { bold: true };
+      head.alignment = { wrapText: true, vertical: 'middle' };
+      head.eachCell((c) => (c.fill = fill));
+      ws.views = [{ state: 'frozen', xSplit: 3, ySplit: 4 }];
+      [6, 14, 28].forEach((w, k) => (ws.getColumn(k + 1).width = w));
+      for (let k = 4; k <= cells.length; k++) ws.getColumn(k).width = 14;
+    };
+    const kindOrder: AssessmentKind[] = ['TX', 'GK', 'CK', 'OTHER'];
+    // Mỗi học kỳ một trang tính; năm học chưa chia học kỳ thì một trang như cũ
+    for (const t of gb.terms.length ? gb.terms : [null]) {
+      const cols = gb.columns
+        .map((c, k) => ({ c, k }))
+        .filter(({ c }) => !t || c.termId === t.id)
+        .sort((x, y) => kindOrder.indexOf(x.c.kind) - kindOrder.indexOf(y.c.kind) || x.c.date.getTime() - y.c.date.getTime());
+      if (t && !cols.length) continue;
+      const ws = wb.addWorksheet(t?.name ?? 'Sổ điểm');
+      title(ws, `SỔ ĐIỂM — LỚP ${gb.class.name.toUpperCase()}${t ? ` — ${t.name.toUpperCase()}` : ''}`, 4 + cols.length, 'ĐTB theo Thông tư 22: (Tổng ĐĐGtx + 2×ĐĐGgk + 3×ĐĐGck) / (số ĐĐGtx + 5); điểm quy về thang 10. Dấu * là tạm tính vì chưa đủ điểm.');
+      headRow(ws, ['STT', 'Mã HS', 'Họ và tên', ...cols.map(({ c }) => `${c.title} (${ASSESSMENT_KIND_LABELS[c.kind]}${c.totalPoints !== 10 ? `, /${c.totalPoints}` : ''})`), 'ĐTB']);
+      gb.rows.forEach((r, n) => {
+        const avg = t ? r.terms[t.id] : r.average;
+        ws.addRow([r.studentNumber ?? n + 1, r.studentCode, r.fullName, ...cols.map(({ k }) => r.scores[k].score ?? (r.scores[k].absent ? 'Vắng' : '')), avg?.value == null ? '' : avg.complete ? avg.value : `${String(avg.value).replace('.', ',')}*`]);
+      });
+      ws.addRow(['', '', 'Điểm trung bình lớp', ...cols.map(({ k }) => gb.columnAverages[k] ?? ''), '']).font = { italic: true };
+    }
+    if (gb.terms.length > 1) {
+      const ws = wb.addWorksheet('Cả năm');
+      title(ws, `TỔNG KẾT NĂM HỌC — LỚP ${gb.class.name.toUpperCase()}`, 4 + gb.terms.length, 'ĐTB cả năm = (ĐTB học kỳ I + 2 × ĐTB học kỳ II) / 3, chỉ tính khi cả hai học kỳ đã đủ điểm.');
+      headRow(ws, ['STT', 'Mã HS', 'Họ và tên', ...gb.terms.map((t) => `ĐTB ${t.name}`), 'ĐTB cả năm']);
+      gb.rows.forEach((r, n) => ws.addRow([r.studentNumber ?? n + 1, r.studentCode, r.fullName, ...gb.terms.map((t) => { const v = r.terms[t.id]; return v?.value == null ? '' : v.complete ? v.value : `${String(v.value).replace('.', ',')}*`; }), r.year ?? '']));
+    }
+    if (!wb.worksheets.length) wb.addWorksheet('Sổ điểm').addRow(['Lớp chưa có bài nào có điểm']);
     return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), filename: `So_diem_${gb.class.name}.xlsx` };
   }
 
@@ -1088,7 +1116,7 @@ export class AssignmentsService {
       },
       include: {
         grade: true,
-        assignment: { select: { id: true, title: true, type: true, assessmentKind: true, totalPoints: true, resultVisibility: true, practiceId: true, teacherId: true, teacher: { select: { user: { select: { profile: { select: { fullName: true } } } } } } } },
+        assignment: { select: { id: true, title: true, type: true, assessmentKind: true, totalPoints: true, resultVisibility: true, practiceId: true, teacherId: true, paperLayout: true, teacher: { select: { user: { select: { profile: { select: { fullName: true } } } } } } } },
         assignmentClass: { select: { id: true, dueAt: true, createdAt: true, class: { select: { id: true, name: true } } } },
       },
     });
@@ -1115,6 +1143,7 @@ export class AssignmentsService {
           teacherId: a.teacherId,
           teacher: a.teacher.user.profile?.fullName ?? '',
           date: off.assignmentClass.dueAt ?? off.assignmentClass.createdAt,
+          termId: termHint(a.paperLayout),
           totalPoints: Number(a.totalPoints),
           score: null,
           absent: false,
@@ -1139,6 +1168,7 @@ export class AssignmentsService {
         teacher: a.teacher.user.profile?.fullName ?? '',
         /** Ngày của cột điểm trong sổ */
         date: off.assignmentClass.dueAt ?? off.assignmentClass.createdAt,
+        termId: termHint(a.paperLayout),
         totalPoints: Number(a.totalPoints),
         score: num(off.grade?.score) ?? (published || r.pending ? null : num(off.autoScore)),
         absent: !!r.absent,
@@ -1152,24 +1182,4 @@ export class AssignmentsService {
     items.sort((x, y) => new Date(y.returnedAt ?? y.submittedAt ?? 0).getTime() - new Date(x.returnedAt ?? x.submittedAt ?? 0).getTime());
     return items;
   }
-}
-
-/** ĐTB môn học kỳ theo TT22 (quy về thang 10); thiếu điểm GK hoặc CK → tính trung bình cộng các điểm hiện có. */
-export function termAverage(columns: { kind: AssessmentKind }[], scores: { score10: number | null }[]): { value: number | null; complete: boolean } {
-  const tx: number[] = [];
-  const gk: number[] = [];
-  const ck: number[] = [];
-  columns.forEach((c, i) => {
-    const v = scores[i]?.score10;
-    if (v === null || v === undefined) return;
-    if (c.kind === 'GK') gk.push(v);
-    else if (c.kind === 'CK') ck.push(v);
-    else if (c.kind === 'TX') tx.push(v);
-  });
-  const avg = (xs: number[]) => xs.reduce((t, x) => t + x, 0) / xs.length;
-  if (gk.length && ck.length && tx.length) {
-    return { value: Math.round(((tx.reduce((t, x) => t + x, 0) + 2 * avg(gk) + 3 * avg(ck)) / (tx.length + 5)) * 10) / 10, complete: true };
-  }
-  const all = [...tx, ...gk, ...ck];
-  return { value: all.length ? Math.round(avg(all) * 10) / 10 : null, complete: false };
 }
