@@ -239,17 +239,17 @@ describe('TeacherOS core flows (e2e)', () => {
   });
 
   it('logout revokes the refresh token', async () => {
-    // Dùng lại phiên từ lần đăng nhập đầu: đăng nhập thêm sẽ vượt giới hạn 5 lần/phút (chính tính năng đang được kiểm tra ở test cuối).
     await api().post('/api/v1/auth/logout').set('Cookie', teacherCookie).expect(204);
     await api().post('/api/v1/auth/refresh').set('Cookie', teacherCookie).expect(401);
   });
 
-  it('login is rate limited per IP', async () => {
-    // Tối đa 5 lần/phút: sau tối đa 6 lần gọi liên tiếp phải gặp 429 dù đúng mật khẩu.
-    const statuses: number[] = [];
-    for (let i = 0; i < 6; i++) {
-      statuses.push((await api().post('/api/v1/auth/login/teacher').send({ email: TEACHER_EMAIL, password: TEACHER_PASSWORD })).status);
-    }
-    expect(statuses).toContain(429);
+  it('account is locked after repeated wrong passwords, even for the right one', async () => {
+    // Không giới hạn theo IP (cả trường chung một địa chỉ mạng): bảo vệ bằng khóa từng tài khoản.
+    const max = app.get<AppConfig>(APP_CONFIG).loginMaxFailedAttempts;
+    const login = (password: string) => api().post('/api/v1/auth/login/teacher').send({ email: REGISTER_EMAIL, password });
+    for (let i = 0; i < max; i++) await login('SaiMatKhau1').expect(401);
+    await login(TEACHER_PASSWORD).expect(423);
+    // Tài khoản khác trên cùng mạng không bị ảnh hưởng
+    await api().post('/api/v1/auth/login/teacher').send({ email: TEACHER_EMAIL, password: TEACHER_PASSWORD }).expect(200);
   });
 });

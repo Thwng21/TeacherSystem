@@ -4,5 +4,6 @@
   "testEnvironment": "node",
   "testRegex": ".e2e-spec.ts$",
   "transform": { "^.+\\.ts$": "ts-jest" },
+  "moduleNameMapper": { "^puppeteer-core$": "<rootDir>/stubs/puppeteer-core.ts" },
   "testTimeout": 60000
 }

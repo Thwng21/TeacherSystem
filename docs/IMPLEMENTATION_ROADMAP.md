@@ -65,10 +65,23 @@ Ký hiệu trạng thái: ✅ đã triển khai & kiểm thử · 🟡 đã tri�
 - ✅ (13/12/2026) Thông báo trong ứng dụng: chuông + trang Thông báo (GV/HS); tự gửi khi giao bài/trò chơi/thực hành, trả điểm, chia sẻ tài liệu; nhắc hạn nộp 24h, tiết dạy hôm nay, bài chờ chấm; GV gửi thông báo cho lớp, xem số em đã đọc, thu hồi
 - ✅ Reports xuất Excel (bảng điểm, phân tích lớp) / PDF (đề thi)
 
+### Bổ sung 22/12/2026 — 12 chức năng còn thiếu (migration `20261222000000_teaching_tools`)
+- ✅ Kho tệp bền vững trên Supabase Storage (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STORAGE_BUCKET`) và sao lưu: `/admin/backup`
+- ✅ Ngân hàng câu hỏi: `/teacher/question-bank`
+- ✅ Phiếu trả lời và chấm bằng camera: `/teacher/assignments/:id/sheet`, `/scan`
+- ✅ Nhật ký tiết dạy: `/teacher/journal`
+- ✅ Giám sát khi làm bài trực tuyến: thẻ Cài đặt của bài, `/teacher/assignments/:id/monitor`
+- ✅ Kênh phụ huynh: `/teacher/parents`, trang công khai `/phu-huynh#mã` (chỉ lưu mã băm, thu hồi được)
+- ✅ Sơ đồ chỗ ngồi kèm điểm danh, cộng điểm: `/teacher/seating`
+- ✅ Nề nếp, huy hiệu, tổng kết tuần: `/teacher/conduct`, `/student/conduct`
+- ✅ Hỏi đáp dưới bài tập: `/teacher/questions`, cuối trang bài tập của học sinh
+- ✅ Thông báo đẩy (Web Push): trang Thông báo và Cài đặt; khóa VAPID tự tạo nếu không đặt biến môi trường
+- ✅ Chia sẻ đề, trò chơi, giáo án trong trường: `/teacher/shared`
+
 ## PHASE 6 — PRODUCTION
 - 🟨 (13/12/2026) Security review & dependency audit — đã sửa: đặt lại mật khẩu nguyên tử (chống dùng token 2 lần), production mặc định phải duyệt đăng ký, CSP + HSTS cho web, chống CSV injection, giới hạn giải nén file Word (zip bomb), nâng puppeteer-core 26. Còn lại: các cảnh báo npm audit cần nâng phiên bản lớn (Prisma 7, Next 16, ExcelJS) — chỉ ảnh hưởng công cụ build/đường mã không dùng
 - ⬜ Hiệu năng: EXPLAIN các truy vấn chính, cache
 - ⬜ E2E đầy đủ 5 flow (Playwright)
-- ⬜ Backup tự động + thử khôi phục
+- ✅ (22/12/2026) Sao lưu tự động hằng ngày, tải về, kiểm tra tệp, khôi phục vào database trống (đã thử: dữ liệu giống hệt)
 - ⬜ Triển khai VPS + HTTPS, giám sát
 - ⬜ Job dọn dữ liệu theo chính sách lưu trữ
