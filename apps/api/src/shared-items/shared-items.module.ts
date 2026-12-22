@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
+import { gameItemCount, type GameData, type GameTemplate } from '@teacheros/shared';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { AuditService } from '../audit/audit.service';
@@ -114,8 +115,7 @@ export class SharedItemsService {
     const p = plans.length ? await this.prisma.lessonPlan.findMany({ where: { id: { in: plans }, deletedAt: null }, select: { id: true, title: true, durationMinutes: true, _count: { select: { activities: true } } } }) : [];
     const out = new Map<string, { title: string; info: string }>();
     for (const x of a) {
-      const game = x.gameData as { items?: unknown[]; questions?: unknown[] } | null;
-      const n = x.gameTemplate ? (game?.items ?? game?.questions ?? []).length : Array.isArray(x.questionData) ? x.questionData.length : 0;
+      const n = x.gameTemplate ? gameItemCount(x.gameTemplate as GameTemplate, x.gameData as unknown as GameData) : Array.isArray(x.questionData) ? x.questionData.length : 0;
       out.set(x.id, { title: x.title, info: [n ? `${n} câu` : '', x.timeLimitMinutes ? `${x.timeLimitMinutes} phút` : '', x.type === 'PAPER' ? 'làm trên giấy' : ''].filter(Boolean).join(' · ') });
     }
     for (const x of p) out.set(x.id, { title: x.title, info: `${x._count.activities} hoạt động · ${x.durationMinutes} phút` });
