@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Copy, ExternalLink, Link2, PencilLine, Printer, Search, ShieldOff, Users } from 'lucide-react';
+import { ArrowLeft, Copy, ExternalLink, Link2, PencilLine, Printer, School, Search, ShieldOff, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonClass } from '@/components/ui/button';
@@ -11,10 +11,11 @@ import { PageHeader } from '@/components/ui/page';
 import { QrCode } from '@/components/ui/qr';
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { errMsg } from '@/features/assignments/shared-ui';
+import { useSession } from '@/features/auth/session-store';
 import { ClassGate, ClassSelect, useClassParam } from '@/features/class-tools/class-picker';
 import { cn } from '@/lib/cn';
 import { relativeTime, shortDate } from '@/lib/format';
-import { parentUrl, useCreateLinks, useParentLinks, useRevokeAll, useRevokeLink, useUpdateLink, type NewLinks, type ParentStudent } from './api';
+import { parentUrl, useCreateLinks, useParentLinks, useRevokeAll, useRevokeLink, useSetSchool, useUpdateLink, type NewLinks, type ParentStudent } from './api';
 
 const TERMS = [
   { days: 30, label: '1 tháng' },
@@ -61,6 +62,7 @@ function ClassLinks({ classId, className }: { classId: string; className: string
   const [find, setFind] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
+  const [naming, setNaming] = useState(false);
   const [made, setMade] = useState<NewLinks | null>(null);
   const [editing, setEditing] = useState<ParentStudent | null>(null);
   const [stop, setStop] = useState<ParentStudent | 'all' | null>(null);
@@ -69,7 +71,7 @@ function ClassLinks({ classId, className }: { classId: string; className: string
   if (q.isError) return <ErrorState className="mt-6" error={q.error} onRetry={() => q.refetch()} />;
   if (q.isPending) return <ListSkeleton rows={8} />;
   if (!students.length) return <EmptyState className="mt-8" icon={<Users aria-hidden />} title={`Lớp ${className} chưa có học sinh`} description="Thêm học sinh vào lớp trước khi tạo đường dẫn cho phụ huynh." />;
-  if (made) return <NewLinksPanel made={made} className={className} onBack={() => setMade(null)} />;
+  if (made) return <NewLinksPanel made={made} className={className} school={q.data.school ?? ''} onBack={() => setMade(null)} />;
 
   const count = {
     all: students.length,
@@ -86,8 +88,19 @@ function ClassLinks({ classId, className }: { classId: string; className: string
   const allShown = shown.length > 0 && shown.every((s) => picked.includes(s.studentId));
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
+  const school = q.data.school ?? '';
   return (
     <div className="mt-6">
+      <div className={cn('mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-sm border px-4 py-3', school ? 'border-ivory-300 bg-white' : 'border-sun-500 bg-sun-100')}>
+        <School aria-hidden className="size-5 shrink-0 text-navy-700" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] text-muted">Tên trường phụ huynh lớp {className} nhìn thấy</p>
+          <p className="break-words font-medium text-ink">{school || 'Chưa đặt tên trường'}</p>
+        </div>
+        <Button size="sm" variant="secondary" onClick={() => setNaming(true)}>
+          <PencilLine aria-hidden className="size-4" /> {school ? 'Sửa tên trường' : 'Đặt tên trường'}
+        </Button>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         {(
           [
@@ -188,9 +201,11 @@ function ClassLinks({ classId, className }: { classId: string; className: string
         </ul>
       )}
 
+      {naming && <SchoolDialog classId={classId} className={className} school={school} onClose={() => setNaming(false)} />}
       {creating && (
         <CreateDialog
           classId={classId}
+          school={school}
           students={students.filter((s) => picked.includes(s.studentId))}
           onClose={() => setCreating(false)}
           onMade={(r) => {
@@ -225,26 +240,89 @@ function ClassLinks({ classId, className }: { classId: string; className: string
   );
 }
 
-function CreateDialog({ classId, students, onClose, onMade }: { classId: string; students: ParentStudent[]; onClose: () => void; onMade: (r: NewLinks) => void }) {
+/** Đổi tên trường: cho riêng lớp này hoặc cho mọi lớp của giáo viên. */
+function SchoolDialog({ classId, className, school, onClose }: { classId: string; className: string; school: string; onClose: () => void }) {
+  const save = useSetSchool(classId);
+  const [name, setName] = useState(school);
+  const [all, setAll] = useState(!school);
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      dismissible={!save.isPending}
+      title="Tên trường"
+      description="Đường dẫn đã gửi cho phụ huynh cũng đổi theo, không cần gửi lại."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={save.isPending}>
+            Hủy
+          </Button>
+          <Button
+            loading={save.isPending}
+            onClick={async () => {
+              try {
+                await save.mutateAsync({ name: name.trim(), all });
+                if (all) {
+                  const { user, setUser } = useSession.getState();
+                  if (user) setUser({ ...user, schoolName: name.trim() });
+                }
+                toast.success('Đã lưu tên trường');
+                onClose();
+              } catch (e) {
+                toast.error(errMsg(e, 'Không lưu được tên trường'));
+              }
+            }}
+          >
+            Lưu
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Tên trường hoặc trung tâm">{(p) => <Input {...p} maxLength={200} placeholder="Trường THCS Nguyễn Du" value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+        <fieldset className="space-y-2 text-[14px]">
+          <legend className="mb-2 font-medium text-ink">Dùng cho</legend>
+          <label className="flex items-start gap-2">
+            <input type="radio" name="scope" className="mt-1 size-4 accent-navy-700" checked={!all} onChange={() => setAll(false)} />
+            <span>Chỉ lớp {className}</span>
+          </label>
+          <label className="flex items-start gap-2">
+            <input type="radio" name="scope" className="mt-1 size-4 accent-navy-700" checked={all} onChange={() => setAll(true)} />
+            <span>
+              Tất cả lớp của tôi
+              <span className="block text-[13px] text-muted">Thay cả tên đã đặt riêng cho từng lớp.</span>
+            </span>
+          </label>
+        </fieldset>
+      </div>
+    </Dialog>
+  );
+}
+
+function CreateDialog({ classId, school, students, onClose, onMade }: { classId: string; school: string; students: ParentStudent[]; onClose: () => void; onMade: (r: NewLinks) => void }) {
   const create = useCreateLinks(classId);
   const [days, setDays] = useState(150);
   const [message, setMessage] = useState(DEFAULT_MESSAGE);
+  const setSchool = useSetSchool(classId);
+  const [name, setName] = useState(school);
+  const busy = create.isPending || setSchool.isPending;
   const replaced = students.filter((s) => active(s));
   return (
     <Dialog
       open
       onClose={onClose}
-      dismissible={!create.isPending}
+      dismissible={!busy}
       title={`Tạo đường dẫn cho ${students.length} em`}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={create.isPending}>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
             Hủy
           </Button>
           <Button
-            loading={create.isPending}
+            loading={busy}
             onClick={async () => {
               try {
+                if (name.trim() !== school) await setSchool.mutateAsync({ name: name.trim(), all: false });
                 onMade(await create.mutateAsync({ studentIds: students.map((s) => s.studentId), days, message: message.trim() || undefined }));
               } catch (e) {
                 toast.error(errMsg(e, 'Không tạo được đường dẫn'));
@@ -262,6 +340,9 @@ function CreateDialog({ classId, students, onClose, onMade }: { classId: string;
             {replaced.length === 1 ? `${replaced[0].fullName} đang có` : `${replaced.length} em đang có`} đường dẫn còn dùng được. Tạo mới sẽ làm đường dẫn cũ ngừng hoạt động.
           </p>
         )}
+        <Field label="Tên trường" hint="Hiện ở đầu trang phụ huynh và trên phiếu in. Sửa ở đây chỉ áp dụng cho lớp này.">
+          {(p) => <Input {...p} maxLength={200} placeholder="Trường THCS Nguyễn Du" value={name} onChange={(e) => setName(e.target.value)} />}
+        </Field>
         <Field label="Thời gian sử dụng">
           {(p) => (
             <Select {...p} value={days} onChange={(e) => setDays(Number(e.target.value))}>
@@ -342,7 +423,7 @@ function EditDialog({ student, onClose }: { student: ParentStudent; onClose: () 
 }
 
 /** Đường dẫn vừa tạo: chỉ hiện một lần vì máy chủ chỉ giữ mã băm. */
-function NewLinksPanel({ made, className, onBack }: { made: NewLinks; className: string; onBack: () => void }) {
+function NewLinksPanel({ made, className, school, onBack }: { made: NewLinks; className: string; school: string; onBack: () => void }) {
   const [leave, setLeave] = useState(false);
   const [kept, setKept] = useState(false);
   const all = made.links.map((l) => `${l.fullName}: ${parentUrl(l.token)}`).join('\n');
@@ -411,6 +492,7 @@ function NewLinksPanel({ made, className, onBack }: { made: NewLinks; className:
         <div className="grid grid-cols-2">
           {made.links.map((l) => (
             <div key={l.studentId} className="flex h-[66mm] break-inside-avoid flex-col justify-center border border-dashed border-black/50 p-3">
+              {school && <p className="truncate text-center text-[12px] font-semibold">{school}</p>}
               <p className="text-center text-[12px]">Phiếu gửi phụ huynh, lớp {className}</p>
               <p className="text-center font-serif text-[17px] font-semibold">{l.fullName}</p>
               <div className="mt-1 flex items-center gap-2">

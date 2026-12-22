@@ -21,6 +21,7 @@ const teacherSchema = z.object({
   fullName: z.string().trim().min(2, 'Họ tên quá ngắn').max(120),
   displayName: z.string().trim().max(120),
   title: z.string().trim().max(120),
+  schoolName: z.string().trim().max(200),
 });
 type TeacherValues = z.infer<typeof teacherSchema>;
 
@@ -30,12 +31,12 @@ function TeacherProfileForm() {
   const form = useForm<TeacherValues>({ resolver: zodResolver(teacherSchema) });
   const { errors, isSubmitting, isDirty } = form.formState;
   useEffect(() => {
-    if (user) form.reset({ fullName: user.fullName, displayName: user.displayName ?? '', title: user.title ?? '' });
+    if (user) form.reset({ fullName: user.fullName, displayName: user.displayName ?? '', title: user.title ?? '', schoolName: user.schoolName ?? '' });
   }, [user, form]);
 
   const onSubmit = form.handleSubmit(async (v) => {
     try {
-      await authApi.updateProfile({ fullName: v.fullName, displayName: v.displayName || undefined, title: v.title || undefined });
+      await authApi.updateProfile({ fullName: v.fullName, displayName: v.displayName || undefined, title: v.title || undefined, ...(v.schoolName !== (user?.schoolName ?? '') ? { schoolName: v.schoolName } : {}) });
       toast.success('Đã lưu hồ sơ');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Không lưu được hồ sơ');
@@ -49,6 +50,9 @@ function TeacherProfileForm() {
       </Field>
       <Field label="Tên hiển thị" error={errors.displayName?.message} hint='Dùng trong lời chào, vd "Thầy Thương"'>
         {(p) => <Input {...p} {...form.register('displayName')} />}
+      </Field>
+      <Field label="Trường đang dạy" error={errors.schoolName?.message} hint="Hiện trên trang phụ huynh, đề in và giáo án Word. Dạy nhiều trường thì đặt tên riêng cho từng lớp ở trang Phụ huynh." className="sm:col-span-2">
+        {(p) => <Input {...p} {...form.register('schoolName')} placeholder="Trường THCS Nguyễn Du" />}
       </Field>
       <Field label="Chức danh chuyên môn" error={errors.title?.message} className="sm:col-span-2">
         {(p) => <Input {...p} {...form.register('title')} placeholder="Giáo viên Tin học" />}

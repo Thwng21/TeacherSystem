@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AlertCircle, CalendarDays, CheckCircle2, ClipboardCheck, Clock, Link2Off, Megaphone, MessageSquareQuote, RotateCw, Star, Trophy } from 'lucide-react';
 import { ASSESSMENT_KIND_LABELS } from '@teacheros/shared';
-import { Wordmark } from '@/components/layout/brand';
 import { Badge, type Tone } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { SectionRule } from '@/components/ui/page';
@@ -55,7 +54,10 @@ export function ParentViewPage() {
     <div className="min-h-dvh bg-ivory-50">
       <header className="border-b border-ivory-200 bg-navy-950 px-4 py-3 text-ivory-50">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
-          <Wordmark inverted />
+          <p className="text-[18px] tracking-tight text-ivory-50">
+            <span className="font-serif font-semibold">Teacher</span>
+            <span className="font-bold text-cyan-500">OS</span>
+          </p>
           <span className="hidden text-[13px] text-ivory-50/75 sm:block">Trang dành cho phụ huynh</span>
         </div>
       </header>
@@ -116,7 +118,7 @@ function Report({ d }: { d: ParentView }) {
   return (
     <>
       <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-6 text-ivory-50 sm:px-8">
-        <p className="text-[13.5px] text-ivory-50/80">{d.school}</p>
+        {d.school && <p className="break-words text-[13.5px] text-ivory-50/80">{d.school}</p>}
         <h1 className="mt-1 font-serif text-[28px] font-semibold leading-9">{d.student.fullName}</h1>
         <p className="mt-1 text-[14.5px] text-ivory-50/85">
           Lớp {d.classes.map((c) => c.name).join(', ')} · Năm học {d.classes[0]?.year} · Giáo viên: {d.teacher}

@@ -13,6 +13,7 @@ import {
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { RoleCode } from '@prisma/client';
 import type { AuthResponse, RegistrationInfo, SessionUser } from '@teacheros/shared';
+import { schoolNameOf } from '../common/school-name';
 import { AuditService } from '../audit/audit.service';
 import { RequestMeta } from '../common/types/auth-user';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
@@ -433,6 +434,7 @@ export class AuthService {
       fullName: user.profile?.fullName ?? user.email ?? user.username ?? '',
       displayName: user.profile?.displayName ?? null,
       title: user.profile?.title ?? null,
+      schoolName: teacher ? schoolNameOf(user.profile?.preferences) : '',
       avatarUrl: user.profile?.avatarUrl ?? null,
       teacherId: teacher?.id ?? null,
       studentId: student?.id ?? null,

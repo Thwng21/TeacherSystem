@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { withSchoolName } from '../common/school-name';
 import { AuditService } from '../audit/audit.service';
 import { AuthService } from '../auth/auth.service';
 import { PasswordService } from '../auth/password.service';
@@ -250,6 +251,7 @@ export class UsersService {
       ? { displayName: dto.displayName }
       : { fullName: dto.fullName, displayName: dto.displayName, title: dto.title, bio: dto.bio, phone: dto.phone };
     const profile = await this.prisma.profile.findUnique({ where: { userId: actor.id } });
+    if (dto.schoolName !== undefined && actor.teacherId) data.preferences = withSchoolName(profile?.preferences, dto.schoolName);
     if (profile) {
       await this.prisma.profile.update({ where: { userId: actor.id }, data });
     } else {

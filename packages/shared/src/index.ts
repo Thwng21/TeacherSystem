@@ -54,6 +54,8 @@ export interface SessionUser {
   fullName: string;
   displayName: string | null;
   title: string | null;
+  /** Tên trường giáo viên tự đặt; rỗng = chưa đặt */
+  schoolName: string;
   avatarUrl: string | null;
   teacherId: string | null;
   studentId: string | null;

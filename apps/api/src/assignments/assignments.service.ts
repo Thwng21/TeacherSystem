@@ -21,6 +21,7 @@ import {
   type QuestionGrade,
 } from '@teacheros/shared';
 import * as ExcelJS from 'exceljs';
+import { schoolNameOf } from '../common/school-name';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AccessService } from '../common/access/access.service';
@@ -204,14 +205,14 @@ export class AssignmentsService {
     });
     const submissions = await this.prisma.submission.count({ where: { assignmentId: id, status: { not: 'IN_PROGRESS' } } });
     // Giá trị mặc định cho bố cục in đề: trường, năm học, học kỳ, khối của lớp được giao, môn của giáo viên
-    const teacher = await this.prisma.teacher.findUnique({ where: { id: a.teacherId }, include: { school: { include: { academicYears: { where: { isCurrent: true }, take: 1 } } } } });
+    const teacher = await this.prisma.teacher.findUnique({ where: { id: a.teacherId }, include: { user: { select: { profile: { select: { preferences: true } } } }, school: { include: { academicYears: { where: { isCurrent: true }, take: 1 } } } } });
     const firstClass = classes[0]
       ? await this.prisma.class.findUnique({ where: { id: classes[0].classId }, include: { term: true, academicYear: { include: { terms: { orderBy: { order: 'asc' } } } } } })
       : null;
     const now = new Date();
     const term = firstClass?.term ?? firstClass?.academicYear.terms.find((t) => t.startDate <= now && now <= t.endDate) ?? null;
     const layoutDefaults = defaultPaperLayout({
-      school: teacher?.school.name,
+      school: schoolNameOf(teacher?.user.profile?.preferences, classes.map((c) => c.classId)),
       schoolYear: firstClass?.academicYear.name ?? teacher?.school.academicYears[0]?.name,
       subject: teacher?.subjects[0],
       gradeLevel: firstClass?.gradeLevel,

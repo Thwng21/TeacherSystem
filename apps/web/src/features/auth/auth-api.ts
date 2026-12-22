@@ -56,7 +56,7 @@ export const authApi = {
     return user;
   },
 
-  updateProfile: async (data: Partial<Pick<SessionUser, 'fullName' | 'displayName' | 'title'>> & { bio?: string; phone?: string }) => {
+  updateProfile: async (data: Partial<Pick<SessionUser, 'fullName' | 'displayName' | 'title' | 'schoolName'>> & { bio?: string; phone?: string }) => {
     const user = await api<SessionUser>('/users/me/profile', { method: 'PATCH', body: data });
     useSession.getState().setUser(user);
     return user;

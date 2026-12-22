@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { LessonPhase, Prisma } from '@prisma/client';
+import { schoolNameOf } from '../common/school-name';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, isAdmin, RequestMeta } from '../common/types/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
@@ -281,7 +282,7 @@ export class LessonPlansService {
     const p = await this.getOwned(user, id);
     const teacher = await this.prisma.teacher.findUnique({
       where: { id: p.teacherId },
-      select: { user: { select: { profile: { select: { fullName: true } } } }, school: { select: { name: true } } },
+      select: { user: { select: { profile: { select: { fullName: true, preferences: true } } } } },
     });
     const section = (title: string, body: string | null) => (body ? `<p><b>${title}</b></p><p>${esc(body)}</p>` : '');
     const acts = p.activities
@@ -307,7 +308,7 @@ p { margin: 2pt 0; }
 table.head { width: 100%; border-collapse: collapse; }
 table.head td { vertical-align: top; width: 50%; }
 </style></head><body>
-<table class="head"><tr><td><b>${esc(teacher?.school?.name ?? 'Trường')}</b><br/>Tổ: ………………</td><td style="text-align:right">Họ và tên giáo viên:<br/><b>${esc(teacher?.user.profile?.fullName ?? '')}</b></td></tr></table>
+<table class="head"><tr><td><b>${esc(schoolNameOf(teacher?.user.profile?.preferences) || 'Trường: ………………')}</b><br/>Tổ: ………………</td><td style="text-align:right">Họ và tên giáo viên:<br/><b>${esc(teacher?.user.profile?.fullName ?? '')}</b></td></tr></table>
 <h1>${esc(p.title)}</h1>
 <p class="meta">Môn học: ${esc(p.subject)}; lớp: ${p.gradeLevel}<br/>Thời gian thực hiện: ${p.durationMinutes} phút</p>
 <h2>I. MỤC TIÊU</h2>

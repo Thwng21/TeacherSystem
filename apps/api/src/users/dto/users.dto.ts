@@ -90,6 +90,13 @@ export class UpdateMyProfileDto {
   @MaxLength(120)
   displayName?: string;
 
+  @ApiPropertyOptional({ description: 'Tên trường đang dạy; chuỗi rỗng = xóa' })
+  @IsOptional()
+  @Transform(trimName)
+  @IsString()
+  @MaxLength(200)
+  schoolName?: string;
+
   @ApiPropertyOptional({ description: 'Chức danh, vd "Giáo viên Tin học"' })
   @IsOptional()
   @Transform(trimName)

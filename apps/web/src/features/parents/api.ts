@@ -48,11 +48,16 @@ export interface ParentView {
 }
 
 export const useParentLinks = (classId: string | undefined) =>
-  useQuery({ queryKey: ['parents', classId], queryFn: () => api<{ students: ParentStudent[] }>(`/parents/classes/${classId}`), enabled: !!classId, placeholderData: keepPreviousData });
+  useQuery({ queryKey: ['parents', classId], queryFn: () => api<{ school?: string; students: ParentStudent[] }>(`/parents/classes/${classId}`), enabled: !!classId, placeholderData: keepPreviousData });
 
 function useDone() {
   const qc = useQueryClient();
   return () => void qc.invalidateQueries({ queryKey: ['parents'] });
+}
+
+export function useSetSchool(classId: string) {
+  const done = useDone();
+  return useMutation({ mutationFn: (body: { name: string; all: boolean }) => api<{ school: string }>(`/parents/classes/${classId}/school`, { method: 'PUT', body }), onSuccess: done });
 }
 
 export function useCreateLinks(classId: string) {

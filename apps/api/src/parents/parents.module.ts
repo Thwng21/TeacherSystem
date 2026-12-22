@@ -1,12 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import type { Prisma } from '@prisma/client';
 import { AssignmentsModule } from '../assignments/assignments.module';
 import { AssignmentsService } from '../assignments/assignments.service';
 import { AuditService } from '../audit/audit.service';
 import { AccessService } from '../common/access/access.service';
 import { CurrentUser, Public, ReqMeta, Roles } from '../common/decorators';
+import { SCHOOL_NAME_MAX, schoolNameOf, withSchoolName } from '../common/school-name';
 import type { AuthUser, RequestMeta } from '../common/types/auth-user';
 import { ConductModule, ConductService } from '../conduct/conduct.module';
 import { vnDate } from '../notifications/notifications.service';
@@ -51,6 +53,16 @@ export class UpdateLinkDto {
   days?: number;
 }
 
+export class SchoolNameDto {
+  @IsString()
+  @MaxLength(SCHOOL_NAME_MAX)
+  name: string;
+
+  /** true = dùng cho mọi lớp; false = chỉ lớp này */
+  @IsBoolean()
+  all: boolean;
+}
+
 export class ViewLinkDto {
   @Matches(/^[\w-]{43}$/, { message: 'Đường dẫn không đúng' })
   token: string;
@@ -83,9 +95,11 @@ export class ParentsService {
       where: { teacherId, studentId: { in: roster.map((r) => r.studentId) }, revokedAt: null },
       orderBy: { createdAt: 'desc' },
     });
+    const me = await this.prisma.profile.findUnique({ where: { userId: user.id }, select: { preferences: true } });
     const now = new Date();
     return {
       class: { id: klass.id, name: klass.name },
+      school: schoolNameOf(me?.preferences, [classId]),
       students: roster.map((r) => {
         const l = links.find((x) => x.studentId === r.studentId);
         return {
@@ -94,6 +108,18 @@ export class ParentsService {
         };
       }),
     };
+  }
+
+  /** Tên trường phụ huynh nhìn thấy. Đọc lại mỗi lần mở nên đường dẫn đã gửi cũng đổi theo. */
+  async setSchool(user: AuthUser, classId: string, dto: SchoolNameDto) {
+    this.teacherId(user);
+    await this.access.assertCanManageClass(user, classId);
+    const p = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id }, select: { preferences: true } });
+    let prefs: Prisma.InputJsonValue = withSchoolName(p.preferences, dto.name, classId);
+    // Dùng cho mọi lớp: đặt tên chung và bỏ hết tên riêng của từng lớp
+    if (dto.all) prefs = { ...(withSchoolName(p.preferences, dto.name) as Prisma.InputJsonObject), classSchools: {} };
+    await this.prisma.profile.update({ where: { userId: user.id }, data: { preferences: prefs } });
+    return { school: schoolNameOf(prefs, [classId]) };
   }
 
   /** Tạo link mới; link cũ của cùng giáo viên cho em đó ngừng hoạt động. Mã link chỉ trả về một lần. */
@@ -150,7 +176,7 @@ export class ParentsService {
     const link = await this.prisma.parentLink.findUnique({
       where: { tokenHash: hash(token) },
       include: {
-        teacher: { select: { id: true, userId: true, deletedAt: true, user: { select: { status: true, profile: { select: { fullName: true } } } }, school: { select: { name: true } } } },
+        teacher: { select: { id: true, userId: true, deletedAt: true, user: { select: { status: true, profile: { select: { fullName: true, preferences: true } } } } } },
         student: { select: { id: true, userId: true, deletedAt: true, user: { select: { profile: { select: { fullName: true } } } } } },
       },
     });
@@ -194,7 +220,7 @@ export class ParentsService {
       student: { fullName: link.student.user.profile?.fullName ?? '' },
       classes: members.map((x) => ({ name: x.class.name, year: x.class.academicYear.name })),
       teacher: link.teacher.user.profile?.fullName ?? '',
-      school: link.teacher.school.name,
+      school: schoolNameOf(link.teacher.user.profile?.preferences, classIds),
       message: link.message,
       expiresAt: link.expiresAt,
       attendance: {
@@ -228,6 +254,12 @@ export class ParentsController {
   @ApiOperation({ summary: 'Tình trạng link phụ huynh của lớp' })
   list(@CurrentUser() user: AuthUser, @Param('classId', ParseUUIDPipe) classId: string) {
     return this.parents.list(user, classId);
+  }
+
+  @Put('classes/:classId/school')
+  @ApiOperation({ summary: 'Đổi tên trường hiện cho phụ huynh' })
+  setSchool(@CurrentUser() user: AuthUser, @Param('classId', ParseUUIDPipe) classId: string, @Body() dto: SchoolNameDto) {
+    return this.parents.setSchool(user, classId, dto);
   }
 
   @Post('links')
