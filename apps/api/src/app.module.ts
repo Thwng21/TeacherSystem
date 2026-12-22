@@ -23,6 +23,12 @@ import { AssignmentsModule } from './assignments/assignments.module';
 import { FilesModule } from './files/files.module';
 import { PracticeModule } from './practice/practice.module';
 import { QuestionBankModule } from './question-bank/question-bank.module';
+import { ConductModule } from './conduct/conduct.module';
+import { JournalModule } from './journal/journal.module';
+import { ParentsModule } from './parents/parents.module';
+import { PushModule } from './push/push.module';
+import { SeatingModule } from './seating/seating.module';
+import { SharedItemsModule } from './shared-items/shared-items.module';
 import { LibraryModule } from './library/library.module';
 import { OralCheckModule } from './oral-check/oral-check.module';
 import { NotificationsModule } from './notifications/notifications.module';
@@ -58,6 +64,12 @@ import { UsersModule } from './users/users.module';
     CurriculumModule,
     LessonPlansModule,
     FilesModule,
+    PushModule,
+    JournalModule,
+    SeatingModule,
+    ConductModule,
+    ParentsModule,
+    SharedItemsModule,
     AssignmentsModule,
     PracticeModule,
     QuestionBankModule,

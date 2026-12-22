@@ -1,9 +1,10 @@
-import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { NotificationType, Prisma } from '@prisma/client';
 import { AccessService } from '../common/access/access.service';
 import type { AuthUser, RequestMeta } from '../common/types/auth-user';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { PushService } from '../push/push.module';
 import type { AnnounceDto, NotificationQueryDto } from './notifications.dto';
 
 export interface NotifyInput {
@@ -34,7 +35,7 @@ export function safeLink(link: string | null | undefined): string | null {
 }
 
 @Injectable()
-export class NotificationsService {
+export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(NotificationsService.name);
   /** Lần cuối sinh nhắc việc cho mỗi người dùng (giới hạn 5 phút/lần). */
   private readonly reminded = new Map<string, number>();
@@ -43,7 +44,40 @@ export class NotificationsService {
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly push: PushService,
   ) {}
+
+  private timer: NodeJS.Timeout | null = null;
+
+  /**
+   * Nhắc việc vốn chỉ sinh khi người dùng mở trang. Người đã bật thông báo trên máy cần được nhắc cả khi
+   * không mở trang, nên 15 phút quét một lần — chỉ những người đã bật.
+   */
+  onModuleInit() {
+    if (process.env.NODE_ENV === 'test') return;
+    this.timer = setInterval(() => void this.remindSubscribers(), 15 * 60_000);
+    this.timer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  async remindSubscribers(): Promise<void> {
+    const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hour12: false }).format(new Date()));
+    if (hour < 6 || hour >= 21) return; // không làm phiền ban đêm
+    try {
+      const users = await this.prisma.user.findMany({
+        where: { status: 'ACTIVE', deletedAt: null, pushSubscriptions: { some: {} } },
+        select: { id: true, teacher: { select: { id: true, deletedAt: true } }, student: { select: { id: true, deletedAt: true } } },
+      });
+      for (const u of users) {
+        await this.ensureReminders({ id: u.id, teacherId: u.teacher && !u.teacher.deletedAt ? u.teacher.id : null, studentId: u.student && !u.student.deletedAt ? u.student.id : null });
+      }
+    } catch (err) {
+      this.logger.warn(`Không quét được nhắc việc: ${(err as Error).message}`);
+    }
+  }
 
   // ───────────────────────── Gửi ─────────────────────────
 
@@ -71,6 +105,8 @@ export class NotificationsService {
           recipients: { createMany: { data: userIds.map((userId) => ({ userId })) } },
         },
       });
+      // Không chờ: máy chủ thông báo của trình duyệt có thể chậm
+      void this.push.send(userIds, { title: input.title, body: input.body, link: safeLink(input.link) });
       return userIds.length;
     } catch (err) {
       this.logger.error(`Không tạo được thông báo ${input.type}: ${(err as Error).message}`);
@@ -204,7 +240,7 @@ export class NotificationsService {
    *  - Giáo viên: lịch dạy hôm nay; bài nộp đang chờ chấm.
    * Mỗi nhắc việc có khóa riêng nên không lặp lại.
    */
-  async ensureReminders(user: AuthUser): Promise<void> {
+  async ensureReminders(user: Pick<AuthUser, 'id' | 'teacherId' | 'studentId'>): Promise<void> {
     const last = this.reminded.get(user.id) ?? 0;
     if (Date.now() - last < 5 * 60_000) return;
     this.reminded.set(user.id, Date.now());
@@ -217,7 +253,7 @@ export class NotificationsService {
     }
   }
 
-  private async studentReminders(user: AuthUser) {
+  private async studentReminders(user: Pick<AuthUser, 'id' | 'studentId'>) {
     const now = new Date();
     const soon = new Date(now.getTime() + 24 * 3600_000);
     const classIds = (
@@ -251,7 +287,7 @@ export class NotificationsService {
     }
   }
 
-  private async teacherReminders(user: AuthUser) {
+  private async teacherReminders(user: Pick<AuthUser, 'id' | 'teacherId'>) {
     const today = vnDate();
     const day = new Date(`${today}T00:00:00Z`);
     const lessons = await this.prisma.timetableEntry.findMany({

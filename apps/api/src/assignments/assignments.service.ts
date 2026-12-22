@@ -79,13 +79,19 @@ export class AssignmentsService {
 
   // ───────────────────────── Tiện ích chung ─────────────────────────
 
-  private async getOwned(user: AuthUser, id: string) {
+  /** Tùy chọn giám sát / hỏi đáp; bài chưa đặt thì dùng mặc định. */
+  async optionsOf(id: string) {
+    const o = await this.prisma.assignmentOptions.findUnique({ where: { assignmentId: id } });
+    return { monitorFocus: o?.monitorFocus ?? false, requireFull: o?.requireFull ?? false, blockCopy: o?.blockCopy ?? false, allowComments: o?.allowComments ?? true };
+  }
+
+  async getOwned(user: AuthUser, id: string) {
     const a = await this.prisma.assignment.findFirst({ where: { id, ...isAssessment } });
     if (!a || (a.teacherId !== user.teacherId && !isAdmin(user))) throw new NotFoundException('Không tìm thấy bài tập/kiểm tra');
     return a;
   }
 
-  private questionsOf(a: { questionData: Prisma.JsonValue }): AssessmentQuestion[] {
+  questionsOf(a: { questionData: Prisma.JsonValue }): AssessmentQuestion[] {
     return Array.isArray(a.questionData) ? (a.questionData as unknown as AssessmentQuestion[]) : [];
   }
 
@@ -324,6 +330,7 @@ export class AssignmentsService {
         paperLayout: (a.paperLayout as Prisma.InputJsonValue) ?? Prisma.DbNull,
       },
     });
+    await this.prisma.assignmentOptions.create({ data: { assignmentId: copy.id, ...(await this.optionsOf(id)) } });
     await this.audit.log({ actorId: user.id, action: 'assignment.duplicate', entityType: 'assignment', entityId: copy.id, metadata: { from: id }, ip: meta.ip });
     return this.get(user, copy.id);
   }
@@ -830,7 +837,7 @@ export class AssignmentsService {
     return [...new Set(ms.map((m) => m.classId))];
   }
 
-  private deadlineOf(sub: { startedAt: Date }, a: { timeLimitMinutes: number | null }, ac: { dueAt: Date | null; allowLate: boolean }): Date | null {
+  deadlineOf(sub: { startedAt: Date }, a: { timeLimitMinutes: number | null }, ac: { dueAt: Date | null; allowLate: boolean }): Date | null {
     const limits: number[] = [];
     if (a.timeLimitMinutes) limits.push(sub.startedAt.getTime() + a.timeLimitMinutes * 60_000);
     if (ac.dueAt && !ac.allowLate) limits.push(ac.dueAt.getTime());
@@ -857,6 +864,7 @@ export class AssignmentsService {
         description: a.description,
         assessmentKind: (a.assessmentKind as AssessmentKind | null) ?? null,
         className: ac.class.name,
+        classId: ac.classId,
         questionCount: this.questionsOf(a).length,
         timeLimitMinutes: a.timeLimitMinutes,
         totalPoints: Number(a.totalPoints),
@@ -890,7 +898,7 @@ export class AssignmentsService {
     }
   }
 
-  private async studentAccess(user: AuthUser, id: string) {
+  async studentAccess(user: AuthUser, id: string) {
     const classIds = await this.studentClassIds(user);
     const ac = await this.prisma.assignmentClass.findFirst({
       where: { assignmentId: id, classId: { in: classIds }, ...targetsStudent(user.studentId!), assignment: { ...isAssessment, type: { in: ['QUIZ', 'EXERCISE'] }, status: { in: ['PUBLISHED', 'CLOSED'] } } },
@@ -971,6 +979,7 @@ export class AssignmentsService {
       title: a.title,
       description: a.description,
       className: ac.class.name,
+      options: await this.optionsOf(a.id),
       assessmentKind: (a.assessmentKind as AssessmentKind | null) ?? null,
       totalPoints: Number(a.totalPoints),
       questionCount: questions.length,
