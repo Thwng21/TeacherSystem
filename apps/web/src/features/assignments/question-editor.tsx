@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowDown, ArrowUp, Bot, ClipboardPaste, Copy, Eye, FileDown, FileUp, GripVertical, History, Lightbulb, PencilLine, Plus, Redo2, Save, Scale, StickyNote, TextQuote, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bot, ClipboardPaste, Copy, Eye, FileDown, FileUp, GripVertical, History, Library, Lightbulb, PencilLine, Plus, Redo2, Save, Scale, StickyNote, TextQuote, Trash2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   ASSESSMENT_IMPORT_EXAMPLES,
@@ -43,6 +43,7 @@ import { PointsDialog } from './points-dialog';
 import { OptionImageButton, QuestionImageField, QuestionPrompt, usePasteImage, useUploadQuestionImage } from './question-image';
 import { AnswerInput, QuestionContext, QuestionHead, QuestionIntro, QuestionNote } from './question-view';
 import { NotePosPanel, NotePosToggle, notePosOf, withNotePos } from './note-position';
+import { BankPickerDialog, SaveToBankDialog } from '@/features/question-bank/bank-parts';
 import { errMsg, fmtScore } from './shared-ui';
 import { draftTime, readDraft, useLocalDraft } from '@/lib/local-draft';
 
@@ -149,7 +150,20 @@ function SectionSample({ target, onInsert }: { target: ImportTarget; onInsert: (
   );
 }
 
-function ImportDialog({ open, onClose, onImport, target }: { open: boolean; onClose: () => void; onImport: (qs: AssessmentQuestion[], r: AssessmentImportResult) => void; target?: ImportTarget | null }) {
+export function ImportDialog({
+  open,
+  onClose,
+  onImport,
+  target,
+  quiet,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onImport: (qs: AssessmentQuestion[], r: AssessmentImportResult) => void;
+  target?: ImportTarget | null;
+  /** Không báo "Đã thêm" (nơi gọi còn bước xác nhận) */
+  quiet?: boolean;
+}) {
   const file = useImportAssessmentFile();
   const [text, setText] = useState('');
   const [showEx, setShowEx] = useState(false);
@@ -162,7 +176,7 @@ function ImportDialog({ open, onClose, onImport, target }: { open: boolean; onCl
     const kinds = Object.entries(r.stats.byType)
       .map(([t, n]) => `${n} ${QUESTION_TYPE_INFO[t as AssessmentQuestionType].short.toLowerCase()}`)
       .join(', ');
-    if (!target) toast.success(`Đã thêm ${qs.length} câu: ${kinds}`);
+    if (!target && !quiet) toast.success(`Đã thêm ${qs.length} câu: ${kinds}`);
     r.warnings.slice(0, 3).forEach((w) => toast.warning(w));
     setText('');
     onClose();
@@ -799,6 +813,7 @@ export function QuestionEditor({
   promptInfo?: ExamPromptInfo;
 }) {
   const [aiOpen, setAiOpen] = useState(false);
+  const [bank, setBank] = useState<'pick' | 'save' | null>(null);
   // Bản nháp lưu tạm trên máy (lỡ tải lại trang / mất mạng): mở lại thì khôi phục
   const [draft] = useState(() => {
     const d = draftKey ? readDraft<AssessmentQuestion[]>(draftKey) : null;
@@ -1112,6 +1127,14 @@ export function QuestionEditor({
         <Button variant="secondary" size="sm" onClick={() => setImporting(true)}>
           <FileUp aria-hidden className="size-4" /> Nhập từ Word / dán đề
         </Button>
+        <Button variant="secondary" size="sm" onClick={() => setBank('pick')}>
+          <Library aria-hidden className="size-4 text-leaf-600" /> Lấy từ ngân hàng
+        </Button>
+        {qs.length > drafts && (
+          <Button variant="secondary" size="sm" onClick={() => setBank('save')} title="Cất câu của đề này để dùng lại cho các đề sau">
+            <Library aria-hidden className="size-4" /> Lưu vào ngân hàng
+          </Button>
+        )}
         {qs.length > 0 && (
           <Button variant="secondary" size="sm" onClick={() => setAiOpen(true)} title="Chép prompt mô tả đúng cấu trúc đề — dán vào ChatGPT / Gemini / Claude để AI soạn nội dung">
             <Bot aria-hidden className="size-4 text-grape-600" /> Prompt cho AI
@@ -1354,6 +1377,23 @@ export function QuestionEditor({
         onClose={() => setPasteAt(null)}
         target={pasteAt !== null && pasteAt < qs.length ? targetOf(pasteAt) : null}
         onImport={(add, r) => pasteAt !== null && pasteIntoRun(pasteAt, add, r)}
+      />
+      <BankPickerDialog
+        open={bank === 'pick'}
+        onClose={() => setBank(null)}
+        usedIds={new Set(qs.flatMap((q) => (q.bankId ? [q.bankId] : [])))}
+        onPick={(add) => {
+          const s = sec(qs[qs.length - 1]);
+          update([...qs, ...add.map((q) => (s ? ({ ...q, section: s } as AssessmentQuestion) : q))]);
+          toast.success(`Đã chèn ${add.length} câu vào cuối đề. Bấm Lưu câu hỏi để giữ.`);
+        }}
+      />
+      <SaveToBankDialog
+        open={bank === 'save'}
+        onClose={() => setBank(null)}
+        questions={qs}
+        source={promptInfo?.examName}
+        initial={{ subject: promptInfo?.subject || 'Tin học', gradeLevel: /\d+/.exec(promptInfo?.gradeLabel ?? '')?.[0] ?? '' }}
       />
       <Dialog open={aiOpen} onClose={() => setAiOpen(false)} size="lg" title="Soạn đề bằng AI" description="Prompt mô tả đúng cấu trúc đề này (các phần, số câu, dạng câu, điểm, lời dẫn) và định dạng nhập đề — AI trả về là dán vào được ngay.">
         {aiOpen && (

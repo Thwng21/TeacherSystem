@@ -15,6 +15,7 @@ import {
   Settings,
   Sparkles,
   Puzzle,
+  Library,
   Users,
   CalendarRange,
   Trophy,
@@ -51,7 +52,8 @@ export const TEACHER_NAV: NavGroup[] = [
       { label: 'Thời khóa biểu', href: '/teacher/schedule', icon: CalendarDays, tint: 'sky' },
       { label: 'Phân phối chương trình', href: '/teacher/curriculum', icon: BookMarked, tint: 'teal' },
       { label: 'Giáo án', href: '/teacher/lesson-plans', icon: BookOpenText, tint: 'leaf' },
-      { label: 'Tạo đề', href: '/teacher/exams', icon: FilePenLine, tint: 'rose', badge: 'Mới' },
+      { label: 'Tạo đề', href: '/teacher/exams', icon: FilePenLine, tint: 'rose' },
+      { label: 'Ngân hàng câu hỏi', href: '/teacher/question-bank', icon: Library, tint: 'leaf' },
     ],
   },
   {

@@ -22,6 +22,7 @@ import { LessonPlansModule } from './lesson-plans/lesson-plans.module';
 import { AssignmentsModule } from './assignments/assignments.module';
 import { FilesModule } from './files/files.module';
 import { PracticeModule } from './practice/practice.module';
+import { QuestionBankModule } from './question-bank/question-bank.module';
 import { LibraryModule } from './library/library.module';
 import { OralCheckModule } from './oral-check/oral-check.module';
 import { NotificationsModule } from './notifications/notifications.module';
@@ -59,6 +60,7 @@ import { UsersModule } from './users/users.module';
     FilesModule,
     AssignmentsModule,
     PracticeModule,
+    QuestionBankModule,
     LibraryModule,
     OralCheckModule,
     NotificationsModule,

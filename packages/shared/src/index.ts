@@ -127,3 +127,4 @@ export * from './exam-fill';
 export * from './exam-codes';
 export * from './exam-prompt';
 export * from './bell-schedule';
+export * from './question-bank';

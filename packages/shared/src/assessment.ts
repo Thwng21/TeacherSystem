@@ -61,6 +61,8 @@ interface QBase {
   noteSection?: number;
   /** Câu khung do "Tạo đề" sinh ra, thầy cô chưa soạn nội dung (tự bỏ khi sửa câu). */
   draft?: boolean;
+  /** Mã câu gốc trong ngân hàng câu hỏi (để thống kê độ khó); không gửi cho học sinh. */
+  bankId?: string;
 }
 export interface SingleChoiceQ extends QBase {
   type: 'SINGLE_CHOICE';

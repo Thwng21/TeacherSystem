@@ -16,7 +16,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider  = "postgresql"
   url       = env("DATABASE_URL")
   // Kết nối trực tiếp cho Prisma Migrate (Supabase: pooler cổng 6543 không chạy được migrate).
   // Với PostgreSQL thường, đặt DIRECT_URL bằng DATABASE_URL.
@@ -240,6 +240,8 @@ model User {
   grades              Grade[]
   attendanceChanges   AttendanceAuditLog[]
   confirmedAttendance AttendanceRecord[]      @relation("AttendanceConfirmedBy")
+  assignmentComments  AssignmentComment[]
+  pushSubscriptions   PushSubscription[]
 
   @@index([status])
   @@map("users")
@@ -409,6 +411,10 @@ model Teacher {
   assignments      Assignment[]
   questions        Question[]
   practices        PracticeExercise[]
+  seatingPlans     SeatingPlan[]
+  conductRecords   ConductRecord[]
+  parentLinks      ParentLink[]
+  sharedItems      SharedItem[]
 
   @@unique([schoolId, teacherCode])
   @@map("teachers")
@@ -426,11 +432,14 @@ model Student {
   updatedAt   DateTime  @updatedAt
   deletedAt   DateTime?
 
-  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  school            School             @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  school            School              @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   memberships       ClassMember[]
   attendanceRecords AttendanceRecord[]
   submissions       Submission[]
+  conductRecords    ConductRecord[]
+  parentLinks       ParentLink[]
+  assignmentThreads AssignmentComment[]
 
   @@unique([schoolId, studentCode])
   @@map("students")
@@ -462,6 +471,8 @@ model Class {
   assignments        AssignmentClass[]
   curricula          ClassCurriculum[]
   resourceShares     ResourceShare[]
+  seatingPlans       SeatingPlan[]
+  conductRecords     ConductRecord[]
 
   /// Không trùng tên trong cùng năm học + học kỳ (chỉ tính lớp chưa xóa): partial unique index trong migration.
   @@index([academicYearId, termId])
@@ -824,6 +835,11 @@ model TeachingJournal {
   observations     String?
   issues           String?
   nextSteps        String?
+  /// Xếp loại tiết học theo sổ đầu bài: A | B | C | D
+  rating           String?  @db.VarChar(2)
+  homework         String?
+  /// Học sinh cần lưu ý trong tiết: [{studentId, note}]
+  studentNotes     Json     @default("[]")
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -877,6 +893,8 @@ model Assignment {
   classes          AssignmentClass[]
   questions        AssignmentQuestion[]
   submissions      Submission[]
+  options          AssignmentOptions?
+  comments         AssignmentComment[]
 
   @@index([teacherId, status])
   @@index([teacherId, gameTemplate])
@@ -914,8 +932,18 @@ model Question {
   defaultPoints  Decimal      @default(1) @db.Decimal(6, 2)
   gradeLevel     Int?
   topic          String?      @db.VarChar(120)
+  subject        String       @default("Tin học") @db.VarChar(60)
+  /// Mức độ nhận thức: NB | TH | VD | VDC
+  level          String       @default("TH") @db.VarChar(8)
+  /// Dấu vân tay nội dung (đã chuẩn hóa) để phát hiện câu trùng
+  contentHash    String       @default("") @db.VarChar(64)
+  /// Nguồn: tên đề đã lấy câu này
+  source         String?      @db.VarChar(200)
+  /// Số lần đã rút vào đề và lần gần nhất (ưu tiên câu ít dùng)
+  usedCount      Int          @default(0)
+  lastUsedAt     DateTime?
   tags           String[]     @default([])
-  /// Dữ liệu theo dạng câu: FILL_BLANK {answers:[...]}, SHORT_ANSWER {accepted:[...]}…
+  /// Nội dung đầy đủ của câu (AssessmentQuestion trong packages/shared/src/assessment.ts)
   data           Json         @default("{}")
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
@@ -927,6 +955,7 @@ model Question {
   answers     SubmissionAnswer[]
 
   @@index([ownerTeacherId, gradeLevel])
+  @@index([ownerTeacherId, contentHash])
   @@index([tags], type: Gin)
   @@map("questions")
 }
@@ -977,12 +1006,13 @@ model Submission {
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
-  assignment      Assignment         @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
-  assignmentClass AssignmentClass    @relation(fields: [assignmentClassId], references: [id], onDelete: Cascade)
-  student         Student            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  assignment      Assignment             @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  assignmentClass AssignmentClass        @relation(fields: [assignmentClassId], references: [id], onDelete: Cascade)
+  student         Student                @relation(fields: [studentId], references: [id], onDelete: Cascade)
   answers         SubmissionAnswer[]
   grade           Grade?
   feedbacks       Feedback[]
+  focusEvents     SubmissionFocusEvent[]
 
   @@unique([assignmentId, studentId, attemptNo])
   @@index([assignmentClassId, status])
@@ -1017,7 +1047,7 @@ model Grade {
   submissionId String      @unique @db.Uuid
   /// NULL = chưa có điểm (vắng kiểm tra, chờ kiểm tra bù)
   score        Decimal?    @db.Decimal(6, 2)
-  maxScore    Decimal     @db.Decimal(6, 2)
+  maxScore     Decimal     @db.Decimal(6, 2)
   status       GradeStatus @default(DRAFT)
   gradedById   String?     @db.Uuid
   gradedAt     DateTime    @default(now())
@@ -1027,7 +1057,7 @@ model Grade {
   updatedAt    DateTime    @updatedAt
 
   submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
-  gradedBy  User?      @relation(fields: [gradedById], references: [id], onDelete: SetNull)
+  gradedBy   User?      @relation(fields: [gradedById], references: [id], onDelete: SetNull)
 
   @@map("grades")
 }
@@ -1295,4 +1325,174 @@ model SystemSetting {
   updatedAt DateTime @updatedAt
 
   @@map("system_settings")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MỞ RỘNG 12/2026: giám sát làm bài, hỏi đáp, phụ huynh, chỗ ngồi, nề nếp, thông báo đẩy, chia sẻ
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Tùy chọn thêm của bài (bảng riêng để không đổi bảng assignments). Không có dòng = mặc định.
+model AssignmentOptions {
+  assignmentId  String   @id @db.Uuid
+  /// Ghi lại khi học sinh rời màn hình làm bài
+  monitorFocus  Boolean  @default(false)
+  /// Yêu cầu làm bài ở chế độ toàn màn hình (nếu thiết bị hỗ trợ)
+  requireFull   Boolean  @default(false)
+  /// Chặn sao chép / dán trong trang làm bài
+  blockCopy     Boolean  @default(false)
+  /// Cho học sinh hỏi đáp dưới bài
+  allowComments Boolean  @default(true)
+  updatedAt     DateTime @updatedAt
+
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@map("assignment_options")
+}
+
+/// Một lần rời màn hình trong lúc làm bài. Dấu hiệu để giáo viên tham khảo, không phải bằng chứng gian lận.
+model SubmissionFocusEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  submissionId String   @db.Uuid
+  /// Mã do trình duyệt sinh cho từng lần rời, chống ghi trùng khi gửi lại
+  clientKey    String   @db.VarChar(40)
+  /// HIDDEN (chuyển thẻ/ứng dụng) | BLUR (bấm ra cửa sổ khác) | FULLSCREEN (thoát toàn màn hình) | PASTE
+  kind         String   @db.VarChar(16)
+  leftAt       DateTime
+  seconds      Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, clientKey])
+  @@map("submission_focus_events")
+}
+
+/// Hỏi đáp dưới bài tập: mỗi học sinh một luồng riêng với giáo viên; giáo viên có thể ghim câu trả lời cho cả lớp.
+model AssignmentComment {
+  id           String    @id @default(uuid()) @db.Uuid
+  assignmentId String    @db.Uuid
+  /// Học sinh chủ luồng hỏi đáp
+  studentId    String    @db.Uuid
+  authorId     String    @db.Uuid
+  fromTeacher  Boolean   @default(false)
+  body         String    @db.VarChar(2000)
+  /// Ghim cho mọi học sinh được giao bài cùng xem (ẩn tên người hỏi)
+  isPublic     Boolean   @default(false)
+  /// Lúc phía bên kia đã đọc
+  readAt       DateTime?
+  createdAt    DateTime  @default(now())
+  deletedAt    DateTime?
+
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student    Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  author     User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([assignmentId, studentId, createdAt])
+  @@index([studentId])
+  @@map("assignment_comments")
+}
+
+/// Đường dẫn riêng cho phụ huynh xem kết quả của một học sinh. Chỉ lưu SHA-256 của mã; không lưu thông tin phụ huynh.
+model ParentLink {
+  id           String    @id @default(uuid()) @db.Uuid
+  studentId    String    @db.Uuid
+  teacherId    String    @db.Uuid
+  tokenHash    String    @unique @db.VarChar(64)
+  /// Lời nhắn của giáo viên hiện ở đầu trang phụ huynh
+  message      String?   @db.VarChar(1000)
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  viewCount    Int       @default(0)
+  lastViewedAt DateTime?
+  createdAt    DateTime  @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+  @@index([teacherId])
+  @@map("parent_links")
+}
+
+/// Sơ đồ chỗ ngồi của lớp theo từng giáo viên (packages/shared/src/seating.ts).
+model SeatingPlan {
+  id        String   @id @default(uuid()) @db.Uuid
+  classId   String   @db.Uuid
+  teacherId String   @db.Uuid
+  name      String   @default("Sơ đồ chính") @db.VarChar(80)
+  layout    Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([classId, teacherId])
+  @@map("seating_plans")
+}
+
+/// Điểm cộng / trừ nề nếp trong giờ học.
+model ConductRecord {
+  id        String   @id @default(uuid()) @db.Uuid
+  classId   String   @db.Uuid
+  studentId String   @db.Uuid
+  teacherId String   @db.Uuid
+  points    Int
+  reason    String   @db.VarChar(120)
+  note      String?  @db.VarChar(500)
+  date      DateTime @db.Date
+  /// Các bản ghi tạo cùng một lần bấm (để hoàn tác cả nhóm)
+  batchId   String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([classId, date])
+  @@index([studentId, date])
+  @@index([batchId])
+  @@map("conduct_records")
+}
+
+/// Thiết bị đã bật thông báo đẩy (Web Push).
+model PushSubscription {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  endpoint   String    @unique
+  p256dh     String    @db.VarChar(200)
+  auth       String    @db.VarChar(100)
+  device     String?   @db.VarChar(120)
+  createdAt  DateTime  @default(now())
+  lastSentAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+/// Đề, giáo án, trò chơi giáo viên chia sẻ cho đồng nghiệp. Người nhận xem và chép về bản riêng.
+model SharedItem {
+  id          String   @id @default(uuid()) @db.Uuid
+  ownerId     String   @db.Uuid
+  /// EXAM | GAME | LESSON_PLAN
+  kind        String   @db.VarChar(16)
+  itemId      String   @db.Uuid
+  title       String   @db.VarChar(200)
+  description String?  @db.VarChar(1000)
+  subject     String   @default("Tin học") @db.VarChar(60)
+  gradeLevel  Int?
+  /// Rỗng = mọi giáo viên trong trường; có phần tử = chỉ những giáo viên này (Teacher.id)
+  teacherIds  String[] @default([]) @db.Uuid
+  copyCount   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner Teacher @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@unique([kind, itemId])
+  @@index([ownerId])
+  @@index([kind, gradeLevel])
+  @@map("shared_items")
 }

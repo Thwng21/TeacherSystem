@@ -45,6 +45,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   content: 'Nội dung',
   backup: 'Sao lưu & kho tệp',
   'question-bank': 'Ngân hàng câu hỏi',
+  matrix: 'Tạo đề từ ma trận',
   scan: 'Chấm phiếu bằng camera',
   journal: 'Nhật ký tiết dạy',
   seating: 'Sơ đồ chỗ ngồi',
