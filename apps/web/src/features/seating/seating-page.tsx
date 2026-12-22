@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Armchair, ArrowUpDown, CheckCheck, ClipboardCheck, Copy, Dices, ListOrdered, Pencil, Pin, PinOff, Plus, Printer, RotateCw, Save, Star, Trash2, Undo2, UserMinus, VenusAndMars } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { arrangeSeats, CONDUCT_PRESETS, defaultSeating, moveSeat, normalizeSeating, openSeats, rotateSeats, seatKey, SEAT_MAX_COLS, SEAT_MAX_ROWS, type SeatingLayout, type SeatStrategy } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
@@ -12,15 +13,22 @@ import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { errMsg } from '@/features/assignments/shared-ui';
 import { STATUS_INFO, STATUS_ORDER, useAttendanceDay, useSaveAttendance, type AttendanceStatus } from '@/features/attendance/api';
 import { ClassGate, ClassSelect, useClassParam } from '@/features/class-tools/class-picker';
+import { AddStudentDialog } from '@/features/classes/add-student-dialog';
+import { CredentialsSheet } from '@/features/classes/credentials-sheet';
 import { useConduct } from '@/features/conduct/api';
 import { useGivePoints } from '@/features/conduct/conduct-page';
 import { pointTone, signed } from '@/features/conduct/conduct-parts';
 import { dmy, todayYmd } from '@/features/schedule/week-utils';
 import { cn } from '@/lib/cn';
+import type { EnrollResult } from '@/types/api';
 import { useSeating, useSeatingMutations, type SeatingData, type SeatingPlanItem, type SeatingStudent } from './api';
 import { SeatGrid } from './seat-grid';
 
 type Mode = 'edit' | 'attendance' | 'points';
+
+/** Đưa một em vào ghế. Chế độ xếp chỗ tự truyền hàm riêng để còn hoàn tác được. */
+type Place = (studentId: string, key: string) => void;
+type OnAdd = (key: string, place?: Place) => void;
 
 function StudentChips({ list, selected, look, onPick }: { list: SeatingStudent[]; selected?: string | null; look?: (s: SeatingStudent) => { className?: string }; onPick: (s: SeatingStudent) => void }) {
   return (
@@ -43,7 +51,7 @@ function StudentChips({ list, selected, look, onPick }: { list: SeatingStudent[]
 
 // ───────────────────────── Xếp chỗ ─────────────────────────
 
-function Editor({ data, plan, flipped }: { data: SeatingData; plan: SeatingPlanItem; flipped: boolean }) {
+function Editor({ data, plan, flipped, onAdd }: { data: SeatingData; plan: SeatingPlanItem; flipped: boolean; onAdd: OnAdd }) {
   const { save } = useSeatingMutations(data.class.id);
   const saveRef = useRef(save.mutateAsync);
   saveRef.current = save.mutateAsync;
@@ -107,6 +115,7 @@ function Editor({ data, plan, flipped }: { data: SeatingData; plan: SeatingPlanI
       return change(normalizeSeating({ ...layout, off }, data.students.map((x) => x.id)));
     }
     if (picked && picked !== s?.id) return onDrop(picked, k);
+    if (!s) return onAdd(k, onDrop);
     setPicked(s && picked !== s.id ? s.id : null);
   };
 
@@ -151,7 +160,7 @@ function Editor({ data, plan, flipped }: { data: SeatingData; plan: SeatingPlanI
               )}
             </>
           ) : (
-            <span className="text-muted">{editOff ? 'Chạm vào ghế để bỏ hoặc thêm ghế.' : 'Kéo thả để đổi chỗ, hoặc chạm một em rồi chạm chỗ mới.'}</span>
+            <span className="text-muted">{editOff ? 'Chạm vào ghế để bỏ hoặc thêm ghế.' : 'Kéo thả để đổi chỗ, hoặc chạm một em rồi chạm chỗ mới. Bấm ghế trống để thêm học sinh.'}</span>
           )}
           <span className="ml-auto flex items-center gap-2">
             <span role="status" className={cn('text-[12.5px]', state === 'error' ? 'text-critical' : 'text-subtle')}>
@@ -177,7 +186,7 @@ function Editor({ data, plan, flipped }: { data: SeatingData; plan: SeatingPlanI
             </Button>
           </span>
         </div>
-        <SeatGrid layout={layout} students={students} flipped={flipped} selected={picked} editOff={editOff} onSeat={onSeat} onDrop={editOff ? undefined : onDrop} />
+        <SeatGrid layout={layout} students={students} flipped={flipped} selected={picked} editOff={editOff} canAdd={!editOff && !picked} onSeat={onSeat} onDrop={editOff ? undefined : onDrop} />
         {waiting.length > 0 && (
           <section className="rounded-sm border border-amber-600/30 bg-amber-100/50 p-3">
             <h2 className="mb-2 text-[13.5px] font-semibold">Chưa có chỗ ({waiting.length} em)</h2>
@@ -280,7 +289,7 @@ function Editor({ data, plan, flipped }: { data: SeatingData; plan: SeatingPlanI
 
 const CYCLE: AttendanceStatus[] = ['PRESENT', 'LATE', 'EXCUSED_ABSENT', 'UNEXCUSED_ABSENT'];
 
-function AttendanceMode({ data, plan, flipped }: { data: SeatingData; plan: SeatingPlanItem; flipped: boolean }) {
+function AttendanceMode({ data, plan, flipped, onAdd }: { data: SeatingData; plan: SeatingPlanItem; flipped: boolean; onAdd: OnAdd }) {
   const today = todayYmd();
   const [entry, setEntry] = useState<string | null>(null);
   const q = useAttendanceDay(data.class.id, today, entry);
@@ -301,8 +310,7 @@ function AttendanceMode({ data, plan, flipped }: { data: SeatingData; plan: Seat
   const students = useMemo(() => new Map(data.students.map((s) => [s.id, s])), [data.students]);
   const seated = new Set(Object.values(plan.layout.seats));
   const outside = data.students.filter((s) => !seated.has(s.id));
-  const tap = (s: SeatingStudent | null) => {
-    if (!s) return;
+  const tap = (s: SeatingStudent) => {
     const cur = marks[s.id];
     setMarks({ ...marks, [s.id]: cur ? CYCLE[(CYCLE.indexOf(cur) + 1) % CYCLE.length] : 'PRESENT' });
     setDirty(true);
@@ -376,7 +384,7 @@ function AttendanceMode({ data, plan, flipped }: { data: SeatingData; plan: Seat
         ))}
         {left > 0 && <span className="text-muted">Chưa điểm danh {left}</span>}
       </p>
-      <SeatGrid layout={plan.layout} students={students} flipped={flipped} look={look} onSeat={(_k, s) => tap(s)} />
+      <SeatGrid layout={plan.layout} students={students} flipped={flipped} look={look} canAdd onSeat={(k, s) => (s ? tap(s) : onAdd(k))} />
       {outside.length > 0 && (
         <section>
           <h2 className="mb-2 text-[13.5px] font-semibold">Chưa có trong sơ đồ</h2>
@@ -389,7 +397,7 @@ function AttendanceMode({ data, plan, flipped }: { data: SeatingData; plan: Seat
 
 // ───────────────────────── Cộng điểm trên sơ đồ ─────────────────────────
 
-function PointsMode({ data, plan, flipped }: { data: SeatingData; plan: SeatingPlanItem; flipped: boolean }) {
+function PointsMode({ data, plan, flipped, onAdd }: { data: SeatingData; plan: SeatingPlanItem; flipped: boolean; onAdd: OnAdd }) {
   const q = useConduct(data.class.id);
   const { give, pending } = useGivePoints(data.class.id);
   const [who, setWho] = useState<SeatingStudent | null>(null);
@@ -404,7 +412,7 @@ function PointsMode({ data, plan, flipped }: { data: SeatingData; plan: SeatingP
   return (
     <div className="space-y-4">
       <p className="text-[13.5px] text-muted">Chạm vào một em để cộng hoặc trừ điểm. Số trên ghế là điểm hôm nay.</p>
-      <SeatGrid layout={plan.layout} students={students} flipped={flipped} look={look} onSeat={(_k, s) => setWho(s)} />
+      <SeatGrid layout={plan.layout} students={students} flipped={flipped} look={look} canAdd onSeat={(k, s) => (s ? setWho(s) : onAdd(k))} />
       {outside.length > 0 && <StudentChips list={outside} onPick={setWho} />}
       <Dialog open={!!who} onClose={() => setWho(null)} title={who?.fullName ?? ''} description="Chọn lý do">
         <div className="flex flex-wrap gap-2">
@@ -484,6 +492,9 @@ function Workspace({ data }: { data: SeatingData }) {
   const [flipped, setFlipped] = useState(false);
   const [naming, setNaming] = useState<{ kind: 'new' | 'rename' | 'copy'; name: string } | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [adding, setAdding] = useState<{ key: string; place?: Place } | null>(null);
+  const [account, setAccount] = useState<EnrollResult['credentials'] | null>(null);
+  const qc = useQueryClient();
   const plan = data.plans.find((p) => p.id === planId) ?? data.plans[0] ?? null;
 
   const create = async (name: string, layout: SeatingLayout) => {
@@ -497,21 +508,45 @@ function Workspace({ data }: { data: SeatingData }) {
     }
   };
 
-  if (!data.students.length) return <EmptyState className="mt-8" title="Lớp chưa có học sinh" description="Thêm học sinh ở trang Lớp học rồi quay lại xếp chỗ." />;
   if (!plan)
     return (
       <EmptyState
         className="mt-8"
         icon={<Armchair aria-hidden />}
         title={`Lớp ${data.class.name} chưa có sơ đồ chỗ ngồi`}
-        description="Bắt đầu với các em ngồi theo số thứ tự, sau đó kéo thả để đổi chỗ."
+        description={
+          data.students.length
+            ? 'Bắt đầu với các em ngồi theo số thứ tự, sau đó kéo thả để đổi chỗ.'
+            : 'Lớp chưa có học sinh. Thầy cô tạo sơ đồ trống rồi bấm vào từng ghế để thêm học sinh.'
+        }
         action={
-          <Button loading={m.create.isPending} onClick={() => create('Sơ đồ chính', arrangeSeats(defaultSeating(data.students.length), data.students, 'NUMBER'))}>
+          <Button loading={m.create.isPending} onClick={() => create('Sơ đồ chính', arrangeSeats(defaultSeating(data.students.length || 40), data.students, 'NUMBER'))}>
             <Plus aria-hidden className="size-4" /> Tạo sơ đồ
           </Button>
         }
       />
     );
+
+  const onAdd: OnAdd = (key, place) => setAdding({ key, place });
+  const sit = async (to: { key: string; place?: Place }, studentId: string) => {
+    if (to.place) return to.place(studentId, to.key);
+    try {
+      await m.save.mutateAsync({ id: plan.id, layout: moveSeat(plan.layout, studentId, to.key) });
+    } catch (e) {
+      toast.error(errMsg(e, 'Chưa xếp được chỗ cho em này'));
+    }
+  };
+  const onAdded = async (to: { key: string; place?: Place }, r: EnrollResult) => {
+    if (r.credentials.length) setAccount(r.credentials);
+    // Tải lại danh sách lớp trước để ghế có tên và số thứ tự, rồi mới xếp chỗ
+    await qc.invalidateQueries({ queryKey: ['seating', data.class.id] });
+    for (const k of ['attendance', 'conduct', 'parents']) void qc.invalidateQueries({ queryKey: [k] });
+    const made = r.credentials[0] ?? r.enrolled[0];
+    if (made) await sit(to, made.studentId);
+  };
+  const taken = new Set(Object.values(plan.layout.seats));
+  const waiting = data.students.filter((s) => !taken.has(s.id));
+  const [row, col] = (adding?.key ?? '0-0').split('-').map(Number);
 
   const modes = [
     ['edit', 'Xếp chỗ', Armchair],
@@ -534,7 +569,7 @@ function Workspace({ data }: { data: SeatingData }) {
         <Button variant="secondary" onClick={() => window.print()}>
           <Printer aria-hidden className="size-4" /> In
         </Button>
-        <div className="flex items-center gap-1 lg:ml-auto">
+        <div className="flex flex-wrap items-center gap-1 lg:ml-auto">
           <Select aria-label="Sơ đồ" className="!w-auto max-w-44" value={plan.id} onChange={(e) => setPlanId(e.target.value)}>
             {data.plans.map((p) => (
               <option key={p.id} value={p.id}>
@@ -557,10 +592,38 @@ function Workspace({ data }: { data: SeatingData }) {
         </div>
       </div>
 
-      {mode === 'edit' && <Editor key={plan.id} data={data} plan={plan} flipped={flipped} />}
-      {mode === 'attendance' && <AttendanceMode data={data} plan={plan} flipped={flipped} />}
-      {mode === 'points' && <PointsMode data={data} plan={plan} flipped={flipped} />}
-      <PrintSheet data={data} plan={plan} flipped={flipped} />
+      {mode === 'edit' && <Editor key={plan.id} data={data} plan={plan} flipped={flipped} onAdd={onAdd} />}
+      {mode === 'attendance' && <AttendanceMode data={data} plan={plan} flipped={flipped} onAdd={onAdd} />}
+      {mode === 'points' && <PointsMode data={data} plan={plan} flipped={flipped} onAdd={onAdd} />}
+      {/* Đang in phiếu tài khoản thì không in kèm sơ đồ */}
+      {!account && <PrintSheet data={data} plan={plan} flipped={flipped} />}
+
+      {adding && (
+        <AddStudentDialog
+          open
+          onClose={() => setAdding(null)}
+          classId={data.class.id}
+          className={data.class.name}
+          title={`Thêm học sinh vào bàn ${row + 1}, cột ${col + 1}`}
+          intro={
+            waiting.length > 0 && (
+              <section className="mb-5 border-b border-ivory-300 pb-4">
+                <h3 className="mb-2 text-[13.5px] font-semibold">Em đã có trong lớp nhưng chưa có chỗ</h3>
+                <StudentChips
+                  list={waiting}
+                  onPick={(s) => {
+                    setAdding(null);
+                    void sit(adding, s.id);
+                  }}
+                />
+                <h3 className="mt-4 text-[13.5px] font-semibold">Hoặc thêm học sinh mới vào lớp {data.class.name}</h3>
+              </section>
+            )
+          }
+          onResult={(r) => void onAdded(adding, r)}
+        />
+      )}
+      <CredentialsSheet credentials={account} onClose={() => setAccount(null)} />
 
       <Dialog open={!!naming} onClose={() => setNaming(null)} size="sm" title={naming?.kind === 'rename' ? 'Đổi tên sơ đồ' : 'Sơ đồ mới'}>
         {naming && (

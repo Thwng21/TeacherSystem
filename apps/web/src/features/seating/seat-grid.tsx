@@ -29,6 +29,7 @@ export function SeatGrid({
   look,
   selected,
   editOff,
+  canAdd,
   onSeat,
   onDrop,
 }: {
@@ -39,6 +40,8 @@ export function SeatGrid({
   look?: (s: SeatingStudent) => SeatLook;
   selected?: string | null;
   editOff?: boolean;
+  /** Chạm ghế trống sẽ mở hộp thêm học sinh */
+  canAdd?: boolean;
   onSeat: (key: string, student: SeatingStudent | null) => void;
   onDrop?: (studentId: string, key: string) => void;
 }) {
@@ -123,7 +126,7 @@ export function SeatGrid({
                         type="button"
                         data-seat={off ? undefined : k}
                         aria-pressed={s ? selected === s.id : undefined}
-                        aria-label={s ? `${s.fullName}, bàn ${r + 1}, cột ${c + 1}${st?.label ? `, ${st.label}` : ''}` : `${off ? 'Không có ghế' : 'Ghế trống'}, bàn ${r + 1}, cột ${c + 1}`}
+                        aria-label={s ? `${s.fullName}, bàn ${r + 1}, cột ${c + 1}${st?.label ? `, ${st.label}` : ''}` : `${off ? 'Không có ghế' : 'Ghế trống'}, bàn ${r + 1}, cột ${c + 1}${canAdd && !off ? ', bấm để thêm học sinh' : ''}`}
                         onPointerDown={s ? grab(s.id) : undefined}
                         onClick={() => {
                           if (moved.current) return;
@@ -152,7 +155,10 @@ export function SeatGrid({
                         ) : off ? (
                           <Plus aria-hidden className="size-4" />
                         ) : (
-                          <span className="text-[12px]">Trống</span>
+                          <span className="flex flex-col items-center text-[12px] leading-4">
+                            {canAdd && !drag && <Plus aria-hidden className="size-4" />}
+                            {canAdd && !drag ? 'Thêm' : 'Trống'}
+                          </span>
                         )}
                       </button>
                     )}

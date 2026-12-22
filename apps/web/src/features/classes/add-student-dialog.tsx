@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -35,12 +35,17 @@ export function AddStudentDialog({
   onClose,
   classId,
   className,
+  title,
+  intro,
   onResult,
 }: {
   open: boolean;
   onClose: () => void;
   classId: string;
   className: string;
+  title?: string;
+  /** Nội dung đặt trên biểu mẫu */
+  intro?: ReactNode;
   onResult: (r: EnrollResult) => void;
 }) {
   const add = useAddStudent(classId);
@@ -75,7 +80,7 @@ export function AddStudentDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={`Thêm học sinh vào lớp ${className}`}
+      title={title ?? `Thêm học sinh vào lớp ${className}`}
       description="Hệ thống tạo tài khoản và mật khẩu tạm cho học sinh mới. Chỉ thu thập thông tin cần cho việc dạy học."
       dismissible={!add.isPending}
       footer={
@@ -89,6 +94,7 @@ export function AddStudentDialog({
         </>
       }
     >
+      {intro}
       <form id="add-student" onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
         <Field label="Họ và tên" error={errors.fullName?.message} required className="sm:col-span-2">
           {(p) => <Input {...p} {...form.register('fullName')} autoComplete="off" />}
