@@ -131,6 +131,7 @@ export * from './exam-prompt';
 export * from './bell-schedule';
 export * from './question-bank';
 export * from './omr';
+export * from './student-search';
 export * from './conduct';
 export * from './seating';
 export * from './groups';

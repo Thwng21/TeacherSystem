@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Camera, CameraOff, Check, ImageUp, Printer, ScanLine, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, Camera, CameraOff, Check, ImageUp, ListChecks, Presentation, Printer, ScanLine, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   gradeSheet,
@@ -14,9 +14,9 @@ import {
   rgbaToGray,
   scaleScore,
   scanOmr,
+  searchStudents,
   totalRawPoints,
   type AnswerSheet,
-  type AssessmentQuestion,
   type OmrRead,
   type OmrSheet,
 } from '@teacheros/shared';
@@ -28,8 +28,13 @@ import { PageHeader, SectionRule } from '@/components/ui/page';
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { cn } from '@/lib/cn';
 import type { AssignmentDetail } from '@/types/assessment';
+import { AnswerEdit } from './answer-edit';
 import { useAssignment, useSaveScans, useScans, type ScanRow, type ScanRowInput } from './api';
+import { A4_RATIO, cameraError, FrameOverlay, frameRect } from './scan-frame';
 import { ClassPills, errMsg, fmtScore, scoreTone } from './shared-ui';
+import { DrawBoard, type BoardPage } from './draw-board';
+import { StudentPicker, StudentSearchBox } from './student-picker';
+import { examPage, photoPage, studentPages } from './teach-pages';
 
 const MAX_SIDE = 1400;
 
@@ -46,6 +51,8 @@ interface Entry {
   /** Ảnh phiếu đã thu nhỏ (chỉ nằm trong bộ nhớ trình duyệt) */
   image: string;
   number: string;
+  /** Em chọn sẵn khác với số phiếu đã tô: tên em theo số phiếu */
+  clash: string;
 }
 
 let seq = 0;
@@ -103,47 +110,6 @@ function beep(ok: boolean) {
   navigator.vibrate?.(ok ? 60 : [60, 60, 60]);
 }
 
-/** Sửa câu trả lời của một câu khi máy đọc sai hoặc học sinh tô không rõ. */
-function AnswerEdit({ q, value, onChange }: { q: AssessmentQuestion; value: AnswerSheet[string]; onChange: (v: AnswerSheet[string]) => void }) {
-  const chip = (on: boolean) => cn('grid size-8 place-items-center rounded-full border text-[13px] font-semibold', on ? 'border-navy-900 bg-navy-900 text-white' : 'border-ivory-300 bg-white text-muted hover:border-navy-300');
-  if (q.type === 'SINGLE_CHOICE' || q.type === 'MULTIPLE_CHOICE') {
-    const picked = Array.isArray(value) ? (value as number[]) : typeof value === 'number' ? [value] : [];
-    return (
-      <div className="flex flex-wrap gap-1">
-        {q.options.map((_, i) => (
-          <button
-            key={i}
-            type="button"
-            aria-pressed={picked.includes(i)}
-            className={chip(picked.includes(i))}
-            onClick={() => onChange(q.type === 'SINGLE_CHOICE' ? (picked.includes(i) ? null : i) : picked.includes(i) ? picked.filter((x) => x !== i) : [...picked, i].sort())}
-          >
-            {String.fromCharCode(65 + i)}
-          </button>
-        ))}
-      </div>
-    );
-  }
-  if (q.type === 'TRUE_FALSE') {
-    const arr = (Array.isArray(value) ? value : q.statements.map(() => null)) as (boolean | null)[];
-    return (
-      <div className="flex flex-wrap gap-x-3 gap-y-1">
-        {q.statements.map((_, i) => (
-          <span key={i} className="inline-flex items-center gap-1 text-[13px]">
-            {String.fromCharCode(97 + i)})
-            {[true, false].map((v) => (
-              <button key={String(v)} type="button" aria-pressed={arr[i] === v} aria-label={v ? 'Đúng' : 'Sai'} className={chip(arr[i] === v)} onClick={() => onChange(q.statements.map((__, k) => (k === i ? (arr[i] === v ? null : v) : (arr[k] ?? null))))}>
-                {v ? 'Đ' : 'S'}
-              </button>
-            ))}
-          </span>
-        ))}
-      </div>
-    );
-  }
-  return <Input aria-label="Đáp án" className="!h-9 max-w-28" value={typeof value === 'string' ? value : ''} maxLength={20} onChange={(e) => onChange(e.target.value)} />;
-}
-
 function Review({
   entry,
   a,
@@ -152,6 +118,7 @@ function Review({
   saving,
   onSave,
   onSkip,
+  onTeach,
 }: {
   entry: Entry;
   a: AssignmentDetail;
@@ -160,6 +127,7 @@ function Review({
   saving: boolean;
   onSave: (r: ScanRowInput) => void;
   onSkip: () => void;
+  onTeach: (p: BoardPage[]) => void;
 }) {
   const [studentId, setStudentId] = useState(entry.studentId);
   const [code, setCode] = useState<number | null>(entry.code);
@@ -190,32 +158,29 @@ function Review({
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <div className="min-w-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={entry.image} alt="Ảnh phiếu đã quét" className="max-h-[70vh] w-full rounded-sm border border-ivory-300 bg-ivory-100 object-contain" />
+        <img src={entry.image} alt="Ảnh phiếu đã quét" className="max-h-[34vh] w-full rounded-sm border border-ivory-300 bg-ivory-100 object-contain lg:max-h-[70vh]" />
         <p className="mt-1.5 text-[12.5px] text-muted">Vòng xanh: tô đúng. Vòng đỏ: tô sai. Nét đứt: đáp án đúng học sinh không tô.</p>
+        <Button size="sm" variant="secondary" className="mt-2" onClick={() => onTeach([photoPage(entry.image, `${a.id}:q${entry.key}`, row?.fullName ?? ''), examPage(a, a.paperLayout, { code: m.code, questions: m.questions })])}>
+          <Presentation aria-hidden className="size-4" /> Chiếu và vẽ giảng bài
+        </Button>
       </div>
       <div className="min-w-0 space-y-4">
         <div className="flex items-end justify-between gap-3">
-          <p className="text-[13px] text-muted">
-            {m.ids.filter((id) => grade.items[id].correct).length}/{m.ids.length} câu trên phiếu đúng hoàn toàn
+          <p className="text-[15px]">
+            Đúng <b className="tabular text-[20px] text-positive">{m.ids.filter((id) => grade.items[id].correct).length}</b>/{m.ids.length} câu
           </p>
           <p className={cn('tabular font-serif text-[34px] font-bold leading-none', scoreTone(score, a.totalPoints))}>
             {fmtScore(score)}
             <span className="text-[16px] text-subtle">/{a.totalPoints}</span>
           </p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Học sinh" error={!studentId ? `Không nhận ra số phiếu ${entry.number}, hãy chọn tên` : undefined}>
-            {(p) => (
-              <Select {...p} value={studentId} onChange={(e) => setStudentId(e.target.value)}>
-                <option value="">Chọn học sinh</option>
-                {rows.map((r) => (
-                  <option key={r.studentId} value={r.studentId}>
-                    {r.fullName} {r.scan ? '(đã quét)' : ''}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
+        {entry.clash && studentId === entry.studentId && (
+          <p className="rounded-xs bg-warning-soft px-3 py-2 text-[13px] text-warning">
+            Số phiếu {entry.number} là của {entry.clash}, khác với học sinh đã chọn. Kiểm tra lại trước khi lưu.
+          </p>
+        )}
+        <div className={cn('grid gap-3', sheet.codeDigits > 0 && 'sm:grid-cols-2')}>
+          <StudentPicker rows={rows} value={studentId} onChange={setStudentId} error={!studentId ? `Không nhận ra số phiếu ${entry.number}, hãy tìm theo mã hoặc tên` : undefined} />
           {sheet.codeDigits > 0 && (
             <Field label="Mã đề" error={!entry.codeKnown && code === entry.code ? 'Không đọc được mã đề, hãy chọn đúng mã' : undefined}>
               {(p) => (
@@ -310,7 +275,7 @@ function Review({
             disabled={!studentId || bad || (sheet.codeDigits > 0 && !sheet.map.some((x) => x.code === code))}
             onClick={() => onSave({ studentId, code: m.code, answers, manual: Object.fromEntries(Object.entries(parsed).filter(([, v]) => v !== null)) as Record<string, number> })}
           >
-            <Check aria-hidden className="size-4" /> Lưu và quét tiếp
+            <Check aria-hidden className="size-4" /> Lưu điểm và quét tiếp
           </Button>
           <Button variant="ghost" disabled={saving} onClick={onSkip}>
             Bỏ phiếu này
@@ -321,7 +286,42 @@ function Review({
   );
 }
 
-function Scanner({ a, classId, sheet, rows, className }: { a: AssignmentDetail; classId: string; sheet: OmrSheet; rows: ScanRow[]; className: string }) {
+/** Cả lớp: ai đã có điểm, tìm nhanh theo mã học sinh. */
+function RosterPanel({ a, rows, className, onTeach }: { a: AssignmentDetail; rows: ScanRow[]; className: string; onTeach: (r: ScanRow) => void }) {
+  const [find, setFind] = useState('');
+  const done = rows.filter((r) => r.score !== null).length;
+  const shown = searchStudents(rows, find);
+  return (
+    <section className="min-w-0">
+      <SectionRule title={`Lớp ${className}`} aside={`${done}/${rows.length} có điểm`} />
+      <div aria-hidden className="mb-3 h-2 overflow-hidden rounded-full bg-ivory-200">
+        <div className="h-full bg-leaf-600 transition-[width]" style={{ width: `${rows.length ? (done / rows.length) * 100 : 0}%` }} />
+      </div>
+      <StudentSearchBox value={find} onChange={setFind} className="mb-3" />
+      <ul className="max-h-[70vh] divide-y divide-ivory-200 overflow-y-auto rounded-sm border border-ivory-300 bg-white">
+        {shown.map((r) => (
+          <li key={r.studentId} className="flex items-center gap-2 px-3 py-2">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px]">{r.fullName}</span>
+              <span className="tabular block truncate text-[12px] text-subtle">
+                {r.studentCode} · {r.scan ? `Chấm bằng camera${r.scan.code ? `, mã ${r.scan.code}` : ''}` : r.absent ? 'Vắng' : r.score !== null ? 'Điểm nhập tay' : 'Chưa chấm'}
+              </span>
+            </span>
+            {r.scan?.pending ? <Badge tone="warning">Chờ chấm tay</Badge> : <b className={cn('tabular font-serif text-[19px]', scoreTone(r.score, a.totalPoints))}>{fmtScore(r.score)}</b>}
+            {r.scan && (
+              <Button size="sm" variant="ghost" className="px-2" aria-label={`Chiếu bài của ${r.fullName}`} title="Chiếu bài và vẽ giảng" onClick={() => onTeach(r)}>
+                <Presentation aria-hidden className="size-4" />
+              </Button>
+            )}
+          </li>
+        ))}
+        {!shown.length && <li className="px-3 py-4 text-[13.5px] text-muted">Không có học sinh nào khớp</li>}
+      </ul>
+    </section>
+  );
+}
+
+function Scanner({ a, classId, sheet, rows, onTeach, onPhoto }: { a: AssignmentDetail; classId: string; sheet: OmrSheet; rows: ScanRow[]; onTeach: (p: BoardPage[]) => void; onPhoto: (studentId: string, image: string) => void }) {
   const save = useSaveScans(a.id, classId);
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
@@ -329,10 +329,19 @@ function Scanner({ a, classId, sheet, rows, className }: { a: AssignmentDetail; 
   const files = useRef<HTMLInputElement>(null);
   const [on, setOn] = useState(false);
   const [hint, setHint] = useState('');
+  const [found, setFound] = useState(false);
+  const [size, setSize] = useState({ w: 4, h: 3 });
   const [auto, setAuto] = useState(true);
   const [queue, setQueue] = useState<Entry[]>([]);
   const [last, setLast] = useState<{ name: string; score: number | null } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [target, setTarget] = useState('');
+  // Chỉ áp dụng cho một phiếu kế tiếp, kể cả khi tải nhiều ảnh một lúc
+  const targetRef = useRef('');
+  const aim = useCallback((id: string) => {
+    targetRef.current = id;
+    setTarget(id);
+  }, []);
   const numbers = useMemo(() => new Map([...omrNumbers(rows)].map(([id, n]) => [n, id])), [rows]);
 
   const store = useCallback(
@@ -351,25 +360,32 @@ function Scanner({ a, classId, sheet, rows, className }: { a: AssignmentDetail; 
       const found = omrCode(sheet, read.code);
       const code = found === undefined ? (sheet.map.length === 1 ? sheet.map[0].code : null) : found;
       const codeKnown = found !== undefined || sheet.map.length === 1;
-      const studentId = numbers.get(read.number) ?? '';
+      const bySheet = numbers.get(read.number) ?? '';
+      const studentId = targetRef.current || bySheet;
+      const clash = bySheet && bySheet !== studentId ? (rows.find((r) => r.studentId === bySheet)?.fullName ?? '') : '';
+      aim('');
       const { answers, review } = omrAnswers(sheet, read.marks, code, read.doubtful);
       const row = rows.find((r) => r.studentId === studentId);
-      const clear = !!studentId && codeKnown && !Object.keys(review).length && !sheet.manualIds.length && row?.score === null;
+      const clear = !!studentId && !clash && codeKnown && !Object.keys(review).length && !sheet.manualIds.length && row?.score === null;
+      if (codeKnown) annotate(cv, sheet, read, code);
+      const image = cv.toDataURL('image/jpeg', 0.72);
       if (auto && clear) {
         try {
           const x = await store({ studentId, code, answers });
+          onPhoto(studentId, image);
           beep(true);
-          toast.success(`${x.fullName}: ${fmtScore(x.score)} điểm`);
+          const m = sheet.map.find((y) => y.code === code) ?? sheet.map[0];
+          const g = gradeSheet(m.questions, answers);
+          toast.success(`${x.fullName}: đúng ${m.ids.filter((id) => g.items[id].correct).length}/${m.ids.length} câu, ${fmtScore(x.score)} điểm`);
           return;
         } catch (e) {
           toast.error(errMsg(e, 'Không lưu được, phiếu được giữ lại để lưu sau'));
         }
       }
-      if (codeKnown) annotate(cv, sheet, read, code);
       beep(false);
-      setQueue((q) => [...q, { key: ++seq, studentId, code, codeKnown, marks: read.marks, doubtful: read.doubtful, answers, review, image: cv.toDataURL('image/jpeg', 0.72), number: read.number }]);
+      setQueue((q) => [...q, { key: ++seq, studentId, code, codeKnown, marks: read.marks, doubtful: read.doubtful, answers, review, image, number: read.number, clash }]);
     },
-    [auto, numbers, rows, sheet, store],
+    [aim, auto, numbers, onPhoto, rows, sheet, store],
   );
 
   // Vòng quét chỉ khởi động lại khi bật/tắt camera; hàm nhận phiếu luôn là bản mới nhất
@@ -397,6 +413,7 @@ function Scanner({ a, classId, sheet, rows, className }: { a: AssignmentDetail; 
       if (v && v.videoWidth && !pausedRef.current) {
         const ctx = drawScaled(v, v.videoWidth, v.videoHeight, cv);
         const read = scanOmr(rgbaToGray(ctx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height), sheet);
+        setFound(read.ok);
         if (!read.ok) {
           previous = '';
           if (++missing > 4) done = '';
@@ -437,7 +454,7 @@ function Scanner({ a, classId, sheet, rows, className }: { a: AssignmentDetail; 
     try {
       const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } } });
       stream.current = s;
-      setHint('Đưa cả tờ phiếu vào khung hình');
+      setHint('Canh tờ phiếu vừa khung chữ nhật');
       setOn(true);
       requestAnimationFrame(() => {
         if (!video.current) return;
@@ -445,8 +462,7 @@ function Scanner({ a, classId, sheet, rows, className }: { a: AssignmentDetail; 
         void video.current.play().catch(() => {});
       });
     } catch (e) {
-      const n = (e as DOMException).name;
-      toast.error(n === 'NotAllowedError' ? 'Camera đang bị chặn. Bấm biểu tượng ổ khóa cạnh địa chỉ trang để cho phép.' : n === 'NotFoundError' ? 'Thiết bị này không có camera.' : 'Không mở được camera. Đóng ứng dụng khác đang dùng camera rồi thử lại.');
+      toast.error(cameraError(e));
     }
   };
 
@@ -471,17 +487,19 @@ function Scanner({ a, classId, sheet, rows, className }: { a: AssignmentDetail; 
   };
 
   const entry = queue[0];
-  const scanned = rows.filter((r) => r.scan).length;
   return (
-    <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_380px]">
+    <div>
       <section className="min-w-0">
+        <div className="mb-4">
+          <StudentPicker rows={rows} value={target} onChange={aim} label="Chấm cho học sinh (bỏ trống nếu trên phiếu đã tô số phiếu)" />
+        </div>
         <div className="relative overflow-hidden rounded-sm bg-navy-950">
-          <video ref={video} playsInline muted className={cn('max-h-[68vh] min-h-72 w-full object-contain', !on && 'hidden')} />
+          <div className={cn('relative mx-auto', !on && 'hidden')} style={{ width: `min(100%, ${(70 * size.w) / size.h}dvh)`, aspectRatio: `${size.w} / ${size.h}` }}>
+            <video ref={video} playsInline muted className="size-full" onLoadedMetadata={(e) => setSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} />
+            <FrameOverlay rect={frameRect(size.w, size.h, A4_RATIO)} vw={size.w} vh={size.h} sides={[found, found, found, found]} />
+          </div>
           {on ? (
             <>
-              <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
-                <div className="aspect-[210/297] h-[88%] rounded-sm border-2 border-dashed border-sun-500/80" />
-              </div>
               <p role="status" className="absolute inset-x-3 bottom-3 rounded-xs bg-navy-950/85 px-3 py-2 text-center text-[14px] font-medium text-ivory-50">
                 {paused ? 'Đang chờ thầy cô xem lại phiếu' : hint}
               </p>
@@ -489,7 +507,7 @@ function Scanner({ a, classId, sheet, rows, className }: { a: AssignmentDetail; 
           ) : (
             <div className="flex min-h-72 flex-col items-center justify-center gap-4 px-6 py-12 text-center text-ivory-50">
               <ScanLine aria-hidden className="size-12 text-sun-500" />
-              <p className="max-w-md text-[15px] text-ivory-50/85">Đặt phiếu trên mặt bàn, đủ sáng, thấy rõ cả bốn ô đen ở góc. Máy tự nhận phiếu, không cần bấm chụp.</p>
+              <p className="max-w-md text-[15px] text-ivory-50/85">Canh tờ phiếu vào khung chữ nhật, đủ sáng, thấy rõ cả bốn ô đen ở góc. Máy tự nhận phiếu, không cần bấm chụp.</p>
               <Button className="!bg-sun-500 !text-navy-950 hover:!bg-sun-100" onClick={start}>
                 <Camera aria-hidden className="size-4" /> Mở camera
               </Button>
@@ -533,33 +551,6 @@ function Scanner({ a, classId, sheet, rows, className }: { a: AssignmentDetail; 
         </p>
       </section>
 
-      <section className="min-w-0">
-        <SectionRule title={`Lớp ${className}`} aside={`${scanned}/${rows.length} phiếu`} />
-        <div aria-hidden className="mb-3 h-2 overflow-hidden rounded-full bg-ivory-200">
-          <div className="h-full bg-leaf-600 transition-[width]" style={{ width: `${rows.length ? (scanned / rows.length) * 100 : 0}%` }} />
-        </div>
-        <ul className="divide-y divide-ivory-200 rounded-sm border border-ivory-300 bg-white">
-          {rows.map((r) => (
-            <li key={r.studentId} className="flex items-center gap-2 px-3 py-2">
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px]">{r.fullName}</span>
-                <span className="text-[12px] text-subtle">
-                  {r.scan ? `Đã quét${r.scan.code ? `, mã ${r.scan.code}` : ''}` : r.absent ? 'Vắng' : r.score !== null ? 'Điểm nhập tay' : 'Chưa có phiếu'}
-                </span>
-              </span>
-              {r.scan?.pending ? (
-                <Badge tone="warning">Chờ chấm tay</Badge>
-              ) : (
-                <b className={cn('tabular font-serif text-[19px]', scoreTone(r.score, a.totalPoints))}>{fmtScore(r.score)}</b>
-              )}
-            </li>
-          ))}
-        </ul>
-        <Link href={`/teacher/assignments/${a.id}`} className={buttonClass('primary', 'md', 'mt-4 w-full')}>
-          Xem bảng điểm và trả bài
-        </Link>
-      </section>
-
       <Dialog open={!!entry} onClose={() => {}} dismissible={false} size="xl" title="Xem lại phiếu" description={queue.length > 1 ? `Còn ${queue.length} phiếu đang chờ xem lại` : undefined}>
         {entry && (
           <Review
@@ -569,10 +560,12 @@ function Scanner({ a, classId, sheet, rows, className }: { a: AssignmentDetail; 
             sheet={sheet}
             rows={rows}
             saving={save.isPending}
+            onTeach={onTeach}
             onSkip={() => setQueue((q) => q.slice(1))}
             onSave={async (r) => {
               try {
                 const x = await store(r);
+                onPhoto(r.studentId, entry.image);
                 toast.success(x.score === null ? `Đã lưu phiếu của ${x.fullName}, chờ điểm chấm tay` : `${x.fullName}: ${fmtScore(x.score)} điểm`);
                 setQueue((q) => q.slice(1));
               } catch (e) {
@@ -589,6 +582,15 @@ function Scanner({ a, classId, sheet, rows, className }: { a: AssignmentDetail; 
 export function OmrScanPage({ id }: { id: string }) {
   const q = useAssignment(id);
   const [classId, setClassId] = useState<string | null>(null);
+  const [board, setBoard] = useState<BoardPage[] | null>(null);
+  // Ảnh phiếu đã lưu trong phiên này, chỉ ở bộ nhớ trình duyệt; giữ 60 tấm gần nhất cho nhẹ máy
+  const photos = useRef(new Map<string, string>());
+  const keepPhoto = useCallback((studentId: string, image: string) => {
+    const m = photos.current;
+    m.delete(studentId);
+    m.set(studentId, image);
+    if (m.size > 60) m.delete(m.keys().next().value!);
+  }, []);
   const cls = classId ?? q.data?.classes[0]?.id ?? null;
   const scans = useScans(id, cls);
   const sheet = useMemo(() => (q.data ? omrSheet(omrVersions(q.data.questions, q.data.paperLayout, q.data.id), q.data.paperLayout) : null), [q.data]);
@@ -596,7 +598,15 @@ export function OmrScanPage({ id }: { id: string }) {
   if (!q.data || !sheet) return <ListSkeleton rows={6} />;
   const a = q.data;
   const problem =
-    a.mode !== 'PAPER' ? 'Chỉ bài kiểm tra trên giấy mới chấm bằng phiếu. Bài làm trên máy đã được chấm tự động.' : !a.classes.length ? 'Hãy giao bài cho lớp trước khi chấm.' : sheet.error;
+    a.mode !== 'PAPER'
+      ? { title: 'Bài này không cần chấm bằng camera', text: 'Chỉ bài kiểm tra trên giấy mới chấm từ ảnh. Bài làm trên máy đã được chấm tự động.', tab: null, link: '' }
+      : !a.questions.length
+        ? { title: 'Bài chưa có đề và đáp án', text: 'Máy chấm theo đáp án của đề. Hãy nhập câu hỏi kèm đáp án đúng, hoặc nhập đề từ tệp Word, rồi quay lại đây.', tab: 'questions', link: 'Nhập đề và đáp án' }
+        : !a.classes.length
+          ? { title: 'Bài chưa giao cho lớp nào', text: 'Hãy giao bài cho lớp để có danh sách học sinh nhận điểm.', tab: 'assign', link: 'Giao cho lớp' }
+          : sheet.error
+            ? { title: 'Đề này không dùng được phiếu tô', text: sheet.error, tab: 'questions', link: 'Xem câu hỏi' }
+            : null;
   return (
     <div>
       <PageHeader
@@ -605,17 +615,34 @@ export function OmrScanPage({ id }: { id: string }) {
             <ArrowLeft aria-hidden className="size-3.5" /> {a.title}
           </Link>
         }
-        title="Chấm phiếu bằng camera"
+        title="Chấm trắc nghiệm bằng camera"
         actions={
           !problem && (
+            <>
+            <Button variant="secondary" onClick={() => setBoard([examPage(a, a.paperLayout)])}>
+              <Presentation aria-hidden className="size-4" /> Chiếu đề
+            </Button>
             <Link href={`/teacher/assignments/${id}/sheet`} className={buttonClass('secondary')}>
               <Printer aria-hidden className="size-4" /> In phiếu trả lời
             </Link>
+            </>
           )
         }
       />
       {problem ? (
-        <EmptyState className="mt-6" icon={<ScanLine aria-hidden />} title="Chưa chấm được bằng phiếu" description={problem} />
+        <EmptyState
+          className="mt-6"
+          icon={<ScanLine aria-hidden />}
+          title={problem.title}
+          description={problem.text}
+          action={
+            problem.tab && (
+              <Link href={`/teacher/assignments/${id}?tab=${problem.tab}`} className={buttonClass('primary')}>
+                <ListChecks aria-hidden className="size-4" /> {problem.link}
+              </Link>
+            )
+          }
+        />
       ) : (
         <div className="mt-6 space-y-5">
           {a.classes.length > 1 && <ClassPills classes={a.classes} value={cls} onChange={setClassId} />}
@@ -624,10 +651,19 @@ export function OmrScanPage({ id }: { id: string }) {
           ) : scans.isPending ? (
             <ListSkeleton rows={6} />
           ) : (
-            <Scanner key={cls} a={a} classId={cls!} sheet={sheet} rows={scans.data.rows} className={scans.data.class.name} />
+            <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_380px]">
+              <Scanner key={cls} a={a} classId={cls!} sheet={sheet} rows={scans.data.rows} onTeach={setBoard} onPhoto={keepPhoto} />
+              <RosterPanel
+                a={a}
+                rows={scans.data.rows}
+                className={scans.data.class.name}
+                onTeach={(r) => setBoard(studentPages(a, sheet, r, scans.data.class.name, omrNumbers(scans.data.rows).get(r.studentId), photos.current.get(r.studentId)))}
+              />
+            </div>
           )}
         </div>
       )}
+      {board && <DrawBoard pages={board} title="Bảng giảng bài" onClose={() => setBoard(null)} />}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
-import { gameItemCount, type GameData, type GameTemplate } from '@teacheros/shared';
+import { gameItemCount, type GameData, type GameTemplate, withoutSignatures } from '@teacheros/shared';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { AuditService } from '../audit/audit.service';
@@ -333,7 +333,7 @@ export class SharedItemsService {
           gameTemplate: w.gameTemplate,
           gameData: (w.gameData as Prisma.InputJsonValue) ?? Prisma.DbNull,
           questionData: (withoutBankId(w.questionData) as Prisma.InputJsonValue) ?? Prisma.DbNull,
-          paperLayout: (w.paperLayout as Prisma.InputJsonValue) ?? Prisma.DbNull,
+          paperLayout: (withoutSignatures(w.paperLayout) as Prisma.InputJsonValue) ?? Prisma.DbNull,
         },
       });
       copyId = c.id;

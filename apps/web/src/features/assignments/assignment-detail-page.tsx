@@ -223,11 +223,13 @@ export function AssignmentDetailPage({ id }: { id: string }) {
                 <MonitorDot aria-hidden className="size-4" /> Theo dõi
               </Link>
             )}
-            {!online && a.questions.length > 0 && (
+            {!online && (
               <>
-                <Link href={`/teacher/assignments/${a.id}/sheet`} className={buttonClass('secondary')}>
-                  <ClipboardList aria-hidden className="size-4" /> Phiếu trả lời
-                </Link>
+                {a.questions.length > 0 && (
+                  <Link href={`/teacher/assignments/${a.id}/sheet`} className={buttonClass('secondary')}>
+                    <ClipboardList aria-hidden className="size-4" /> Phiếu trả lời
+                  </Link>
+                )}
                 <Link href={`/teacher/assignments/${a.id}/scan`} className={buttonClass('primary')}>
                   <ScanLine aria-hidden className="size-4" /> Chấm bằng camera
                 </Link>

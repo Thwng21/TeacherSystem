@@ -21,6 +21,7 @@ import {
   type EditStyle,
   type ExamGroup,
   type PaperLayout,
+  type PaperSignature,
   type PartKey,
   noteParts,
   noteStarts,
@@ -65,6 +66,37 @@ function useSx() {
     const css = editStyleCss(s) as CSSProperties;
     return inline && editStyleBoxed(s) ? { padding: '1pt 3pt', ...css } : css;
   };
+}
+
+/** Chữ ký trên tờ đề: `selected` chỉ dùng ở bản xem trước đang chỉnh. */
+const SignCtx = createContext<{ list: PaperSignature[]; selected?: string }>({ list: [] });
+/** Chiều cao cả chữ ký lẫn dòng tên, mm */
+const signHeight = (s: PaperSignature) => s.w * s.ratio + (s.name ? 7 : 0);
+
+/** Mốc cao 0 trong nội dung đề; chữ ký gắn vào mốc và nằm nổi trên chữ (xem PaperSignature). */
+function SignAnchor({ at }: { at: string }) {
+  const { list, selected } = useContext(SignCtx);
+  return (
+    <div data-sig-at={at} style={{ position: 'relative', height: 0 }}>
+      {list
+        .filter((s) => s.at === at)
+        .map((s) => (
+          <div key={s.id} data-sig={s.id} data-sig-on={selected === s.id ? '' : undefined} style={{ position: 'absolute', left: `${s.x}mm`, top: `${s.y}mm`, width: `${s.w}mm`, zIndex: 3, lineHeight: 1.2 }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={questionImageUrl(s.fileId)} alt={s.name ? `Chữ ký ${s.name}` : 'Chữ ký'} draggable={false} style={{ display: 'block', width: `${s.w}mm`, height: `${(s.w * s.ratio).toFixed(2)}mm`, maxWidth: 'none' }} />
+            {s.name && <p style={{ margin: '1mm 0 0', display: 'flex', justifyContent: 'center', whiteSpace: 'nowrap', fontWeight: 'bold', fontFamily: '"Times New Roman", Times, serif', fontSize: '12pt', color: '#000', pointerEvents: 'none' }}>{s.name}</p>}
+            {selected === s.id && <span data-sig-handle="" />}
+          </div>
+        ))}
+    </div>
+  );
+}
+
+/** Chừa đủ giấy trắng cho chữ ký ở cuối trang (chữ ký nằm nổi nên tự nó không chiếm chỗ). */
+function SignSpace({ at, less = 0 }: { at: string; less?: number }) {
+  const { list } = useContext(SignCtx);
+  const h = Math.max(0, ...list.filter((s) => s.at === at).map((s) => s.y + signHeight(s) + 2 - less));
+  return h ? <div style={{ height: `${h.toFixed(1)}mm` }} /> : null;
 }
 
 /** Ảnh trong đề in: cỡ theo % bề rộng vùng chữ khổ A4 (~640px), có thuộc tính width để Word hiểu đúng cỡ. */
@@ -643,6 +675,7 @@ function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQue
               {title && <WorksheetBar title={g.kind ? `DẠNG ${gi + 1}: ${g.title}` : title} count={g.questions.length} i={gi} edit={g.kind ? undefined : `S:${g.questions[0].id}`} />}
               {g.questions.map((q) => (
                 <Fragment key={q.id}>
+                  <SignAnchor at={`q:${q.id}`} />
                   <NoteBox q={q} at="above" start={starts.has(q.id)} />
                   {q.intro?.trim() && <WorksheetIntro text={q.intro.trim()} edit={`Q:${q.id}:intro`} />}
                   <div data-edit={`Q:${q.id}`} style={noteBelow(q, starts.has(q.id)) ? { pageBreakAfter: 'avoid' } : undefined}>
@@ -668,6 +701,7 @@ function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQue
             {hint && <p style={{ ...S.p, fontStyle: 'italic' }}>{hint}</p>}
             {g.questions.map((q) => (
               <Fragment key={q.id}>
+                <SignAnchor at={`q:${q.id}`} />
                 <NoteBox q={q} at="above" start={starts.has(q.id)} />
                 {q.intro?.trim() && (
                   <p data-edit={`Q:${q.id}:intro`} style={{ ...S.p, marginTop: '6pt', whiteSpace: 'pre-wrap', ...sx(`Q:${q.id}:intro`) }}>
@@ -692,6 +726,8 @@ function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQue
       {layout.numberLabel !== '' && (layout.infoSbd || layout.showProctors || layout.scoreStyle !== 'none') && (
         <p style={{ ...S.p, ...S.center, fontStyle: 'italic', fontSize: '0.85em' }}>(Giáo viên coi kiểm tra không giải thích gì thêm)</p>
       )}
+      <SignAnchor at="end" />
+      <SignSpace at="end" />
     </>
   );
 }
@@ -701,6 +737,7 @@ function KeyPage({ versions, layout, totalPoints, title }: { versions: { code: n
   const conv = raw > 0 && Math.abs(raw - totalPoints) > 0.001 ? totalPoints / raw : 1;
   return (
     <div style={S.pageBreak}>
+      <SignAnchor at="kt" />
       <table style={S.table}>
         <tbody>
           <tr>
@@ -796,9 +833,10 @@ function KeyPage({ versions, layout, totalPoints, title }: { versions: { code: n
         );
       })}
       {layout.showSignatures && (
-        <>
+        <div style={{ pageBreakInside: 'avoid' }}>
           {/* Word bỏ qua lề trên của bảng → chừa khoảng bằng một đoạn trống */}
           <p style={{ ...S.p, marginTop: '10pt' }}>&nbsp;</p>
+          <SignAnchor at="ks" />
           <table style={S.table}>
             <tbody>
               <tr>
@@ -811,7 +849,8 @@ function KeyPage({ versions, layout, totalPoints, title }: { versions: { code: n
               </tr>
             </tbody>
           </table>
-        </>
+          <SignSpace at="ks" less={12} />
+        </div>
       )}
     </div>
   );
@@ -1028,7 +1067,7 @@ function SheetHeader({ layout, code }: { layout: PaperLayout; code: number | nul
 }
 
 /** Toàn bộ nội dung in: các mã đề (mỗi mã bắt đầu trang mới) + trang đáp án. */
-export function ExamSheet({ seed, title, questions, layout, totalPoints, pageWrap }: { seed: string; title: string; questions: AssessmentQuestion[]; layout: PaperLayout; totalPoints: number; pageWrap?: (node: ReactNode, key: string) => ReactNode }) {
+export function ExamSheet({ seed, title, questions, layout, totalPoints, pageWrap, selectedSign }: { seed: string; title: string; questions: AssessmentQuestion[]; layout: PaperLayout; totalPoints: number; pageWrap?: (node: ReactNode, key: string) => ReactNode; selectedSign?: string }) {
   // Mã đề đã lưu (theo lựa chọn in) hoặc trộn tự động: từ 2 mã trở lên luôn in ô mã đề
   const versions = printVersions(questions, layout, seed);
   const wrap = pageWrap ?? ((n: ReactNode) => n);
@@ -1036,13 +1075,21 @@ export function ExamSheet({ seed, title, questions, layout, totalPoints, pageWra
   const ws = layout.paperStyle === 'worksheet';
   // Phiếu bài tập: thân chữ không chân như phiếu mẫu; giữ màu nền khi in
   const page: CSSProperties = ws ? { ...S.page(layout.fontSize), fontFamily: 'Arial, "Microsoft YaHei", "PingFang SC", sans-serif', lineHeight: 1.5, color: '#1f2937', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' } : S.page(layout.fontSize);
+  const signs = layout.signatures ?? [];
+  // Câu làm mốc không còn trong mã đề này (đã xoá / thay câu khác) → chữ ký về cuối đề, không biến mất
+  const signsOf = (qs: AssessmentQuestion[]) => {
+    const has = new Set(qs.map((q) => `q:${q.id}`));
+    return signs.map((s) => (s.at.startsWith('q:') && !has.has(s.at) ? { ...s, at: 'end', y: 4 } : s));
+  };
   return (
     <StylesCtx.Provider value={layout.styles ?? NO_STYLES}>
     <div style={page}>
       {versions.map((v, i) => (
         <Fragment key={i}>
           {wrap(
+            <SignCtx.Provider value={{ list: signsOf(v.questions), selected: selectedSign }}>
             <div style={i > 0 ? S.pageBreak : undefined}>
+              <SignAnchor at="top" />
               {ws ? (
                 <WorksheetHeader layout={layout} code={v.code} />
               ) : (
@@ -1055,7 +1102,8 @@ export function ExamSheet({ seed, title, questions, layout, totalPoints, pageWra
               <ExamBody questions={v.questions} layout={layout} totalPoints={totalPoints} />
               {/* Phiếu bài tập: đáp án & giải thích nối ngay cuối phiếu (mỗi mã đề một khung) */}
               {ws && layout.includeKey && <WorksheetKey versions={[v]} layout={layout} />}
-            </div>,
+            </div>
+            </SignCtx.Provider>,
             `v${i}`,
           )}
           {separate &&
@@ -1075,7 +1123,7 @@ export function ExamSheet({ seed, title, questions, layout, totalPoints, pageWra
             )}
         </Fragment>
       ))}
-      {!ws && layout.includeKey && questions.length > 0 && wrap(<KeyPage versions={versions} layout={layout} totalPoints={totalPoints} title={title} />, 'key')}
+      {!ws && layout.includeKey && questions.length > 0 && wrap(<SignCtx.Provider value={{ list: signs, selected: selectedSign }}><KeyPage versions={versions} layout={layout} totalPoints={totalPoints} title={title} /></SignCtx.Provider>, 'key')}
     </div>
     </StylesCtx.Provider>
   );

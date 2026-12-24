@@ -69,6 +69,9 @@ Ký hiệu trạng thái: ✅ đã triển khai & kiểm thử · 🟡 đã tri�
 - ✅ Kho tệp bền vững trên Supabase Storage (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STORAGE_BUCKET`) và sao lưu: `/admin/backup`
 - ✅ Ngân hàng câu hỏi: `/teacher/question-bank`
 - ✅ Phiếu trả lời và chấm bằng camera: `/teacher/assignments/:id/sheet`, `/scan`
+- ✅ Bảng giảng bài: chiếu phiếu / tờ đề và vẽ trực tiếp lên trên (`draw-board.tsx`)
+- ✅ Chữ ký trên tờ đề: ký trực tiếp hoặc tải ảnh, kéo thả, đổi cỡ (`signature.tsx`)
+- ✅ (24/12/2026) `/scan`: khung canh khổ A4, tìm học sinh theo mã hoặc tên, hiện số câu đúng; nhận diện ngay trên máy, không dùng AI
 - ✅ Nhật ký tiết dạy: `/teacher/journal`
 - ✅ Giám sát khi làm bài trực tuyến: thẻ Cài đặt của bài, `/teacher/assignments/:id/monitor`
 - ✅ Kênh phụ huynh: `/teacher/parents`, trang công khai `/phu-huynh#mã` (chỉ lưu mã băm, thu hồi được)

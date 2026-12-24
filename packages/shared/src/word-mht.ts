@@ -52,6 +52,14 @@ const SHAPETYPE_PICTURE = `<v:shapetype id="_x0000_t75" coordsize="21600,21600" 
 <v:stroke joinstyle="miter"/><v:formulas><v:f eqn="if lineDrawn pixelLineWidth 0"/><v:f eqn="sum @0 1 0"/><v:f eqn="sum 0 0 @1"/><v:f eqn="prod @2 1 2"/><v:f eqn="prod @3 21600 pixelWidth"/><v:f eqn="prod @3 21600 pixelHeight"/><v:f eqn="sum @0 0 1"/><v:f eqn="prod @6 1 2"/><v:f eqn="prod @7 21600 pixelWidth"/><v:f eqn="sum @8 21600 0"/><v:f eqn="prod @7 21600 pixelHeight"/><v:f eqn="sum @10 21600 0"/></v:formulas>
 <v:path o:extrusionok="f" gradientshapeok="t" o:connecttype="rect"/><o:lock v:ext="edit" aspectratio="t"/></v:shapetype>`;
 
+/**
+ * Nội dung chú thích điều kiện (đặt trong <!-- -->) vẽ một ảnh nổi trên chữ, không đẩy chữ chạy quanh.
+ * Vị trí tính từ đoạn văn chứa nó; số đo mm. `src` phải có trong danh sách ảnh của buildWordMht.
+ */
+export function wordFloatingImage(o: { n: number; src: string; x: number; y: number; w: number; h: number }): string {
+  return `[if gte vml 1]>${SHAPETYPE_PICTURE}<v:shape id="TeacherOSSign${o.n}" o:spid="_x0000_s${1100 + o.n}" type="#_x0000_t75" style='position:absolute;margin-left:${pt(o.x * MM)};margin-top:${pt(o.y * MM)};width:${pt(o.w * MM)};height:${pt(o.h * MM)};z-index:${10 + o.n};mso-position-horizontal-relative:text;mso-position-vertical-relative:text'><v:imagedata src="${o.src}" o:title="chu-ky"/></v:shape><![endif]`;
+}
+
 /** Word chỉ đọc đầy đủ hình VML khi tài liệu tự nhận là Word.Document — giống file Word tự lưu. */
 const WORD_META = `<meta name=ProgId content=Word.Document><meta name=Generator content="Microsoft Word 15"><meta name=Originator content="Microsoft Word 15">`;
 const SHAPE_DEFAULTS = `<!--[if gte mso 9]><xml><o:shapedefaults v:ext="edit" spidmax="3000"/></xml><![endif]--><!--[if gte mso 9]><xml><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1,2"/></o:shapelayout></xml><![endif]-->`;

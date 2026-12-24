@@ -146,6 +146,8 @@ export interface PaperLayout {
   /** Ký duyệt ở trang đáp án */
   showSignatures: boolean;
   signers: [string, string, string];
+  /** Chữ ký đặt trên tờ đề (ký trực tiếp hoặc ảnh tải lên), kéo thả được */
+  signatures: PaperSignature[];
   fontSize: number;
   endText: string;
   /** Mẫu đề đã dùng để tạo (EXAM_TEMPLATES), '' = tự soạn */
@@ -169,6 +171,73 @@ export interface PaperLayout {
    * (L:school, S:<id câu>, Q:<id>:note, Q:<id>:prompt, Q:<id>:opt:1…).
    */
   styles: Record<string, EditStyle>;
+}
+
+// ───────── Chữ ký trên tờ đề ─────────
+
+/** Bề rộng vùng chữ của tờ A4 (mm): lề trái 18, lề phải 14 */
+export const PAPER_CONTENT_MM = 178;
+export const MAX_SIGNATURES = 6;
+/** Bề rộng chữ ký cho phép (mm) */
+export const SIGNATURE_W = { min: 15, max: 120, initial: 45 } as const;
+
+/**
+ * Một chữ ký trên tờ đề. Vị trí tính từ một "mốc" trong nội dung chứ không từ mép trang,
+ * nên bản in, PDF, Word ngắt trang khác nhau chữ ký vẫn nằm đúng cạnh câu / mục đã đặt.
+ */
+export interface PaperSignature {
+  id: string;
+  /** Ảnh chữ ký nền trong suốt (xem questionImageUrl) */
+  fileId: string;
+  /** Tên in dưới chữ ký, '' = không in */
+  name: string;
+  /** Bề rộng ảnh, mm */
+  w: number;
+  /** Cao / rộng của ảnh */
+  ratio: number;
+  /** Mốc: top (đầu đề), q:<id câu>, end (cuối đề), kt (đầu trang đáp án), ks (hàng ký duyệt) */
+  at: string;
+  /** Khoảng cách từ mốc, mm */
+  x: number;
+  y: number;
+}
+
+const SIG_AT = /^(top|end|kt|ks|q:.{1,60})$/;
+const clampMm = (v: unknown, min: number, max: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.round(Math.min(max, Math.max(min, n)) * 10) / 10 : min;
+};
+
+export function normalizeSignatures(v: unknown): PaperSignature[] {
+  if (!Array.isArray(v)) return [];
+  const out: PaperSignature[] = [];
+  for (const raw of v) {
+    if (out.length >= MAX_SIGNATURES) break;
+    if (!raw || typeof raw !== 'object') continue;
+    const r = raw as Partial<PaperSignature>;
+    if (!isFileId(r.fileId) || typeof r.id !== 'string' || !r.id || r.id.length > 40 || out.some((s) => s.id === r.id)) continue;
+    const ratio = Number(r.ratio);
+    const w = clampMm(r.w, SIGNATURE_W.min, SIGNATURE_W.max);
+    out.push({
+      id: r.id,
+      fileId: r.fileId,
+      name: typeof r.name === 'string' ? r.name.replace(/\s+/g, ' ').slice(0, 80) : '',
+      w,
+      ratio: Number.isFinite(ratio) ? Math.min(3, Math.max(0.05, ratio)) : 0.4,
+      at: typeof r.at === 'string' && SIG_AT.test(r.at) ? r.at : 'end',
+      x: clampMm(r.x, 0, PAPER_CONTENT_MM - w),
+      y: clampMm(r.y, 0, 280),
+    });
+  }
+  return out;
+}
+
+/** Bỏ chữ ký khỏi bố cục (đề chép sang giáo viên khác không được mang theo chữ ký của người soạn). */
+export function withoutSignatures<T>(layout: T): T {
+  if (!layout || typeof layout !== 'object' || !('signatures' in layout)) return layout;
+  const copy = { ...layout } as Record<string, unknown>;
+  delete copy.signatures;
+  return copy as T;
 }
 
 // ───────── Định dạng từng chỗ trên tờ đề ─────────
@@ -415,6 +484,7 @@ export function defaultPaperLayout(ctx: { school?: string | null; schoolYear?: s
     includeKey: true,
     showSignatures: true,
     signers: ['Người ra đề', 'Tổ trưởng chuyên môn', 'Duyệt của BGH'],
+    signatures: [],
     fontSize: 13,
     endText: '------------- HẾT -------------',
     examTemplate: '',
@@ -460,6 +530,7 @@ export function normalizePaperLayout(saved: unknown, defaults: PaperLayout): Pap
   out.watermarkSize = Math.min(160, Math.max(24, Math.round(out.watermarkSize)));
   out.firstCode = Math.min(9990, Math.max(1, Math.round(out.firstCode)));
   if (!Array.isArray(out.signers) || out.signers.length !== 3) out.signers = defaults.signers;
+  out.signatures = normalizeSignatures(s.signatures);
   out.numberLabel = out.numberLabel.trim().slice(0, 20);
   out.examTemplate = out.examTemplate.slice(0, 40);
   out.startNumber = Math.min(999, Math.max(1, Math.round(out.startNumber) || 1));
@@ -493,6 +564,10 @@ export function validatePaperLayout(v: unknown): string[] {
     if (k === 'styles') {
       if (!val || typeof val !== 'object' || Array.isArray(val) || Object.keys(val).length > MAX_STYLES || Object.keys(val).some((x) => x.length > 90)) errors.push('Định dạng tờ đề không hợp lệ');
       else if (Object.values(val).some((x) => !x || typeof x !== 'object' || Array.isArray(x) || Object.keys(x).length > 12)) errors.push('Định dạng tờ đề không hợp lệ');
+      continue;
+    }
+    if (k === 'signatures') {
+      if (!Array.isArray(val) || val.length > MAX_SIGNATURES || normalizeSignatures(val).length !== val.length) errors.push('Chữ ký trên đề không hợp lệ');
       continue;
     }
     if (k === 'printCodes') {

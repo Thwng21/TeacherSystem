@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowLeft, Printer, ScanLine } from 'lucide-react';
 import { OMR_CORNER_SIZE, OMR_CORNERS, OMR_EDGES, OMR_H, OMR_MARK_SIZE, OMR_ORIENT, OMR_R, OMR_W, omrNumbers, omrSheet, omrVersions, type OmrSheet } from '@teacheros/shared';
 import { Button, buttonClass } from '@/components/ui/button';
@@ -11,8 +11,8 @@ import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { useAssignment, useScans } from './api';
 
 /** Một phiếu trả lời khổ A4. Chữ trong ô in xám nhạt để không lẫn với ô đã tô. */
-export function OmrSheetSvg({ sheet, title, name, className, number, code }: { sheet: OmrSheet; title: string; name?: string; className?: string; number?: string; code?: number | null }) {
-  const filled = new Set<string>();
+export function OmrSheetSvg({ sheet, title, name, className, number, code, marks, children }: { sheet: OmrSheet; title: string; name?: string; className?: string; number?: string; code?: number | null; marks?: Set<string>; children?: ReactNode }) {
+  const filled = new Set<string>(marks);
   [...(number ?? '')].forEach((d, c) => filled.add(`s${c}=${d}`));
   if (code) [...String(code).padStart(sheet.codeDigits, '0')].forEach((d, c) => filled.add(`c${c}=${d}`));
   const square = (p: { x: number; y: number }, s: number, k: string) => <rect key={k} x={p.x - s / 2} y={p.y - s / 2} width={s} height={s} fill="#000" />;
@@ -81,6 +81,7 @@ export function OmrSheetSvg({ sheet, title, name, className, number, code }: { s
           </g>
         ),
       )}
+      {children}
     </svg>
   );
 }

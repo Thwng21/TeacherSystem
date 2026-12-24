@@ -18,6 +18,7 @@ import {
   Loader2,
   PencilLine,
   PenLine,
+  Presentation,
   Printer,
   RotateCcw,
   Save,
@@ -51,6 +52,7 @@ import {
   questionImageUrl,
   SCORE_STYLE_LABELS,
   SCORE_STYLES,
+  wordFloatingImage,
   type AnswerSheetPlace,
   type LogoPos,
   type MhtImage,
@@ -70,6 +72,9 @@ import { NotePosPanel, withNotePos } from './note-position';
 import { PaperInlineEditor } from './paper-inline-edit';
 import { ExamSheet } from './exam-sheet';
 import { useUploadQuestionImage } from './question-image';
+import { DrawBoard } from './draw-board';
+import { placeSignature, SIGNATURE_CSS, SignatureDialog, SignaturePanel, stripSignatureUi, useSignatureDrag } from './signature';
+import { examPage } from './teach-pages';
 import { errMsg } from './shared-ui';
 
 const PRINT_CSS = `
@@ -225,6 +230,50 @@ function keepLineBreaks(root: HTMLElement) {
   });
 }
 
+/**
+ * Word không hiểu khối nổi của HTML → vẽ mỗi chữ ký kèm tên thành một ảnh, đặt nổi bằng hình VML neo vào một đoạn văn
+ * ngay tại mốc. Trả về các ảnh cần nhúng.
+ */
+async function signaturesToWord(root: HTMLElement, layout: PaperLayout): Promise<MhtImage[]> {
+  const out = new Map<string, MhtImage & { left: number; w: number; h: number }>();
+  for (const s of layout.signatures ?? []) {
+    const res = await fetch(questionImageUrl(s.fileId));
+    if (!res.ok) continue;
+    const bmp = await createImageBitmap(await res.blob());
+    const K = 10; // điểm ảnh trên mm
+    const cv = document.createElement('canvas');
+    const ctx = cv.getContext('2d')!;
+    const font = `bold ${(12 / 72) * 25.4 * K}px "Times New Roman", serif`;
+    ctx.font = font;
+    const w = Math.max(s.w, s.name ? ctx.measureText(s.name).width / K + 1 : 0);
+    const h = s.w * s.ratio + (s.name ? 7 : 0);
+    cv.width = Math.ceil(w * K);
+    cv.height = Math.ceil(h * K);
+    ctx.drawImage(bmp, ((w - s.w) / 2) * K, 0, s.w * K, s.w * s.ratio * K);
+    if (s.name) {
+      ctx.font = font;
+      ctx.textAlign = 'center';
+      ctx.fillText(s.name, cv.width / 2, (s.w * s.ratio + 5) * K);
+    }
+    const blob = await new Promise<Blob | null>((r) => cv.toBlob(r, 'image/png'));
+    if (blob) out.set(s.id, { src: `chu-ky:${s.id}`, mime: 'image/png', bytes: new Uint8Array(await blob.arrayBuffer()), left: (w - s.w) / 2, w, h });
+  }
+  let n = 0;
+  const doc = root.ownerDocument;
+  root.querySelectorAll<HTMLElement>('[data-sig-at]').forEach((mark) => {
+    const p = doc.createElement('p');
+    p.setAttribute('style', 'margin:0;font-size:1pt;line-height:1pt');
+    mark.querySelectorAll<HTMLElement>('[data-sig]').forEach((el) => {
+      const img = out.get(el.dataset.sig ?? '');
+      if (img) p.append(doc.createComment(wordFloatingImage({ n: ++n, src: img.src, x: parseFloat(el.style.left) - img.left, y: parseFloat(el.style.top), w: img.w, h: img.h })));
+    });
+    if (!p.childNodes.length) return mark.remove();
+    p.append(' ');
+    mark.replaceWith(p);
+  });
+  return [...out.values()].map(({ src, mime, bytes }) => ({ src, mime, bytes }));
+}
+
 /** Dựng file Word (.doc MHTML) từ bản sao tờ đề đang xem trước. */
 export async function buildExamWord(clone: HTMLElement, layout: PaperLayout, title: string): Promise<string> {
   // Chữ chìm và logo không đi theo HTML vào Word được → vẽ thành một ảnh phủ trang, đặt ở đầu trang Word
@@ -238,6 +287,7 @@ export async function buildExamWord(clone: HTMLElement, layout: PaperLayout, tit
       el.style.removeProperty('background-color');
     }
   });
+  const signs = await signaturesToWord(clone, layout);
   // Khung lề in (bảng thead/tfoot) chỉ dùng cho trình duyệt — Word có lề trang riêng
   clone.querySelectorAll<HTMLElement>('table.print-frame').forEach((t) => {
     const cell = t.querySelector(':scope > tbody > tr > td');
@@ -268,7 +318,7 @@ export async function buildExamWord(clone: HTMLElement, layout: PaperLayout, tit
   clone.querySelectorAll('[data-word-break]').forEach((el) => el.removeAttribute('data-word-break'));
   keepLineBreaks(clone);
   const [images, overlay] = await Promise.all([collectImages(clone), renderOverlay(layout).catch(() => null)]);
-  return buildWordMht({ title, bodyHtml: clone.innerHTML, images, overlay: overlay ? { bytes: overlay } : null });
+  return buildWordMht({ title, bodyHtml: clone.innerHTML, images: [...images, ...signs], overlay: overlay ? { bytes: overlay } : null });
 }
 
 /** In trong một khung ẩn chỉ chứa tờ đề, đợi ảnh (logo, ảnh câu hỏi) tải xong rồi mới mở hộp thoại in. */
@@ -598,6 +648,10 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
   const [picking, setPicking] = useState(false);
   // Đổi vị trí khung chú thích (trên / dưới câu) cho nhiều câu ngay trên trang xem thử
   const [notesOpen, setNotesOpen] = useState(false);
+  // Chữ ký: hộp thoại ký, chữ ký đang chọn trên trang
+  const [signing, setSigning] = useState(false);
+  const [signSel, setSignSel] = useState('');
+  const [board, setBoard] = useState(false);
   // Khung công cụ đang mở (mỗi lúc một khung cho gọn); bấm lại tiêu đề để gập
   const [panel, setPanel] = useState<string | null>('template');
   const togglePanel = (p: string) => setPanel((cur) => (cur === p ? null : p));
@@ -610,6 +664,20 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
     return () => ro.disconnect();
   }, [previewEl]);
   const zoom = actualSize ? 1 : fit;
+  const putSigns = (signatures: PaperLayout['signatures']) => {
+    setLayout((l) => l && { ...l, signatures });
+    setDirty(true);
+  };
+  useSignatureDrag({
+    enabled: !!layout?.signatures?.length,
+    containerRef: sheetRef,
+    signatures: layout?.signatures ?? [],
+    onChange: putSigns,
+    onSelect: (sid) => {
+      setSignSel(sid);
+      if (sid) setPanel('sign');
+    },
+  });
 
   useEffect(() => {
     if (!q.data || layout) return;
@@ -699,6 +767,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
     if (!el) return null;
     const clone = el.cloneNode(true) as HTMLElement;
     clone.querySelectorAll('.exam-logo-preview').forEach((n) => n.remove());
+    stripSignatureUi(clone);
     // Bỏ dấu "sửa trực tiếp" của bản xem trước
     clone.querySelectorAll('[data-edit]').forEach((n) => {
       n.removeAttribute('data-edit');
@@ -783,6 +852,21 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
     <div>
       <style>{PRINT_CSS}</style>
       <style>{INLINE_EDIT_CSS}</style>
+      <style>{SIGNATURE_CSS}</style>
+      <SignatureDialog
+        open={signing}
+        onClose={() => setSigning(false)}
+        onSave={(s) => {
+          const sig = placeSignature(layout, s);
+          putSigns([...(layout.signatures ?? []), sig]);
+          setSignSel(sig.id);
+          setPanel('sign');
+          setSigning(false);
+          toast.success('Đã đặt chữ ký vào đề', { description: 'Kéo để đổi chỗ, kéo chấm xanh ở góc để đổi cỡ. Xong thì bấm Lưu bố cục.' });
+          setTimeout(() => sheetRef.current?.querySelector(`[data-sig="${sig.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150);
+        }}
+      />
+      {board && <DrawBoard pages={[examPage(a, layout)]} title="Bảng giảng bài" onClose={() => setBoard(false)} />}
       {editMode && bulkOpen && (
         <>
           <SelectedOutline ids={bulkSel} />
@@ -827,6 +911,9 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
         <div className="ml-auto flex flex-wrap gap-2">
           <Button variant="secondary" size="sm" loading={update.isPending} disabled={!dirty} onClick={() => void save()}>
             <Save aria-hidden className="size-4" /> Lưu bố cục
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setBoard(true)} disabled={!a.questions.length}>
+            <Presentation aria-hidden className="size-4" /> Chiếu đề
           </Button>
           <Button variant="secondary" size="sm" onClick={doWord} loading={busy === 'word'} disabled={!a.questions.length || !!busy}>
             <FileDown aria-hidden className="size-4 text-sky-700" /> Tải Word
@@ -1171,6 +1258,19 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
               )}
             </Panel>
 
+            <Panel id="sign" open={panel === 'sign'} onToggle={togglePanel} icon={PenLine} title="Chữ ký" summary={layout.signatures?.length ? `${layout.signatures.length} chữ ký trên đề` : 'Ký trực tiếp hoặc tải ảnh lên'}>
+              <SignaturePanel
+                layout={layout}
+                selected={signSel}
+                onSelect={(sid) => {
+                  setSignSel(sid);
+                  sheetRef.current?.querySelector(`[data-sig="${sid}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                }}
+                onChange={putSigns}
+                onAdd={() => setSigning(true)}
+              />
+            </Panel>
+
             <Panel id="watermark" open={panel === 'watermark'} onToggle={togglePanel} icon={Stamp} title="Chữ chìm (bản quyền)" summary={watermarkLines(layout.watermark).join(' ') || 'Không có'}>
               <Field label="Nội dung chữ chìm" hint="Nhấn Enter để xuống dòng (tối đa 5 dòng) — để trống là không in">
                 {(p) => (
@@ -1239,8 +1339,8 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
                 variant="ghost"
                 size="sm"
                 onClick={() => {
-                  // Mã đề đã lưu không thuộc phần trình bày — giữ nguyên
-                  setLayout({ ...a.layoutDefaults, styles: {}, codes: layout.codes, printCodes: layout.printCodes });
+                  // Mã đề đã lưu và chữ ký không thuộc phần trình bày — giữ nguyên
+                  setLayout({ ...a.layoutDefaults, styles: {}, codes: layout.codes, printCodes: layout.printCodes, signatures: layout.signatures ?? [] });
                   setDirty(true);
                 }}
               >
@@ -1326,7 +1426,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
           ) : (
             <div className="preview-zoom" style={{ zoom }}>
             {editMode && <p className="mb-2 text-center text-[12.5px] text-sky-700 print:hidden">Rê chuột lên trang để thấy chỗ sửa được · bấm vào chữ để sửa · bấm vào khoảng trống của một câu để sửa cả câu (đáp án, ảnh, điểm)</p>}
-            <div ref={sheetRef} className={cn('print-area', editMode && 'inline-edit')}>
+            <div ref={sheetRef} className={cn('print-area sig-edit', editMode && 'inline-edit')}>
               {layout.watermark.trim() && (
                 // Chỉ hiện khi in: phần tử cố định được trình duyệt in lặp lại trên mọi trang
                 <div aria-hidden className="exam-watermark">
@@ -1352,6 +1452,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
                 questions={a.questions}
                 layout={layout}
                 totalPoints={a.totalPoints}
+                selectedSign={signSel}
                 pageWrap={(node, key) => (
                   <div key={key} className={cn('exam-paper relative mx-auto mb-6 w-[210mm] min-h-[297mm] bg-white px-[16mm] py-[15mm] shadow-paper')} style={watermarkBg(layout)}>
                     {layout.logoId && (

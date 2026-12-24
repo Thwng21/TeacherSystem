@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { BookCheck, ClipboardPen, Copy, Dices, FileQuestion, Laptop, MoreHorizontal, NotebookTabs, Trash2, Users } from 'lucide-react';
+import { BookCheck, ClipboardPen, Copy, Dices, FileQuestion, Laptop, MoreHorizontal, NotebookTabs, ScanLine, Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { ASSESSMENT_KIND_LABELS, ASSESSMENT_KINDS, type AssessmentKind, type AssignmentMode } from '@teacheros/shared';
 import { Badge } from '@/components/ui/badge';
@@ -253,7 +253,7 @@ export function AssignmentsListPage() {
                       </span>
                     </span>
                   </Link>
-                  <div className="shrink-0 p-2">
+                  <div className="flex shrink-0 flex-col items-end justify-between p-2">
                     <Menu label={`Thao tác với ${a.title}`} trigger={<MoreHorizontal aria-hidden className="size-4" />}>
                       {(close) => (
                         <>
@@ -283,6 +283,14 @@ export function AssignmentsListPage() {
                         </>
                       )}
                     </Menu>
+                    {a.mode === 'PAPER' && (
+                      <Link
+                        href={`/teacher/assignments/${a.id}/scan`}
+                        className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xs border border-ivory-300 bg-white px-2.5 text-[13px] font-medium text-navy-700 hover:border-navy-300 hover:bg-ivory-100"
+                      >
+                        <ScanLine aria-hidden className="size-4" /> Chấm bài
+                      </Link>
+                    )}
                   </div>
                 </li>
               );
