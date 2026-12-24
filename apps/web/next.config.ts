@@ -47,6 +47,9 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: '/api/v1/:path*', destination: `${API_INTERNAL_URL}/api/v1/:path*` }];
   },
+  async redirects() {
+    return [{ source: '/teacher/students/invite', destination: '/teacher/papers', permanent: false }];
+  },
   async headers() {
     // Khu vực sau đăng nhập và trang quản trị ẩn: không cho công cụ tìm kiếm lập chỉ mục.
     const noindex = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];

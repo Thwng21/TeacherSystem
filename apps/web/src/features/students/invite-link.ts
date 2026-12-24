@@ -3,5 +3,5 @@ export function inviteHref(base: '/teacher' | '/office', o: { ids?: string[]; cl
   const q = new URLSearchParams({ doc: o.doc ?? 'meeting' });
   if (o.ids?.length) q.set('ids', o.ids.join(','));
   else if (o.classId) q.set('classId', o.classId);
-  return `${base === '/office' ? '/office/papers' : '/teacher/students/invite'}?${q}`;
+  return `${base === '/office' ? '/office/papers' : '/teacher/papers'}?${q}`;
 }

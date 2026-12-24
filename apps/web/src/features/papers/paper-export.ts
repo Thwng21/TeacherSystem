@@ -2,11 +2,13 @@ import { buildPdfInBrowser } from '@/features/assignments/client-pdf';
 import { api } from '@/lib/api-client';
 import { PAPER_CSS } from './paper-model';
 
-/** Chiều cao phần chữ trên một tờ A4 (lề trên dưới 14 mm) và của nửa tờ khi in hai giấy */
+/** Chiều cao phần chữ trên một tờ A4 (lề trên dưới 14 mm) */
 const PAGE_MM = 269;
-const HALF_MM = 129;
 const WIDTH_MM = 178;
 const px = (mm: number) => (mm * 96) / 25.4;
+
+/** Chiều cao mỗi giấy khi in 2 hoặc 3 giấy một tờ (chừa 10 mm cho đường cắt) */
+const partMm = (n: number) => Math.floor((PAGE_MM - 1 - 10 * (n - 1)) / n);
 
 /** Lề giấy bằng hàng đầu, hàng cuối bảng: trang in không dính ngày giờ, đường dẫn của trình duyệt */
 const DOC_CSS = `
@@ -19,14 +21,14 @@ html, body { margin: 0; padding: 0; background: #fff; }
 .print-frame > tfoot { display: table-footer-group; }
 .print-frame > thead td, .print-frame > tfoot td { height: 14mm; padding: 0; }
 .print-frame > tbody > tr > td { padding: 0 14mm 0 18mm; vertical-align: top; }
-.half { height: ${HALF_MM}mm; }
+.paper .half { box-sizing: content-box; }
 .half + .half { margin-top: 5mm; border-top: 1px dashed #000; padding-top: 5mm; }
 `;
 
 export interface Layout {
   /** Cỡ chữ (pt) */
   size: number;
-  perSheet: 1 | 2;
+  perSheet: 1 | 2 | 3;
 }
 
 function measure(papers: string[], size: number): number {
@@ -48,19 +50,28 @@ function measure(papers: string[], size: number): number {
 }
 
 /**
- * Cỡ chữ thật khi in. Hai giấy một tờ thì thu chữ dần (tới 10,5) cho vừa nửa tờ, không vừa thì trả về một giấy một tờ.
+ * Cỡ chữ thật khi in. Nhiều giấy một tờ thì thu chữ dần (tới 10,5) cho vừa, không vừa thì bớt số giấy trên tờ.
  */
 export function fitLayout(papers: string[], want: Layout): Layout & { tight: boolean } {
-  if (want.perSheet === 1) return { ...want, tight: false };
-  for (let size = want.size; size >= 10.5; size -= 0.5) if (measure(papers, size) <= px(HALF_MM)) return { size, perSheet: 2, tight: size < want.size };
-  return { size: want.size, perSheet: 1, tight: true };
+  for (const n of [3, 2] as const)
+    if (n <= want.perSheet) for (let size = want.size; size >= 10.5; size -= 0.5) if (measure(papers, size) <= px(partMm(n))) return { size, perSheet: n, tight: size < want.size || n < want.perSheet };
+  // Một giấy một tờ: nhỏ chữ đi một chút (không dưới 11) nếu nhờ vậy bớt được một trang
+  const pagesAt = (size: number) => Math.ceil((measure(papers, size) + 12) / px(PAGE_MM));
+  let best = { size: want.size, pages: pagesAt(want.size) };
+  if (best.pages > 1)
+    for (let size = want.size - 0.5; size >= 11; size -= 0.5) {
+      const pages = pagesAt(size);
+      if (pages < best.pages) best = { size, pages };
+    }
+  return { size: best.size, perSheet: 1, tight: want.perSheet > 1 || best.size < want.size };
 }
 
-export const pageCount = (html: string, size: number) => Math.max(1, Math.ceil((measure([html], size) - 2) / px(PAGE_MM)));
+export const pageCount = (html: string, size: number) => Math.max(1, Math.ceil((measure([html], size) + 12) / px(PAGE_MM)));
 
 export function paperDocument(papers: string[], layout: Layout, title: string): string {
   const sheets: string[] = [];
-  if (layout.perSheet === 2) for (let i = 0; i < papers.length; i += 2) sheets.push(papers.slice(i, i + 2).map((p) => `<div class="half">${p}</div>`).join(''));
+  const n = layout.perSheet;
+  if (n > 1) for (let i = 0; i < papers.length; i += n) sheets.push(papers.slice(i, i + n).map((p) => `<div class="half" style="height:${partMm(n)}mm">${p}</div>`).join(''));
   else sheets.push(...papers);
   const body = sheets
     .map((s) => `<div class="exam-paper paper" style="font-size:${layout.size}pt"><table class="print-frame"><thead><tr><td></td></tr></thead><tfoot><tr><td></td></tr></tfoot><tbody><tr><td>${s}</td></tr></tbody></table></div>`)
@@ -82,7 +93,8 @@ function repeatHeads(papers: string[], size: number): string[] {
   const out = papers.map((html) => {
     box.innerHTML = html;
     const head = box.querySelector('.p-table > table > thead > tr');
-    if (!head || box.scrollHeight <= px(PAGE_MM)) return html;
+    // Bảng ghi tay ngắn thì giữ nguyên khối, chỉ danh sách dài mới lặp tiêu đề
+    if (!head || head.closest('table')!.tBodies[0].rows.length < 15 || box.scrollHeight <= px(PAGE_MM)) return html;
     const top = box.getBoundingClientRect().top;
     const limit = px(PAGE_MM) - 8;
     let start = top;

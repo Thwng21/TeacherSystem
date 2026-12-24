@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ChevronLeft, ChevronRight, FileDown, Printer, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -19,7 +18,8 @@ import { DEFAULT_EXAM, type ExamConfig, planExam } from './exam-plan';
 import { ExamPlanner } from './exam-planner';
 import { PaperEditor, PaperTools } from './paper-editor';
 import { fitLayout, type Layout, makePdf, pageCount, paperDocument, printPapers } from './paper-export';
-import { buildUnits, cleanHtml, type DocKey, DOCS, EXAM_COLUMNS, type ExamColumn, FIELDS, fieldsOf, dmy, longDay, type Person, readPaper, renderEdit, renderPrint, SLIP, TEMPLATES, whenText } from './paper-model';
+import { buildUnits, cleanHtml, type DocKey, DOCS, docsFor, EXAM_COLUMNS, type ExamColumn, FIELDS, fieldsOf, dmy, longDay, type Person, readPaper, renderEdit, renderPrint, SLIP, TEMPLATES, whenText } from './paper-model';
+import { GROUPS } from './paper-forms';
 import { PeoplePicker, type Picked } from './people-picker';
 
 /** Phần hoàn tác được */
@@ -31,7 +31,7 @@ interface Draft {
 }
 interface Options {
   size: number;
-  perSheet: 1 | 2;
+  perSheet: Layout['perSheet'];
   columns: string;
   exam: ExamConfig;
   examColumns: ExamColumn[];
@@ -55,16 +55,16 @@ function write(store: 'localStorage' | 'sessionStorage', key: string, v: unknown
   }
 }
 
-export function PaperPage({ docs, title, description }: { docs: DocKey[]; title: string; description: string }) {
+export function PaperPage() {
   const q = useOfficeRegister();
-  const { base, office } = useArea();
+  const { office } = useArea();
   return (
     <div>
-      <PageHeader eyebrow={office ? 'Giáo vụ' : <Link href={`${base}/students`} className="hover:underline">← Học sinh</Link>} title={title} description={description} />
+      <PageHeader eyebrow={office ? 'Giáo vụ' : 'Lớp học'} title="In giấy tờ" description="Chọn mẫu, sửa chữ ngay trên tờ giấy, rồi in hoặc xuất PDF." />
       <div className="mt-6">
         {q.isPending && <ListSkeleton rows={6} />}
         {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
-        {q.data && <Studio data={q.data} docs={docs} />}
+        {q.data && <Studio data={q.data} docs={docsFor(office)} />}
       </div>
     </div>
   );
@@ -115,6 +115,9 @@ function Studio({ data, docs }: { data: OfficeRegister; docs: DocKey[] }) {
           year: data.year ?? '',
           examName: 'Kiểm tra cuối học kỳ I',
           reason: 'bổ túc hồ sơ',
+          term: 'học kỳ I',
+          cost: 'không thu',
+          teacher: office ? '' : (user?.fullName ?? ''),
           topic: 'tình hình học tập và rèn luyện của học sinh',
           signer: office ? 'HIỆU TRƯỞNG' : 'GIÁO VIÊN CHỦ NHIỆM',
           signerName: office ? '' : (user?.fullName ?? ''),
@@ -125,6 +128,11 @@ function Studio({ data, docs }: { data: OfficeRegister; docs: DocKey[] }) {
     };
   });
 
+  // Đường dẫn chỉ dùng để mở lần đầu: bỏ đi để F5 giữ đúng mẫu và danh sách đang làm
+  useEffect(() => {
+    if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
+  }, []);
+
   const [doc, setDoc] = useState<DocKey>(init.doc);
   const [picked, setPicked] = useState<Picked>(init.picked);
   const [options, setOptions] = useState<Options>(init.options);
@@ -133,6 +141,7 @@ function Studio({ data, docs }: { data: OfficeRegister; docs: DocKey[] }) {
   const [pins, setPins] = useState(init.pins);
   const [view, setView] = useState<'plan' | 'paper'>('plan');
   const [onlyThis, setOnlyThis] = useState(false);
+  const [copies, setCopies] = useState(1);
   const [version, setVersion] = useState(0);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -181,7 +190,9 @@ function Studio({ data, docs }: { data: OfficeRegister; docs: DocKey[] }) {
   }, [picked, students]);
   const plan = useMemo(() => planExam(people, options.exam, pins), [people, options.exam, pins]);
   const examName = draft.values.examName ?? '';
-  const units = useMemo(() => buildUnits(doc, people, { columns: COLUMNS[options.columns] ?? [], examColumns: options.examColumns, plan, examName }), [doc, people, options.columns, options.examColumns, plan, examName]);
+  const school = draft.values.school ?? '';
+  const year = draft.values.year ?? '';
+  const units = useMemo(() => buildUnits(doc, people, { columns: COLUMNS[options.columns] ?? [], examColumns: options.examColumns, plan, examName, school, year }), [doc, people, options.columns, options.examColumns, plan, examName, school, year]);
   const index = Math.min(at, Math.max(0, units.length - 1));
   const unit = units[index];
   const template = draft.templates[doc] ?? TEMPLATES[doc];
@@ -191,7 +202,9 @@ function Studio({ data, docs }: { data: OfficeRegister; docs: DocKey[] }) {
   const papers = useMemo(() => units.map((u) => draft.own[ownKey(u)] ?? renderPrint(template, u, draft.values)), [units, draft.own, draft.values, template, ownKey]);
   const ownCount = units.filter((u) => draft.own[ownKey(u)] !== undefined).length;
 
-  const canPair = DOCS[doc].perPerson;
+  // Danh sách dài thì một giấy một tờ; phiếu ghi tay thì in nhiều giấy một tờ, nhiều bản được
+  const canPair = !template.includes('{{b:table}}');
+  const single = canPair && units.length === 1;
   const [layout, setLayout] = useState<Layout & { tight: boolean }>({ size: options.size, perSheet: 1, tight: false });
   const [pages, setPages] = useState(1);
   useEffect(() => {
@@ -245,7 +258,7 @@ function Studio({ data, docs }: { data: OfficeRegister; docs: DocKey[] }) {
   const fileTitle = (one: boolean) => `${DOCS[doc].file}${one && unit ? ` - ${unit.label}` : ''}${names.size === 1 ? ` - ${[...names][0]}` : ''}`.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 100);
   const missing = fieldsOf(template).filter((k) => !FIELDS[k].optional && !draft.values[k]?.trim());
   const run = async (how: 'pdf' | 'print', one: boolean) => {
-    const list = one ? [papers[index]] : papers;
+    const list = one ? [papers[index]] : single ? Array.from({ length: copies }, () => papers[0]) : papers;
     if (!list.length) return;
     setBusy(`${how}${one}`);
     const name = fileTitle(one);
@@ -287,7 +300,7 @@ function Studio({ data, docs }: { data: OfficeRegister; docs: DocKey[] }) {
   };
 
   const planning = !!DOCS[doc].exam && view === 'plan';
-  const sheets = layout.perSheet === 2 ? Math.ceil(units.length / 2) : units.length;
+  const sheets = Math.ceil(units.length / layout.perSheet);
   const step = (n: number) => {
     setAt(Math.min(units.length - 1, Math.max(0, index + n)));
     setOnlyThis(false);
@@ -307,25 +320,35 @@ function Studio({ data, docs }: { data: OfficeRegister; docs: DocKey[] }) {
                 setOnlyThis(false);
               }}
             >
-              {docs.map((k) => (
-                <option key={k} value={k}>
-                  {DOCS[k].label}
-                </option>
+              {Object.entries(GROUPS).map(([g, label]) => (
+                <optgroup key={g} label={label}>
+                  {docs
+                    .filter((k) => DOCS[k].group === g)
+                    .map((k) => (
+                      <option key={k} value={k}>
+                        {DOCS[k].label}
+                      </option>
+                    ))}
+                </optgroup>
               ))}
             </Select>
           )}
         </Field>
 
-        <PeoplePicker
-          students={students}
-          value={picked}
-          onChange={(v) => {
-            setPicked(v);
-            setOnlyThis(false);
-          }}
-        />
+        {DOCS[doc].per === 'once' ? (
+          <p className="rounded-md border border-ivory-300 bg-white p-4 text-[13px] text-muted">Mẫu này dùng chung, không cần chọn học sinh. Có thể gõ sẵn nội dung lên giấy rồi mới in.</p>
+        ) : (
+          <PeoplePicker
+            students={students}
+            value={picked}
+            onChange={(v) => {
+              setPicked(v);
+              setOnlyThis(false);
+            }}
+          />
+        )}
 
-        <section aria-label="Thông tin trên giấy" className="grid gap-3">
+        <section aria-label="Thông tin trên giấy" className="grid gap-3" hidden={!fieldsOf(template).length}>
           <h2 className="text-sm font-semibold">Thông tin chung trên giấy</h2>
           {fieldsOf(template).map((k) => (
             <ValueField key={k} k={k} value={draft.values[k] ?? ''} onChange={(v) => setValue(k, v)} />
@@ -348,14 +371,22 @@ function Studio({ data, docs }: { data: OfficeRegister; docs: DocKey[] }) {
           {canPair && (
             <Field label="Số giấy trên một tờ A4">
               {(p) => (
-                <Select {...p} value={options.perSheet} onChange={(e) => setOptions({ ...options, perSheet: Number(e.target.value) as 1 | 2 })}>
+                <Select {...p} value={options.perSheet} onChange={(e) => setOptions({ ...options, perSheet: Number(e.target.value) as Layout['perSheet'] })}>
                   <option value={1}>1 giấy</option>
                   <option value={2}>2 giấy, cắt đôi</option>
+                  <option value={3}>3 giấy, cắt ba</option>
                 </Select>
               )}
             </Field>
           )}
-          {layout.tight && <p className="text-[12px] leading-4 text-warning sm:col-span-2">{layout.perSheet === 2 ? `Đã thu chữ còn cỡ ${String(layout.size).replace('.', ',')} để vừa nửa tờ A4.` : 'Nội dung dài quá nửa tờ A4 nên vẫn in mỗi giấy một tờ.'}</p>}
+          {single && (
+            <Field label="Số bản">
+              {(p) => (
+                <Input {...p} type="number" inputMode="numeric" min={1} max={60} value={copies || ''} onChange={(e) => setCopies(Math.min(60, Math.max(0, Math.floor(Number(e.target.value)) || 0)))} onBlur={() => setCopies((c) => c || 1)} />
+              )}
+            </Field>
+          )}
+          {layout.tight && <p className="text-[12px] leading-4 text-warning sm:col-span-2">{layout.perSheet === 1 ? `${canPair && options.perSheet > 1 ? 'Nội dung dài quá nửa tờ A4 nên vẫn in mỗi giấy một tờ. ' : ''}${layout.size < options.size ? `Thu chữ còn cỡ ${String(layout.size).replace('.', ',')} để bớt trang.` : ''}` : `${layout.perSheet < options.perSheet ? 'Không vừa 3 giấy, in 2 giấy một tờ' : 'Đã xếp vừa'}, chữ cỡ ${String(layout.size).replace('.', ',')}.`}</p>}
           {(doc === 'exam' || doc === 'door') && (
             <fieldset className="sm:col-span-2">
               <legend className="mb-1.5 text-[13px] font-medium">Các cột trong bảng</legend>
@@ -488,10 +519,10 @@ function Studio({ data, docs }: { data: OfficeRegister; docs: DocKey[] }) {
               {personal ? `Đang sửa riêng cho ${unit.label}, các giấy khác giữ nguyên. Ô thông tin bên cạnh không đổi giấy này nữa.` : 'Bấm vào chữ trên giấy để sửa. Ô xanh là thông tin chung; chữ gạch chấm tự điền theo từng em.'}
               {ownCount > 0 && !personal && ` Có ${ownCount} giấy đã sửa riêng.`}
             </p>
-            <PaperEditor key={`${doc}:${unit.key}:${personal}`} html={html} version={version} size={layout.size} half={layout.perSheet === 2} pages={pages} onStart={() => (lastEdit.current = 0)} onEdit={onEdit} />
+            <PaperEditor key={`${doc}:${unit.key}:${personal}`} html={html} version={version} size={layout.size} perSheet={layout.perSheet} pages={pages} onStart={() => (lastEdit.current = 0)} onEdit={onEdit} />
             <p className="mt-2 text-[13px] text-subtle">
               {pages > 1 ? `Giấy này dài ${pages} trang A4. ` : ''}
-              {units.length > 1 ? `In tất cả: ${units.length} giấy${layout.perSheet === 2 ? ` trên ${sheets} tờ A4` : ''}. ` : ''}Mẫu đã sửa tự lưu trên máy này cho lần sau.
+              {units.length > 1 ? `In tất cả: ${units.length} giấy${layout.perSheet > 1 ? ` trên ${sheets} tờ A4` : ''}. ` : ''}Mẫu đã sửa tự lưu trên máy này cho lần sau.
             </p>
           </>
         )}

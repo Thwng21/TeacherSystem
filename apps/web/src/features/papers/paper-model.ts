@@ -1,5 +1,6 @@
 import { GENDER_LABEL } from '@/lib/format';
 import { byName, type Plan } from './exam-plan';
+import { type DocDef, DOTS, FORM_CSS, FORM_TABLES, FORM_TEMPLATES, type FormKey, FORMS, HEAD, INFO_LABEL, LIST_HEAD, SIGN } from './paper-forms';
 
 /**
  * Giấy tờ là một MẪU chữ có chỗ điền:
@@ -8,7 +9,7 @@ import { byName, type Plan } from './exam-plan';
  *  {{b:table}} bảng danh sách tự sinh
  */
 
-export type DocKey = 'meeting' | 'private' | 'confirm' | 'exam' | 'door' | 'lookup' | 'card' | 'list';
+export type DocKey = 'meeting' | 'private' | 'confirm' | 'exam' | 'door' | 'lookup' | 'card' | 'list' | FormKey;
 
 export interface Person {
   /** Khóa duy nhất trong danh sách (một em học hai lớp là hai dòng) */
@@ -32,18 +33,20 @@ export interface Unit {
   table?: string;
 }
 
-export const DOTS = '……………………';
-
-export const DOCS: Record<DocKey, { label: string; note: string; file: string; perPerson: boolean; exam?: boolean }> = {
-  meeting: { label: 'Giấy mời họp phụ huynh', note: 'Họp cả lớp: đầu năm, sơ kết, cuối năm', file: 'Giấy mời họp phụ huynh', perPerson: true },
-  private: { label: 'Giấy mời gặp riêng phụ huynh', note: 'Trao đổi riêng về một em', file: 'Giấy mời phụ huynh', perPerson: true },
-  confirm: { label: 'Giấy xác nhận học sinh', note: 'Mỗi em một tờ', file: 'Giấy xác nhận học sinh', perPerson: true },
-  exam: { label: 'Danh sách phòng thi (ký nộp bài)', note: 'Mỗi phòng một danh sách, giám thị dùng để thu bài', file: 'Danh sách phòng thi', perPerson: false, exam: true },
-  door: { label: 'Danh sách dán cửa phòng thi', note: 'Chỉ có tên và số báo danh, để học sinh tìm phòng', file: 'Danh sách dán cửa phòng thi', perPerson: false, exam: true },
-  lookup: { label: 'Bảng tra số báo danh theo lớp', note: 'Phát cho giáo viên chủ nhiệm: em nào thi phòng nào', file: 'Bảng tra số báo danh', perPerson: false, exam: true },
-  card: { label: 'Thẻ số báo danh dán bàn', note: 'Cắt rời, mỗi bàn một thẻ', file: 'Thẻ số báo danh', perPerson: false, exam: true },
-  list: { label: 'Danh sách lớp', note: 'Có cột trống để ghi hoặc ký', file: 'Danh sách lớp', perPerson: false },
+export const DOCS: Record<DocKey, DocDef> = {
+  meeting: { label: 'Giấy mời họp phụ huynh', note: 'Họp cả lớp: đầu năm, sơ kết, cuối năm', file: 'Giấy mời họp phụ huynh', group: 'parent', per: 'person' },
+  private: { label: 'Giấy mời gặp riêng phụ huynh', note: 'Trao đổi riêng về một em', file: 'Giấy mời phụ huynh', group: 'parent', per: 'person' },
+  confirm: { label: 'Giấy xác nhận học sinh', note: 'Mỗi em một tờ', file: 'Giấy xác nhận học sinh', group: 'student', per: 'person', office: true },
+  exam: { label: 'Danh sách phòng thi (ký nộp bài)', note: 'Mỗi phòng một danh sách, giám thị dùng để thu bài', file: 'Danh sách phòng thi', group: 'exam', per: 'class', exam: true, office: true },
+  door: { label: 'Danh sách dán cửa phòng thi', note: 'Chỉ có tên và số báo danh, để học sinh tìm phòng', file: 'Danh sách dán cửa phòng thi', group: 'exam', per: 'class', exam: true, office: true },
+  lookup: { label: 'Bảng tra số báo danh theo lớp', note: 'Phát cho giáo viên chủ nhiệm: em nào thi phòng nào', file: 'Bảng tra số báo danh', group: 'exam', per: 'class', exam: true, office: true },
+  card: { label: 'Thẻ số báo danh dán bàn', note: 'Cắt rời, mỗi bàn một thẻ', file: 'Thẻ số báo danh', group: 'exam', per: 'class', exam: true, office: true },
+  list: { label: 'Danh sách lớp', note: 'Có cột trống để ghi hoặc ký', file: 'Danh sách lớp', group: 'class', per: 'class' },
+  ...FORMS,
 };
+
+/** Mẫu của từng khu, xếp theo nhóm */
+export const docsFor = (office: boolean) => (Object.keys(DOCS) as DocKey[]).filter((k) => office || !DOCS[k].office);
 
 export interface FieldDef {
   label: string;
@@ -72,13 +75,25 @@ export const FIELDS: Record<string, FieldDef> = {
   subject: { label: 'Môn thi', hint: 'VD: Toán. Thi nhiều môn thì để trống', optional: true },
   examTime: { label: 'Thời gian thi', hint: 'Chọn giờ và ngày bên dưới', optional: true, helper: 'when' },
   year: { label: 'Năm học', hint: 'VD: 2026-2027' },
+  about: { label: 'Về việc', hint: 'VD: lịch nghỉ Tết Nguyên đán', suggest: ['lịch kiểm tra cuối học kỳ', 'lịch nghỉ Tết Nguyên đán', 'chấp hành nội quy trường học', 'chấp hành luật giao thông', 'phòng chống đuối nước'] },
+  content: { label: 'Nội dung thông báo', hint: 'Viết ngắn gọn điều phụ huynh cần biết' },
+  activity: { label: 'Tên hoạt động', hint: 'VD: tham quan Bảo tàng' },
+  cost: { label: 'Chi phí', hint: 'VD: không thu', suggest: ['không thu'] },
+  bring: { label: 'Đồ cần mang theo', hint: 'VD: nước uống, mũ, áo khoác' },
+  deadline: { label: 'Hạn trả lời', hint: 'ngày … tháng … năm …', helper: 'date' },
+  merit: { label: 'Thành tích', hint: 'VD: có nhiều tiến bộ trong học tập', suggest: ['có nhiều tiến bộ trong học tập', 'đạt kết quả cao trong học tập và rèn luyện', 'tích cực tham gia hoạt động của lớp', 'có hành động đẹp, giúp đỡ bạn bè'] },
+  absent: { label: 'Thời gian nghỉ', hint: 'VD: từ ngày 21/12 đến ngày 23/12' },
+  term: { label: 'Học kỳ', hint: 'VD: học kỳ I', suggest: ['học kỳ I', 'học kỳ II', 'giữa học kỳ I', 'giữa học kỳ II', 'cả năm'] },
+  lesson: { label: 'Môn học', hint: 'VD: Tin học', keep: true },
+  week: { label: 'Tuần', hint: 'VD: 16 (21/12 đến 26/12)' },
+  month: { label: 'Tháng', hint: 'VD: 12/2026' },
+  collect: { label: 'Nội dung thu', hint: 'VD: Thu hồ sơ đầu năm' },
+  team: { label: 'Tổ chuyên môn', hint: 'VD: Khoa học tự nhiên', keep: true },
+  teacher: { label: 'Họ tên giáo viên', hint: 'Họ tên người làm đơn', keep: true },
   signer: { label: 'Chức danh người ký', hint: 'VD: HIỆU TRƯỞNG', keep: true, suggest: ['HIỆU TRƯỞNG', 'KT. HIỆU TRƯỞNG, PHÓ HIỆU TRƯỞNG', 'GIÁO VIÊN CHỦ NHIỆM', 'GIÁO VIÊN BỘ MÔN'] },
   signerName: { label: 'Họ tên người ký', hint: 'Để trống nếu ký rồi mới ghi', optional: true, keep: true },
 };
 
-const HEAD = `<div class="p-head"><div class="p-org"><p class="p-up">{{v:office}}</p><p class="p-up"><b>{{v:school}}</b></p></div><div class="p-motto"><p><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b></p><p><b class="p-line">Độc lập - Tự do - Hạnh phúc</b></p></div></div><div class="p-head p-sub"><div class="p-org"><p>{{v:number}}</p></div><div class="p-motto"><p><i>{{v:place}}, {{v:signDate}}</i></p></div></div>`;
-const SIGN = `<div class="p-sign"><p class="p-up"><b>{{v:signer}}</b></p><p><i>(Ký, ghi rõ họ tên)</i></p><p class="p-gap"><b>{{v:signerName}}</b></p></div>`;
-const LIST_HEAD = `<div class="p-org p-left"><p class="p-up">{{v:office}}</p><p class="p-up"><b>{{v:school}}</b></p></div>`;
 const EXAM_HEAD = `${LIST_HEAD}<p class="p-title p-up">{{v:examName}}</p><p class="p-c"><b>Năm học {{v:year}}</b></p>`;
 const EXAM_WHEN = `<p class="p-c"><i>{{v:subject}}</i></p><p class="p-c"><i>{{v:examTime}}</i></p>`;
 
@@ -93,12 +108,14 @@ export const TEMPLATES: Record<DocKey, string> = {
   door: `${EXAM_HEAD}<p class="p-c p-big"><b>PHÒNG THI {{s:room}}</b></p><p class="p-c">{{s:place}}</p>${EXAM_WHEN}{{b:table}}<p class="p-first">Danh sách có {{s:count}} thí sinh.</p>`,
   lookup: `${EXAM_HEAD}<p class="p-c"><b>BẢNG TRA SỐ BÁO DANH VÀ PHÒNG THI LỚP {{s:class}}</b></p>${EXAM_WHEN}{{b:table}}<p class="p-first">Danh sách có {{s:count}} học sinh.</p>`,
   card: `{{b:table}}`,
+  ...FORM_TEMPLATES,
   list: `${LIST_HEAD}<p class="p-title">DANH SÁCH HỌC SINH LỚP <span class="p-up">{{s:class}}</span></p><p class="p-c"><b>Năm học {{v:year}}</b></p>{{b:table}}<p class="p-first">Danh sách có {{s:count}} học sinh.</p>`,
 };
 
 /** CSS dùng chung cho xem trước, bản in và PDF */
 export const PAPER_CSS = `
 .paper { font-family: "Times New Roman", Tinos, Times, serif; color: #000; line-height: 1.4; }
+.paper, .paper * { box-sizing: border-box; }
 .paper p, .paper div { margin: 0; }
 .paper p { margin-top: 0.3em; min-height: 1.4em; overflow-wrap: break-word; }
 .paper .p-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1em; text-align: center; font-size: 0.92em; line-height: 1.3; }
@@ -133,7 +150,7 @@ export const PAPER_CSS = `
 .paper .p-table table.p-cards { table-layout: fixed; }
 .paper .p-table .p-cards td { height: 34mm; border: 1px dashed #000; text-align: center; }
 .paper .p-cards b { display: block; font-size: 2em; line-height: 1.2; }
-`;
+${FORM_CSS}`;
 
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -162,15 +179,35 @@ export interface PaperOptions {
   plan: Plan<Person>;
   /** Tên kỳ thi in trên thẻ */
   examName: string;
+  /** In trên nhãn vở */
+  school: string;
+  year: string;
 }
 
 const blankPerson: Person = { key: 'blank', id: 'blank', fullName: '', className: '', studentCode: '', dateOfBirth: null, gender: null, address: null, guardian: null };
 
+/** Thẻ cắt rời, xếp `n` thẻ một hàng */
+const cards = (cells: string[], n: number, cls: string) =>
+  `<table class="${cls}"><tbody>${Array.from({ length: Math.ceil(cells.length / n) }, (_, i) => `<tr>${Array.from({ length: n }, (_, k) => (cells[i * n + k] === undefined ? '<td style="border:0"></td>' : `<td>${cells[i * n + k]}</td>`)).join('')}</tr>`).join('')}</tbody></table>`;
 const td = (v: string | number, cls = '') => `<td${cls ? ` class="${cls}"` : ''}>${esc(String(v))}</td>`;
-const table = (head: string[], rows: string[]) => `<table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r}</tr>`).join('')}</tbody></table>`;
+const table = (head: string[], rows: string[], cls = '') => `<table${cls ? ` class="${cls}"` : ''}><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r}</tr>`).join('')}</tbody></table>`;
+
+const INFO: Record<keyof typeof INFO_LABEL, (p: Person) => string> = {
+  dob: (p) => td(p.dateOfBirth ? dmy(p.dateOfBirth) : '', 'c n'),
+  gender: (p) => td(p.gender ? GENDER_LABEL[p.gender] : '', 'c'),
+  code: (p) => td(p.studentCode, 'c'),
+  address: (p) => td(p.address ?? ''),
+  guardian: (p) => td(p.guardian?.name ?? ''),
+};
+
+const cutOut = (doc: 'label' | 'tent', rows: Person[], o: PaperOptions) =>
+  doc === 'tent'
+    ? cards(rows.map((p) => `<b>${esc(p.fullName)}</b>${p.className ? `Lớp ${esc(p.className)}` : ''}`), 2, 'p-labels p-tents')
+    : cards(rows.map((p) => `<p class="p-c p-up"><b>${esc(o.school)}</b></p><p>Họ và tên: <b>${esc(p.fullName)}</b></p><p>Lớp: <b>${esc(p.className)}</b></p><p>Môn: ${DOTS}</p><p>Năm học: ${esc(o.year)}</p>`), 2, 'p-labels');
 
 export function buildUnits(doc: DocKey, people: Person[], o: PaperOptions): Unit[] {
-  if (DOCS[doc].perPerson)
+  if (DOCS[doc].per === 'once') return [{ key: 'once', label: DOCS[doc].label, note: '', s: {} }];
+  if (DOCS[doc].per === 'person')
     return (people.length ? people : [blankPerson]).map((p) => ({
       key: p.key,
       label: p.fullName || 'Giấy trống',
@@ -191,7 +228,7 @@ export function buildUnits(doc: DocKey, people: Person[], o: PaperOptions): Unit
     return rooms.map((r) => {
       const cell = { code: (p: Person) => td(p.studentCode, 'c'), dob: birth, gender: (p: Person) => td(p.gender ? GENDER_LABEL[p.gender] : '', 'c'), class: (p: Person) => td(p.className, 'c') } as Partial<Record<ExamColumn, (p: Person) => string>>;
       const cols: ExamColumn[] = doc === 'door' ? o.examColumns.filter((c) => cell[c]) : o.examColumns;
-      const cards = r.list.map((p) => `<td>${esc(o.examName)}<b>${esc(p.sbd || '…………')}</b>${esc(p.fullName)}<br>${p.className ? `Lớp ${esc(p.className)}, ` : ''}phòng ${esc(r.label)}</td>`);
+      const tags = r.list.map((p) => `${esc(o.examName)}<b>${esc(p.sbd || '…………')}</b>${esc(p.fullName)}<br>${p.className ? `Lớp ${esc(p.className)}, ` : ''}phòng ${esc(r.label)}`);
       return {
         key: r.id,
         label: `Phòng ${r.label}`,
@@ -199,7 +236,7 @@ export function buildUnits(doc: DocKey, people: Person[], o: PaperOptions): Unit
         s: { room: r.label, count: String(r.list.length), place: r.place, sup1: r.sup1, sup2: r.sup2 },
         table:
           doc === 'card'
-            ? `<table class="p-cards"><tbody>${Array.from({ length: Math.ceil(cards.length / 3) }, (_, i) => `<tr>${[0, 1, 2].map((k) => cards[i * 3 + k] ?? '<td style="border:0"></td>').join('')}</tr>`).join('')}</tbody></table>`
+            ? cards(tags, 3, 'p-cards')
             : table(
                 ['STT', 'SBD', 'Họ và tên', ...cols.map((c) => EXAM_COLUMNS[c])],
                 r.list.map((p, k) => td(k + 1, 'c') + `<td class="c n"><b>${esc(p.sbd)}</b></td>` + td(p.fullName) + cols.map((c) => cell[c]?.(p) ?? td('')).join('')),
@@ -222,6 +259,9 @@ export function buildUnits(doc: DocKey, people: Person[], o: PaperOptions): Unit
         ),
       }));
   }
+  const spec = FORM_TABLES[doc as FormKey];
+  // Biên bản, bảng trực nhật… chưa chọn lớp thì in bản trống
+  if (!people.length && !TEMPLATES[doc].includes('{{b:table}}')) return [{ key: 'class', label: 'Bản trống', note: '', s: {} }];
   const groups = new Map<string, Person[]>();
   for (const p of people) groups.set(p.className, [...(groups.get(p.className) ?? []), p]);
   return [...groups].map(([name, rows]) => ({
@@ -229,7 +269,11 @@ export function buildUnits(doc: DocKey, people: Person[], o: PaperOptions): Unit
     label: name ? `Lớp ${name}` : 'Chưa ghi lớp',
     note: `${rows.length} em`,
     s: { class: name, count: String(rows.length) },
-    table: table(
+    table: doc === 'label' || doc === 'tent' ? cutOut(doc, [...rows].sort(byName), o) : spec ? table(
+      ['STT', 'Họ và tên', ...spec.info.map((k) => INFO_LABEL[k]), ...spec.blanks],
+      [...rows].sort(byName).map((p, k) => td(k + 1, 'c') + td(p.fullName, p.fullName.length <= 26 ? 'n' : '') + spec.info.map((i) => INFO[i](p)).join('') + spec.blanks.map(() => td('')).join('')),
+      spec.cls,
+    ) : table(
       ['STT', 'Họ và tên', 'Ngày sinh', 'Giới tính', ...o.columns],
       [...rows].sort(byName).map((p, k) => td(k + 1, 'c') + td(p.fullName) + td(p.dateOfBirth ? dmy(p.dateOfBirth) : '', 'c') + td(p.gender ? GENDER_LABEL[p.gender] : '', 'c') + o.columns.map(() => td('')).join('')),
     ),
