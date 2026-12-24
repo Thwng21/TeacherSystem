@@ -5,7 +5,7 @@
  * Nét vẽ là hình vector đặt theo toạ độ của trang nên phóng to, kéo trang vẫn bám đúng chỗ.
  * Nét vẽ chỉ giữ trong trình duyệt tới khi tải lại trang, không sửa vào đề hay điểm.
  */
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Circle, Eraser, Hand, Highlighter, Maximize, Minimize, Minus, PenLine, Redo2, Square, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { cn } from '@/lib/cn';
@@ -31,6 +31,12 @@ interface Shape {
   w: number;
   p: Pt[];
   text?: string;
+  /** Vệt tẩy đi qua hình này. Ô chữ: toạ độ tính từ góc trên trái của ô để đi theo khi dời ô. */
+  cuts?: Cut[];
+}
+interface Cut {
+  r: number;
+  p: Pt[];
 }
 interface History {
   past: Shape[][];
@@ -46,8 +52,8 @@ const TOOLS: { t: Tool; name: string; icon: typeof Hand }[] = [
   { t: 'arrow', name: 'Mũi tên', icon: ArrowUpRight },
   { t: 'rect', name: 'Khung chữ nhật', icon: Square },
   { t: 'oval', name: 'Khoanh tròn', icon: Circle },
-  { t: 'text', name: 'Gõ chữ', icon: Type },
-  { t: 'erase', name: 'Tẩy từng nét', icon: Eraser },
+  { t: 'text', name: 'Gõ chữ (bấm vào chữ đã gõ để sửa, kéo để dời, kéo góc để đổi bề rộng)', icon: Type },
+  { t: 'erase', name: 'Tẩy (rê tới đâu xoá tới đó)', icon: Eraser },
 ];
 const COLORS = [
   { c: '#dc2626', name: 'Đỏ' },
@@ -57,6 +63,8 @@ const COLORS = [
   { c: '#111827', name: 'Đen' },
 ];
 const WIDTHS = [2.5, 5, 9];
+/** Bán kính cục tẩy trên màn hình, theo ba mức độ đậm */
+const rubSize = (w: number) => 4 + w * 2.4;
 const EMPTY: History = { past: [], now: [], next: [] };
 /** Mở lại bảng trong cùng phiên thì nét vẽ vẫn còn */
 const saved = new Map<string, History>();
@@ -92,17 +100,70 @@ function ShapeView({ s }: { s: Shape }) {
     case 'oval':
       return <ellipse cx={(a.x + b.x) / 2} cy={(a.y + b.y) / 2} rx={Math.abs(b.x - a.x) / 2} ry={Math.abs(b.y - a.y) / 2} {...line} />;
     case 'text':
-      return (
-        <text fontSize={textSize(s)} fontWeight={600} fill={s.c} fontFamily="Arial, sans-serif">
-          {(s.text ?? '').split('\n').map((l, i) => (
-            <tspan key={i} x={a.x} y={a.y + textSize(s) * (1 + i * 1.25)}>
-              {l || ' '}
-            </tspan>
-          ))}
-        </text>
-      );
+      return null; // Ô chữ là khối HTML (tự xuống dòng), xem boxStyle
   }
 }
+
+/** Hình đã bị tẩy một phần: che đúng chỗ cục tẩy đi qua */
+function RubbedShape({ s }: { s: Shape }) {
+  if (!s.cuts?.length || s.t === 'text') return <ShapeView s={s} />;
+  const xs = s.p.map((p) => p.x);
+  const ys = s.p.map((p) => p.y);
+  const x = Math.min(...xs) - 60;
+  const y = Math.min(...ys) - 60;
+  const area = { x, y, width: Math.max(...xs) + 60 - x, height: Math.max(...ys) + 60 - y };
+  return (
+    <>
+      <mask id={`tay-${s.id}`} maskUnits="userSpaceOnUse" {...area}>
+        <rect {...area} fill="#fff" />
+        {s.cuts.map((c, i) => (
+          <path key={i} d={path(c.p)} fill="none" stroke="#000" strokeWidth={c.r * 2} strokeLinecap="round" strokeLinejoin="round" />
+        ))}
+      </mask>
+      <g mask={`url(#tay-${s.id})`}>
+        <ShapeView s={s} />
+      </g>
+    </>
+  );
+}
+
+const PAD_X = 10;
+const PAD_Y = 6;
+/** Chỗ bị tẩy của ô chữ (khối HTML nên dùng ảnh che thay cho mask SVG) */
+const textMask = (s: Shape): CSSProperties | undefined => {
+  if (!s.cuts?.length) return undefined;
+  const w = s.p[1].x - s.p[0].x;
+  const h = s.p[1].y - s.p[0].y;
+  const lines = s.cuts.map((c) => `<path d="${path(c.p)}" fill="none" stroke="#000" stroke-width="${c.r * 2}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#fff"/>${lines}</mask><rect width="${w}" height="${h}" mask="url(#m)"/></svg>`;
+  const url = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  const at = `${-PAD_X}px ${-PAD_Y}px`;
+  const size = `${w}px ${h}px`;
+  return { maskImage: url, maskPosition: at, maskSize: size, maskRepeat: 'no-repeat', WebkitMaskImage: url, WebkitMaskPosition: at, WebkitMaskSize: size, WebkitMaskRepeat: 'no-repeat' };
+};
+
+const MIN_BOX = 90;
+/** Ô chữ: p[0] góc trên trái, p[1] góc dưới phải. Ô xem và ô đang gõ dùng chung kiểu để chữ xuống dòng giống hệt nhau. */
+const boxStyle = (s: Shape): CSSProperties => ({
+  left: s.p[0].x,
+  top: s.p[0].y,
+  width: s.p[1].x - s.p[0].x,
+  minHeight: s.p[1].y - s.p[0].y,
+  padding: `${PAD_Y}px ${PAD_X}px`,
+  color: s.c,
+  fontFamily: 'Arial, sans-serif',
+  fontWeight: 600,
+  fontSize: textSize(s),
+  lineHeight: 1.3,
+  whiteSpace: 'pre-wrap',
+  overflowWrap: 'break-word',
+});
+/** Cao vừa đủ chữ, không thấp hơn ô đã vẽ */
+const growBox = (el: HTMLTextAreaElement | null) => {
+  if (!el) return;
+  el.style.height = '0px';
+  el.style.height = `${el.scrollHeight}px`;
+};
 
 const segDist = (p: Pt, a: Pt, b: Pt) => {
   const l = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
@@ -113,11 +174,7 @@ const segDist = (p: Pt, a: Pt, b: Pt) => {
 function touches(s: Shape, p: Pt, r: number): boolean {
   const a = s.p[0];
   const b = s.p[s.p.length - 1];
-  if (s.t === 'text') {
-    const lines = (s.text ?? '').split('\n');
-    const f = textSize(s);
-    return p.x > a.x - r && p.x < a.x + Math.max(...lines.map((l) => l.length)) * f * 0.6 + r && p.y > a.y - r && p.y < a.y + lines.length * f * 1.25 + r;
-  }
+  if (s.t === 'text') return p.x > a.x - r && p.x < b.x + r && p.y > a.y - r && p.y < b.y + r;
   let pts = s.p;
   if (s.t === 'rect') pts = [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }, a];
   if (s.t === 'oval') pts = Array.from({ length: 25 }, (_, i) => ({ x: (a.x + b.x) / 2 + (Math.abs(b.x - a.x) / 2) * Math.cos((i * Math.PI) / 12), y: (a.y + b.y) / 2 + (Math.abs(b.y - a.y) / 2) * Math.sin((i * Math.PI) / 12) }));
@@ -138,7 +195,11 @@ export function DrawBoard({ pages, title, onClose }: { pages: BoardPage[]; title
   const [view, setView] = useState({ s: 1, x: 0, y: 0 });
   const [height, setHeight] = useState(0);
   const [draft, setDraft] = useState<Shape | null>(null);
-  const [typing, setTyping] = useState<Pt | null>(null);
+  /** Ô chữ đang gõ; ô mới chưa có trong nét vẽ của trang */
+  const [editing, setEditing] = useState<Shape | null>(null);
+  const cancelled = useRef(false);
+  /** Ô chữ vừa chạm: đổi màu, đổi cỡ chữ áp vào ô này */
+  const [picked, setPicked] = useState<number | null>(null);
   const [full, setFull] = useState(false);
   const [, bump] = useState(0);
   const hist = saved.get(page.key) ?? EMPTY;
@@ -218,24 +279,72 @@ export function DrawBoard({ pages, title, onClose }: { pages: BoardPage[]; title
   }, [zoomAt]);
 
   const fingers = useRef(new Map<number, Pt>());
-  const gesture = useRef<{ kind: 'draw' | 'pan' | 'erase'; before?: Shape[] } | null>(null);
+  const gesture = useRef<{ kind: 'draw' | 'pan' | 'erase' | 'boxMove' | 'boxSize'; before?: Shape[]; box?: Shape; from?: Pt } | null>(null);
   const local = (e: { clientX: number; clientY: number }): Pt => {
     const r = area.current!.getBoundingClientRect();
     return { x: (e.clientX - r.left - view.x) / view.s, y: (e.clientY - r.top - view.y) / view.s };
   };
+  /** Vệt tẩy đang rê; ids: các hình vệt này đã chạm */
+  const rub = useRef<Cut & { ids: Set<number> }>({ r: 0, p: [], ids: new Set() });
   const eraseAt = (p: Pt) => {
+    const k = rub.current;
+    const from = k.p[k.p.length - 1] ?? p;
+    k.p.push(p);
+    // Rê nhanh: dò cả đoạn giữa hai điểm, không chỉ điểm cuối
+    const n = Math.max(1, Math.ceil(Math.hypot(p.x - from.x, p.y - from.y) / k.r));
+    const steps = Array.from({ length: n }, (_, i) => ({ x: from.x + ((p.x - from.x) * (i + 1)) / n, y: from.y + ((p.y - from.y) * (i + 1)) / n }));
     const h = saved.get(page.key) ?? EMPTY;
-    const left = h.now.filter((s) => !touches(s, p, 9 / view.s));
-    if (left.length !== h.now.length) put({ ...h, now: left });
+    let hit = false;
+    const now = h.now.map((s) => {
+      const again = k.ids.has(s.id);
+      if (!again) {
+        const m = measured(s);
+        if (!steps.some((q) => touches(m, q, k.r))) return s;
+        k.ids.add(s.id);
+      }
+      hit = true;
+      const o = s.t === 'text' ? s.p[0] : { x: 0, y: 0 };
+      const cut: Cut = { r: k.r, p: k.p.map((q) => ({ x: q.x - o.x, y: q.y - o.y })) };
+      return { ...(s.t === 'text' ? measured(s) : s), cuts: [...(again ? s.cuts!.slice(0, -1) : (s.cuts ?? [])), cut] };
+    });
+    if (hit) put({ ...h, now });
+  };
+  /** Ô chữ đã bị tẩy sạch chữ: bỏ hẳn để không còn ô vô hình */
+  const blank = (s: Shape) => {
+    const el = boxes.current?.querySelector<HTMLElement>(`[data-box="${s.id}"] > div`);
+    if (s.t !== 'text' || !s.cuts?.length || !el) return false;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return [...range.getClientRects()].every((r) => {
+      const a = local({ clientX: r.left, clientY: r.top + r.height * 0.35 });
+      const b = local({ clientX: r.right, clientY: r.top + r.height * 0.75 });
+      for (let x = a.x + 1; x < b.x; x += 4)
+        for (const y of [a.y, (a.y + b.y) / 2, b.y]) {
+          const q = { x: x - s.p[0].x, y: y - s.p[0].y };
+          if (!s.cuts!.some((c) => c.p.some((v, i) => segDist(q, c.p[Math.max(0, i - 1)], v) < c.r))) return false;
+        }
+      return true;
+    });
+  };
+  /** Vòng tròn cho thấy cục tẩy to tới đâu */
+  const ring = useRef<HTMLDivElement>(null);
+  const showRing = (e: ReactPointerEvent | null) => {
+    const el = ring.current;
+    if (!el) return;
+    el.style.display = e ? 'block' : 'none';
+    if (!e) return;
+    const r = area.current!.getBoundingClientRect();
+    el.style.transform = `translate(${e.clientX - r.left}px, ${e.clientY - r.top}px) translate(-50%, -50%)`;
   };
 
   const down = (e: ReactPointerEvent) => {
-    if (typing) return;
+    if (editing) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.current.size === 2) {
       // Ngón thứ hai chạm: chuyển sang phóng / kéo trang, bỏ nét đang vẽ dở
       setDraft(null);
+      if (gesture.current?.before) put({ ...hist, now: gesture.current.before });
       gesture.current = { kind: 'pan' };
       return;
     }
@@ -243,14 +352,27 @@ export function DrawBoard({ pages, title, onClose }: { pages: BoardPage[]; title
     if (tool === 'move' || e.button === 1) gesture.current = { kind: 'pan' };
     else if (tool === 'erase') {
       gesture.current = { kind: 'erase', before: hist.now };
+      rub.current = { r: rubSize(width) / view.s, p: [], ids: new Set() };
+      showRing(e);
       eraseAt(local(e));
-    } else if (tool === 'text') gesture.current = null;
-    else {
+    } else {
+      if (tool === 'text') {
+        const p = local(e);
+        let box = [...hist.now].reverse().find((s) => s.t === 'text' && touches(measured(s), p, 6 / view.s));
+        setPicked(box?.id ?? null);
+        if (box) {
+          box = measured(box);
+          const corner = Math.max(box.p[1].x - p.x, box.p[1].y - p.y) < 20 / view.s;
+          gesture.current = { kind: corner ? 'boxSize' : 'boxMove', box, from: p };
+          return;
+        }
+      }
       gesture.current = { kind: 'draw' };
       setDraft({ id: ++seq, t: tool, c: color, w: width, p: [local(e)] });
     }
   };
   const move = (e: ReactPointerEvent) => {
+    if (tool === 'erase') showRing(e);
     const was = fingers.current.get(e.pointerId);
     if (!was) return;
     const g = gesture.current;
@@ -265,7 +387,20 @@ export function DrawBoard({ pages, title, onClose }: { pages: BoardPage[]; title
       const share = fingers.current.size === 2 ? 0.5 : 1;
       setView((v) => ({ ...v, x: v.x + (e.clientX - was.x) * share, y: v.y + (e.clientY - was.y) * share }));
     } else if (g?.kind === 'erase') eraseAt(local(e));
-    else if (g?.kind === 'draw') {
+    else if (g?.box && g.from) {
+      const { box, from, kind } = g;
+      const q = local(e);
+      const dx = q.x - from.x;
+      const dy = q.y - from.y;
+      if (draft || Math.hypot(dx, dy) > 5 / view.s) {
+        const [a, b] = box.p;
+        setDraft({
+          ...box,
+          cuts: kind === 'boxMove' ? box.cuts : undefined,
+          p: kind === 'boxMove' ? [{ x: a.x + dx, y: a.y + dy }, { x: b.x + dx, y: b.y + dy }] : [a, { x: Math.max(a.x + MIN_BOX, b.x + dx), y: Math.max(a.y + 30, b.y + dy) }],
+        });
+      }
+    } else if (g?.kind === 'draw') {
       const ev = e.nativeEvent.getCoalescedEvents?.() ?? [];
       const pts = (ev.length ? ev : [e.nativeEvent]).map(local);
       setDraft((d) => d && { ...d, p: d.t === 'pen' || d.t === 'mark' ? [...d.p, ...pts] : [d.p[0], pts[pts.length - 1]] });
@@ -275,24 +410,69 @@ export function DrawBoard({ pages, title, onClose }: { pages: BoardPage[]; title
   const up = (e: ReactPointerEvent) => {
     if (!fingers.current.delete(e.pointerId)) return;
     const g = gesture.current;
-    if (g?.kind === 'draw' && draft) {
+    if (g?.box) {
+      if (e.type !== 'pointerup') gesture.current = null;
+      else if (draft) commit(hist.now.map((s) => (s.id === draft.id ? measured(draft) : s)));
+      else openBox(g.box);
+    } else if (g?.kind === 'draw' && draft?.t === 'text') {
+      if (e.type === 'pointerup') {
+        const [a, b] = [draft.p[0], draft.p[draft.p.length - 1]];
+        const drawn = Math.abs(b.x - a.x) > 20 / view.s;
+        // Chỉ chạm một cái: ô cỡ sẵn, nằm gọn trong trang
+        const w = drawn ? Math.max(MIN_BOX, Math.abs(b.x - a.x)) : Math.min(page.width, Math.max(280, 220 / view.s));
+        const x = drawn ? Math.min(a.x, b.x) : Math.max(0, Math.min(a.x, page.width - w));
+        const y = Math.min(a.y, b.y);
+        openBox({ ...draft, p: [{ x, y }, { x: x + w, y: y + (drawn ? Math.abs(b.y - a.y) : 0) }] });
+      }
+    } else if (g?.kind === 'draw' && draft) {
       // Chạm nhẹ bằng công cụ hình không tạo ra hình rỗng
       if (draft.t === 'pen' || draft.t === 'mark' || Math.hypot(draft.p[draft.p.length - 1].x - draft.p[0].x, draft.p[draft.p.length - 1].y - draft.p[0].y) > 4 / view.s) commit([...hist.now, draft]);
     }
-    if (g?.kind === 'erase' && g.before && g.before !== hist.now) put({ past: [...hist.past, g.before], now: hist.now, next: [] });
-    if (tool === 'text' && !g && e.type === 'pointerup') setTyping(local(e));
+    if (e.pointerType !== 'mouse') showRing(null);
+    if (g?.kind === 'erase' && g.before) {
+      const now = (saved.get(page.key) ?? EMPTY).now;
+      if (g.before !== now) put({ past: [...hist.past, g.before], now: now.filter((s) => !blank(s)), next: [] });
+    }
     setDraft(null);
     if (!fingers.current.size) gesture.current = null;
   };
 
-  const write = (t: string) => {
-    if (typing && t.trim()) commit([...hist.now, { id: ++seq, t: 'text', c: color, w: width, p: [typing], text: t.trimEnd() }]);
-    setTyping(null);
+  const boxes = useRef<HTMLDivElement>(null);
+  /** Lấy chiều cao thật của ô sau khi chữ xuống dòng, để tẩy và nắm góc đúng chỗ */
+  const measured = (s: Shape): Shape => {
+    const h = boxes.current?.querySelector<HTMLElement>(`[data-box="${s.id}"]`)?.offsetHeight ?? 0;
+    return { ...s, p: [s.p[0], { x: s.p[1].x, y: Math.max(s.p[1].y, s.p[0].y + h) }] };
   };
+  const openBox = (s: Shape) => {
+    cancelled.current = false;
+    setPicked(s.id);
+    setEditing(s);
+  };
+  const closeBox = (el: HTMLTextAreaElement) => {
+    if (!editing || cancelled.current) return;
+    const text = el.value.trimEnd();
+    const old = hist.now.find((s) => s.id === editing.id);
+    const box: Shape = { ...editing, text, cuts: undefined, p: [editing.p[0], { x: editing.p[1].x, y: editing.p[0].y + el.offsetHeight }] };
+    // Xoá hết chữ là bỏ ô
+    if (!text.trim()) {
+      if (old) commit(hist.now.filter((s) => s !== old));
+    } else if (!old) commit([...hist.now, box]);
+    else if (old.text !== text) commit(hist.now.map((s) => (s === old ? box : s)));
+    setEditing(null);
+  };
+  /** Đổi màu / cỡ chữ của ô vừa chạm */
+  const restyle = (v: Partial<Pick<Shape, 'c' | 'w'>>) => {
+    if (tool !== 'text' || !hist.now.some((s) => s.id === picked)) return;
+    commit(hist.now.map((s) => (s.id === picked ? { ...s, ...v, cuts: v.w && v.w !== s.w ? undefined : s.cuts } : s)));
+  };
+  const shown = hist.now.filter((s) => s.t === 'text' && s.id !== draft?.id && s.id !== editing?.id);
+  if (draft?.t === 'text' && draft.p.length > 1) {
+    const [a, b] = draft.p;
+    shown.push({ ...draft, p: [{ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) }, { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) }] });
+  }
 
   const btn = 'grid size-11 shrink-0 place-items-center rounded-xs text-white hover:bg-white/15 disabled:opacity-35';
-  const cursor = tool === 'move' ? 'cursor-grab active:cursor-grabbing' : tool === 'text' ? 'cursor-text' : tool === 'erase' ? 'cursor-cell' : 'cursor-crosshair';
-  const fs = 14 + width * 3;
+  const cursor = tool === 'move' ? 'cursor-grab active:cursor-grabbing' : tool === 'text' ? 'cursor-text' : tool === 'erase' ? 'cursor-none' : 'cursor-crosshair';
 
   return createPortal(
     <dialog
@@ -301,11 +481,13 @@ export function DrawBoard({ pages, title, onClose }: { pages: BoardPage[]; title
       className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-navy-950 p-0 text-white"
       onCancel={(e) => {
         e.preventDefault();
-        if (typing) setTyping(null);
-        else onClose();
+        if (editing) {
+          cancelled.current = true;
+          setEditing(null);
+        } else onClose();
       }}
       onKeyDown={(e) => {
-        if (typing) return;
+        if (editing) return;
         const k = e.key.toLowerCase();
         if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) {
           e.preventDefault();
@@ -329,7 +511,7 @@ export function DrawBoard({ pages, title, onClose }: { pages: BoardPage[]; title
                     role="tab"
                     aria-selected={p.key === page.key}
                     onClick={() => {
-                      setTyping(null);
+                      setPicked(null);
                       setIndex(i);
                     }}
                     className={cn('h-9 shrink-0 whitespace-nowrap rounded-xs px-3 text-[14px] font-medium', p.key === page.key ? 'bg-white text-navy-950' : 'text-white hover:bg-white/15')}
@@ -364,29 +546,52 @@ export function DrawBoard({ pages, title, onClose }: { pages: BoardPage[]; title
           </button>
         </div>
 
-        <div ref={area} className={cn('relative min-h-0 flex-1 touch-none select-none overflow-hidden bg-[#26334a]', cursor)} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+        <div ref={area} className={cn('relative min-h-0 flex-1 touch-none select-none overflow-hidden bg-[#26334a]', cursor)} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => showRing(null)}>
           <div className="absolute left-0 top-0 origin-top-left" style={{ width: page.width, transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` }}>
             <div ref={content} key={page.key} className="pointer-events-none bg-white text-ink">
               {page.node}
             </div>
+            <div ref={boxes} className="pointer-events-none absolute left-0 top-0">
+              {shown.map((s) => (
+                <div key={s.id} data-box={s.id} className={cn('absolute', tool === 'text' && 'outline-dashed outline-1 outline-sky-600')} style={boxStyle(s)}>
+                  <div style={textMask(s)}>{s.text}</div>
+                  {tool === 'text' && (
+                    <span
+                      aria-hidden
+                      className="absolute border-2 border-white"
+                      style={{ right: -7 / view.s, bottom: -7 / view.s, width: 14 / view.s, height: 14 / view.s, borderWidth: 2 / view.s, background: s.id === picked ? '#0284c7' : '#64748b' }}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
             <svg aria-hidden className="pointer-events-none absolute left-0 top-0 overflow-visible" width={page.width} height={height}>
               {hist.now.map((s) => (
-                <ShapeView key={s.id} s={s} />
+                <RubbedShape key={s.id} s={s} />
               ))}
               {draft && <ShapeView s={draft} />}
             </svg>
-            {typing && (
+            {editing && (
               <textarea
+                key={editing.id}
                 autoFocus
-                aria-label="Chữ ghi lên trang"
-                rows={2}
-                className="absolute resize border-2 border-dashed border-sky-600 bg-white/90 p-0 font-semibold leading-tight outline-none"
-                style={{ left: typing.x, top: typing.y, width: Math.max(160, 260 / view.s), fontSize: fs, color, fontFamily: 'Arial, sans-serif' }}
+                aria-label="Nội dung ô chữ"
+                placeholder="Gõ chữ vào đây"
+                rows={1}
+                defaultValue={editing.text}
+                ref={growBox}
+                className="absolute select-text resize-none border-0 bg-white/90 overflow-hidden outline-2 outline-offset-2 outline-sky-500 placeholder:text-slate-500"
+                style={boxStyle(editing)}
+                onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
+                onInput={(e) => growBox(e.currentTarget)}
                 onPointerDown={(e) => e.stopPropagation()}
-                onBlur={(e) => write(e.target.value)}
+                onBlur={(e) => closeBox(e.target)}
               />
             )}
           </div>
+          {tool === 'erase' && (
+            <div ref={ring} aria-hidden className="pointer-events-none absolute left-0 top-0 hidden rounded-full border-2 border-navy-950 bg-white/40 ring-1 ring-white" style={{ width: rubSize(width) * 2, height: rubSize(width) * 2 }} />
+          )}
           {pages.length > 1 && (
             <>
               {index > 0 && (
@@ -413,14 +618,20 @@ export function DrawBoard({ pages, title, onClose }: { pages: BoardPage[]; title
           </div>
           <div role="radiogroup" aria-label="Màu" className="flex">
             {COLORS.map((x) => (
-              <button key={x.c} type="button" role="radio" aria-checked={color === x.c} aria-label={x.name} title={x.name} className="grid size-10 place-items-center" onClick={() => setColor(x.c)}>
+              <button key={x.c} type="button" role="radio" aria-checked={color === x.c} aria-label={x.name} title={x.name} className="grid size-10 place-items-center" onClick={() => {
+                setColor(x.c);
+                restyle({ c: x.c });
+              }}>
                 <span className={cn('size-6 rounded-full border-2', color === x.c ? 'border-white ring-2 ring-white/60' : 'border-white/40')} style={{ background: x.c }} />
               </button>
             ))}
           </div>
           <div role="radiogroup" aria-label="Độ đậm" className="flex">
             {WIDTHS.map((w, i) => (
-              <button key={w} type="button" role="radio" aria-checked={width === w} aria-label={['Nét mảnh', 'Nét vừa', 'Nét đậm'][i]} title={['Nét mảnh', 'Nét vừa', 'Nét đậm'][i]} className={cn('grid size-10 place-items-center rounded-xs hover:bg-white/15', width === w && 'bg-white/25')} onClick={() => setWidth(w)}>
+              <button key={w} type="button" role="radio" aria-checked={width === w} aria-label={['Nét mảnh', 'Nét vừa', 'Nét đậm'][i]} title={['Nét mảnh', 'Nét vừa', 'Nét đậm'][i]} className={cn('grid size-10 place-items-center rounded-xs hover:bg-white/15', width === w && 'bg-white/25')} onClick={() => {
+                setWidth(w);
+                restyle({ w });
+              }}>
                 <span className="rounded-full bg-white" style={{ width: 6 + w * 1.6, height: 6 + w * 1.6 }} />
               </button>
             ))}
