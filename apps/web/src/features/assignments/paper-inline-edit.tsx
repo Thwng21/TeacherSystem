@@ -6,13 +6,33 @@
  *   L:<trường bố cục>      tên đề, môn, lớp, thời gian, ghi chú, tên trường…
  *   S:<id câu đầu phần>    tên phần
  *   Q:<id>:prompt | intro | text | opt:<k> | stmt:<k>   nội dung câu, đoạn dẫn, phương án, ý Đúng/Sai
+ *   Q:<id>:note            khung chú thích: mở đúng khung vừa bấm, chọn sẵn chữ vừa bấm để sửa / định dạng riêng chữ đó
  *   Q:<id>                 cả câu → bảng sửa đầy đủ (đáp án, ảnh, điểm…)
  * Phương án / ý của mã đề đã trộn được tìm lại trong đề gốc theo nội dung (`data-text`).
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Check, ChevronDown, Eraser, Italic, Palette, PencilLine, Plus, Underline, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { EDIT_BORDER_LABELS, EDIT_BORDERS, EDIT_FONTS, EDIT_SIZES, noteParts, noteStarts, questionNumbers, type AssessmentQuestion, type EditStyle, type PaperLayout } from '@teacheros/shared';
+import {
+  applyRun,
+  commonRunStyle,
+  EDIT_BORDER_LABELS,
+  EDIT_BORDERS,
+  EDIT_FONTS,
+  EDIT_SIZES,
+  noteBoxRanges,
+  noteParts,
+  noteStarts,
+  questionNumbers,
+  remapRuns,
+  replaceNoteBox,
+  wordAt,
+  type AssessmentQuestion,
+  type EditStyle,
+  type NoteRuns,
+  type PaperLayout,
+  type TextRun,
+} from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { Dialog } from '@/components/ui/dialog';
@@ -45,6 +65,31 @@ interface Editing {
   key: string;
   /** khung / ô bảng (có viền, nền khung) hay chữ trên dòng */
   box: boolean;
+  /** Khung chú thích: khung thứ mấy trong chú thích của câu, phần chữ trước / sau khung, chữ chọn sẵn */
+  note?: { id: string; index: number; pre: string; post: string; sel: [number, number] };
+}
+
+/** Vị trí ký tự trong `el` của một điểm trong cây DOM */
+function offsetIn(el: HTMLElement, node: Node, offset: number) {
+  const r = document.createRange();
+  r.setStart(el, 0);
+  r.setEnd(node, offset);
+  return r.toString().length;
+}
+
+/** Chữ vừa bấm (hoặc đoạn vừa quét chuột) trong khung → [từ, đến] */
+function pickedText(el: HTMLElement, e: MouseEvent, text: string): [number, number] {
+  const sel = window.getSelection();
+  if (sel && !sel.isCollapsed && sel.rangeCount) {
+    const r = sel.getRangeAt(0);
+    if (el.contains(r.startContainer) && el.contains(r.endContainer)) return [offsetIn(el, r.startContainer, r.startOffset), offsetIn(el, r.endContainer, r.endOffset)];
+  }
+  const d = document as Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null; caretRangeFromPoint?: (x: number, y: number) => Range | null };
+  const p = d.caretPositionFromPoint?.(e.clientX, e.clientY);
+  const c = p ? null : d.caretRangeFromPoint?.(e.clientX, e.clientY);
+  const node = p?.offsetNode ?? c?.startContainer;
+  if (!node || !el.contains(node)) return [text.length, text.length];
+  return wordAt(text, offsetIn(el, node, p?.offset ?? c?.startOffset ?? 0));
 }
 
 /** Câu bị thay riêng trong mã đề đang in → sửa ở thẻ Mã đề (sửa đề gốc không đổi được câu đó) */
@@ -94,8 +139,8 @@ export function PaperInlineEditor({
         return;
       }
       const rect = el.getBoundingClientRect();
-      const open = (field: Field, label: string, value: string, multiline: boolean) =>
-        setEditing({ field, label, value, multiline, rect, el, key: el.dataset.edit ?? '', box: el.tagName === 'TD' || el.tagName === 'P' || el.tagName === 'DIV' });
+      const open = (field: Field, label: string, value: string, multiline: boolean, note?: Editing['note']) =>
+        setEditing({ note, field, label, value, multiline, rect, el, key: el.dataset.edit ?? '', box: el.tagName === 'TD' || el.tagName === 'P' || el.tagName === 'DIV' });
 
       if (kind === 'L') {
         const key = id as keyof PaperLayout;
@@ -110,7 +155,15 @@ export function PaperInlineEditor({
       }
       if (kind === 'S') return open({ kind: 'section', id }, 'Tên phần (đổi cho cả phần)', q.section ?? '', false);
       if (part === 'prompt') return open({ kind: 'q', id, part: 'prompt' }, 'Nội dung câu hỏi', q.prompt, true);
-      if (part === 'note') return open({ kind: 'q', id, part: 'note' }, 'Khung chú thích (để trống = bỏ khung)', q.note ?? '', true);
+      if (part === 'note') {
+        const index = Number(el.dataset.box) || 0;
+        const all = q.note ?? '';
+        const r = noteBoxRanges(all)[index];
+        if (!r) return;
+        const value = all.slice(r.s, r.e);
+        const ofSection = index < noteParts(q, noteStarts(qs).has(q.id)).section.length;
+        return open({ kind: 'q', id, part: 'note' }, ofSection ? 'Khung chú thích của phần (để trống = bỏ khung)' : 'Khung chú thích của câu (để trống = bỏ khung)', value, true, { id, index, pre: all.slice(0, r.s), post: all.slice(r.e), sel: pickedText(el, e, value) });
+      }
       if (part === 'intro') return open({ kind: 'q', id, part: 'intro' }, 'Đoạn dẫn / lời dẫn (dùng chung cho các câu sau)', q.intro ?? '', true);
       if (part === 'text' && q.type === 'FILL_BLANK') return open({ kind: 'q', id, part: 'text' }, 'Đoạn điền khuyết — đáp án đặt trong [ngoặc vuông]', q.text, true);
       const shown = el.dataset.text ?? '';
@@ -143,7 +196,16 @@ export function PaperInlineEditor({
     return onQuestions(questions.map((x) => (x.id === done.id ? done : x)));
   };
 
-  const commit = async (value: string) => {
+  /** Ghi định dạng từng chữ của khung chú thích (áp ngay lên tờ đề, lưu cùng bố cục) */
+  const setRuns = (id: string, text: string, runs: TextRun[]) => {
+    const next: Record<string, NoteRuns> = { ...(latest.current.layout.noteRuns ?? {}) };
+    if (runs.length) next[id] = { text, runs };
+    else if (next[id]) delete next[id];
+    else return;
+    onLayout('noteRuns', next);
+  };
+
+  const commit = async (value: string, noteRuns?: TextRun[]) => {
     if (!editing) return;
     const f = editing.field;
     if (f.kind === 'layout') {
@@ -158,6 +220,16 @@ export function PaperInlineEditor({
     }
     setSaving(true);
     let ok = true;
+    const box = editing.note;
+    if (box) {
+      const next = replaceNoteBox(q, box.index, value, noteStarts(questions).has(q.id));
+      const full = box.pre + value + box.post;
+      ok = next.note === q.note || (await saveQuestion({ ...q, note: next.note, noteSection: next.noteSection } as AssessmentQuestion));
+      if (ok && noteRuns) setRuns(q.id, next.note ?? '', remapRuns(noteRuns, full, next.note ?? ''));
+      setSaving(false);
+      if (ok) setEditing(null);
+      return;
+    }
     if (f.kind === 'section') {
       // Đổi tên cả dãy câu liền nhau cùng phần
       const i = questions.findIndex((x) => x.id === f.id);
@@ -167,7 +239,7 @@ export function PaperInlineEditor({
       for (let j = i - 1; j >= 0 && next[j].section === old; j--) next[j] = { ...next[j], section: value.trim() || undefined };
       ok = await onQuestions(next);
     } else if (f.kind === 'q') {
-      const patch = f.part === 'intro' ? { intro: value.trim() || undefined } : f.part === 'note' ? { note: value.trim() || undefined } : f.part === 'text' ? { text: value } : { prompt: value };
+      const patch = f.part === 'intro' ? { intro: value.trim() || undefined } : f.part === 'text' ? { text: value } : { prompt: value };
       ok = await saveQuestion({ ...q, ...patch } as AssessmentQuestion);
     } else if (f.kind === 'opt' && (q.type === 'SINGLE_CHOICE' || q.type === 'MULTIPLE_CHOICE')) {
       ok = await saveQuestion({ ...q, options: q.options.map((o, k) => (k === f.index ? value : o)) });
@@ -206,11 +278,13 @@ export function PaperInlineEditor({
     <>
       {editing && (
         <Popover
-          key={`${editing.label}-${editing.rect.top}-${editing.rect.left}`}
+          key={`${editing.key}-${editing.note?.index ?? 0}-${editing.note?.sel.join() ?? ''}-${editing.rect.top}-${editing.rect.left}`}
           editing={editing}
           saving={saving}
           onCancel={() => setEditing(null)}
-          onSave={(v) => void commit(v)}
+          onSave={(v, r) => void commit(v, r)}
+          savedRuns={editing.note && layout.noteRuns?.[editing.note.id]}
+          onRuns={(text, r) => editing.note && setRuns(editing.note.id, text, r)}
           style={layout.styles?.[editing.key]}
           extra={noteExtra()}
           onStyle={(s) => {
@@ -281,23 +355,75 @@ function Popover({
   style,
   onStyle,
   extra,
+  savedRuns,
+  onRuns,
 }: {
+  /** Định dạng từng chữ đã lưu của khung chú thích đang sửa */
+  savedRuns?: NoteRuns;
+  onRuns: (text: string, r: TextRun[]) => void;
   /** Nút thêm dưới ô sửa (vd vị trí khung chú thích) */
   extra?: ReactNode;
   editing: Editing;
   saving: boolean;
   onCancel: () => void;
-  onSave: (v: string) => void;
+  onSave: (v: string, runs?: TextRun[]) => void;
   style: EditStyle | undefined;
   onStyle: (s: EditStyle | null) => void;
 }) {
   const [value, setValue] = useState(editing.value);
   const boxRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
-  const [fmt, setFmt] = useState(fmtOpenPref || !!style);
+  const note = editing.note;
+  const [fmt, setFmt] = useState(fmtOpenPref || !!style || !!note);
+  // Khung chú thích: phần chữ đang chọn trong ô sửa; định dạng tính theo cả chú thích của câu
+  const [sel, setSel] = useState<[number, number]>(note?.sel ?? [0, 0]);
+  const [runs, setRuns] = useState<TextRun[]>(() => (note && savedRuns ? remapRuns(savedRuns.runs, savedRuns.text, note.pre + editing.value + note.post) : []));
+  const area = useRef<HTMLTextAreaElement>(null);
+  const from = (note?.pre.length ?? 0) + sel[0];
+  const to = (note?.pre.length ?? 0) + sel[1];
+  const picked = !!note && to > from;
+  const type = (v: string) => {
+    if (note) setRuns((r) => remapRuns(r, note.pre + value + note.post, note.pre + v + note.post));
+    setValue(v);
+  };
+  const save = () => onSave(value, note ? runs : undefined);
+  const setSelection = (a: number, b: number) => {
+    setSel([a, b]);
+    area.current?.focus();
+    area.current?.setSelectionRange(a, b);
+  };
+  const putRuns = (a: number, b: number, patch: EditStyle | null) => {
+    if (!note) return;
+    const next = applyRun(runs, a, b, patch);
+    setRuns(next);
+    onRuns(note.pre + value + note.post, next);
+  };
+  // Trạng thái nút theo chữ đang chọn: chữ chưa có định dạng riêng thì theo cả khung
+  const chosen = picked ? commonRunStyle(runs, from, to) : {};
+  const runStyle: EditStyle = { ...chosen };
+  if (picked) for (const k of ['bold', 'italic', 'underline'] as const) if (chosen[k] === undefined && style?.[k] && !runs.some((r) => r.e > from && r.s < to && r.st[k] === false)) runStyle[k] = true;
+  const hasRuns = !!note && runs.some((r) => r.e > note.pre.length && r.s < note.pre.length + value.length);
+  const styleWords = (next: EditStyle | null) => {
+    if (!next) return putRuns(from, to, null);
+    const patch: Record<string, unknown> = {};
+    (['color', 'bg', 'font', 'size', 'bold', 'italic', 'underline'] as const).forEach((k) => {
+      if (next[k] === runStyle[k]) return;
+      // Bỏ đậm / nghiêng / gạch chân của vài chữ trong khung đang bật sẵn → phải ghi rõ là tắt
+      patch[k] = next[k] ?? ((k === 'bold' || k === 'italic' || k === 'underline') && style?.[k] ? false : undefined);
+    });
+    putRuns(from, to, patch as EditStyle);
+  };
 
   // Đặt ô sửa ngay dưới chữ đang sửa (thiếu chỗ thì lên trên); trang cuộn hay đổi cỡ thì đi theo
   useLayoutEffect(() => {
+    // Khung chú thích: phải thấy khung trong lúc chỉnh từng chữ. Màn hình hẹp thì đưa khung lên đầu để ô sửa nằm dưới
+    const paper = note ? editing.el.closest('.exam-paper')?.getBoundingClientRect() : undefined;
+    const beside = !!paper && paper.left >= 480;
+    if (note && !beside && editing.el.isConnected) {
+      const r = editing.el.getBoundingClientRect();
+      const h = boxRef.current?.offsetHeight ?? 0;
+      if (r.bottom + 16 + h > window.innerHeight && r.top - h - 16 < 0) window.scrollBy(0, r.top - 72);
+    }
     const place = () => {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
@@ -307,6 +433,8 @@ function Popover({
       const below = r.bottom + 8 + h < vh;
       const top = below ? r.bottom + 8 : Math.max(12, r.top - h - 8);
       const left = Math.min(Math.max(12, r.left), vw - width - 12);
+      // Trên dưới đều không đủ chỗ mà bên trái tờ đề còn rộng: đặt ô sửa sang bên trái, ngang với khung
+      if (beside && !below && r.top - h - 8 < 12) return setPos({ top: Math.min(Math.max(12, r.top - 40), Math.max(12, vh - h - 12)), left: Math.max(12, paper.left - width - 8), width });
       setPos({ top, left, width });
     };
     place();
@@ -316,7 +444,7 @@ function Popover({
       window.removeEventListener('resize', place);
       document.removeEventListener('scroll', place, true);
     };
-  }, [editing, fmt]);
+  }, [editing, note, fmt]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCancel();
@@ -346,14 +474,22 @@ function Popover({
       </p>
       {editing.multiline ? (
         <textarea
+          ref={area}
           autoFocus
           rows={rows}
           value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) onSave(value);
+          onChange={(e) => {
+            type(e.target.value);
+            setSel([e.target.selectionStart, e.target.selectionEnd]);
           }}
-          onFocus={(e) => e.currentTarget.select()}
+          onSelect={(e) => {
+            const { selectionStart: a, selectionEnd: b } = e.currentTarget;
+            if (note && (a !== sel[0] || b !== sel[1])) setSel([a, b]);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save();
+          }}
+          onFocus={(e) => (note ? e.currentTarget.setSelectionRange(sel[0], sel[1]) : e.currentTarget.select())}
           className="block w-full resize-y rounded-sm border border-ivory-300 px-2.5 py-2 text-[14px] leading-6 outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-600/20"
         />
       ) : (
@@ -368,6 +504,21 @@ function Popover({
           className="block h-10 w-full rounded-sm border border-ivory-300 px-2.5 text-[14px] outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-600/20"
         />
       )}
+      {note && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12.5px]" onMouseDown={(e) => e.preventDefault()}>
+          <span className="text-muted">Định dạng cho:</span>
+          <span aria-live="polite" className="max-w-[230px] truncate rounded-xs bg-sky-100 px-2 py-0.5 font-semibold text-sky-700">
+            {picked ? `“${value.slice(sel[0], sel[1])}”` : 'Cả khung'}
+          </span>
+          {picked ? (
+            <button type="button" className="rounded-xs px-1.5 py-1 font-medium text-navy-700 underline-offset-4 hover:underline" onClick={() => setSelection(sel[1], sel[1])}>
+              Đổi sang cả khung
+            </button>
+          ) : (
+            <span className="text-subtle">Bôi đen chữ để chỉnh riêng chữ đó</span>
+          )}
+        </div>
+      )}
       {extra}
       <button
         type="button"
@@ -381,13 +532,27 @@ function Popover({
         <Palette aria-hidden className="size-3.5" /> Định dạng: màu, khung, viền, phông, cỡ chữ
         <ChevronDown aria-hidden className={cn('size-3.5 transition-transform', fmt && 'rotate-180')} />
       </button>
-      {fmt && <FormatBar style={style} box={editing.box} onChange={onStyle} />}
+      {fmt &&
+        (picked ? (
+          <FormatBar words clearable={runs.some((r) => r.e > from && r.s < to)} style={Object.keys(runStyle).length ? runStyle : undefined} box={false} onChange={styleWords} />
+        ) : (
+          <FormatBar
+            style={style}
+            box={editing.box}
+            clearable={hasRuns}
+            onChange={(s) => {
+              // "Xoá định dạng" của cả khung: bỏ luôn định dạng riêng từng chữ trong khung
+              if (!s && note && hasRuns) putRuns(note.pre.length, note.pre.length + value.length, null);
+              onStyle(s);
+            }}
+          />
+        ))}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <span className="mr-auto text-[11.5px] text-subtle">{editing.multiline ? 'Ctrl + Enter để lưu · Esc để huỷ' : 'Enter để lưu · Esc để huỷ'}</span>
         <Button size="sm" variant="ghost" onClick={onCancel}>
           <X aria-hidden className="size-3.5" /> Huỷ
         </Button>
-        <Button size="sm" loading={saving} onClick={() => onSave(value)}>
+        <Button size="sm" loading={saving} onClick={save}>
           <Check aria-hidden className="size-3.5" /> Lưu
         </Button>
       </div>
@@ -403,17 +568,19 @@ const FILL_COLORS = ['#fff2cc', '#fde9d9', '#fce4ec', '#deebf7', '#ddf4f7', '#e2
 const BORDER_COLORS = ['#000000', '#1a37a8', '#c00000', '#e36c09', '#2e7d32', '#7030a0', '#7f7f7f'];
 
 /** Thanh định dạng: đổi đến đâu tờ đề đổi ngay đến đó. Ô "Mặc định" = bỏ định dạng riêng, dùng kiểu sẵn của tờ đề. */
-export function FormatBar({ style, box, onChange }: { style: EditStyle | undefined; box: boolean; onChange: (s: EditStyle | null) => void }) {
+export function FormatBar({ style, box, words, clearable, onChange }: { style: EditStyle | undefined; box: boolean; /** đang định dạng vài chữ: không có viền */ words?: boolean; /** hiện nút xoá dù khung chưa có định dạng */ clearable?: boolean; onChange: (s: EditStyle | null) => void }) {
   const s = style ?? {};
   const put = (patch: Partial<EditStyle>) => {
     const next: EditStyle = { ...s, ...patch };
     (Object.keys(next) as (keyof EditStyle)[]).forEach((k) => next[k] === undefined && delete next[k]);
-    onChange(Object.keys(next).length ? next : null);
+    // Vài chữ: {} = vừa tắt thuộc tính cuối cùng, khác với null = xoá định dạng riêng
+    onChange(words || Object.keys(next).length ? next : null);
   };
   const toggle = (k: 'bold' | 'italic' | 'underline') => put({ [k]: s[k] ? undefined : true });
   const sel = 'h-8 min-w-0 rounded-xs border border-ivory-300 bg-white px-2 text-[12.5px] outline-none focus:border-sky-600';
   return (
-    <div className="mt-2 space-y-2.5 rounded-sm border border-ivory-200 bg-ivory-50 p-2.5">
+    // Giữ con trỏ ở ô chữ khi bấm nút (trừ ô chọn), để phần chữ đang bôi đen không mất
+    <div className="mt-2 space-y-2.5 rounded-sm border border-ivory-200 bg-ivory-50 p-2.5" onMouseDown={(e) => !(e.target as Element).closest('select,input,label') && e.preventDefault()}>
       <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-2">
         <select aria-label="Phông chữ" className={sel} value={s.font ?? ''} onChange={(e) => put({ font: e.target.value || undefined })}>
           <option value="">Phông: mặc định</option>
@@ -459,7 +626,7 @@ export function FormatBar({ style, box, onChange }: { style: EditStyle | undefin
             ))}
           </>
         )}
-        {style && (
+        {(words ? clearable : style || clearable) && (
           <button type="button" onClick={() => onChange(null)} className="ml-auto inline-flex items-center gap-1 rounded-xs px-1.5 py-1 text-[12px] text-critical hover:bg-white">
             <Eraser aria-hidden className="size-3.5" /> Xoá định dạng
           </button>
@@ -467,7 +634,7 @@ export function FormatBar({ style, box, onChange }: { style: EditStyle | undefin
       </div>
       <Swatches label="Màu chữ" value={s.color} colors={TEXT_COLORS} onPick={(c) => put({ color: c })} />
       <Swatches label={box ? 'Màu nền khung' : 'Tô nền chữ'} value={s.bg} colors={FILL_COLORS} onPick={(c) => put({ bg: c })} />
-      <div>
+      {!words && <div>
         <p className="mb-1 text-[11.5px] font-medium text-muted">{box ? 'Viền khung' : 'Viền quanh chữ'}</p>
         <div className="flex flex-wrap gap-1">
           <PillBtn on={!s.border} onClick={() => put({ border: undefined })}>
@@ -479,8 +646,8 @@ export function FormatBar({ style, box, onChange }: { style: EditStyle | undefin
             </PillBtn>
           ))}
         </div>
-      </div>
-      {s.border !== 'none' && <Swatches label="Màu viền" value={s.borderColor} colors={BORDER_COLORS} onPick={(c) => put({ borderColor: c })} />}
+      </div>}
+      {!words && s.border !== 'none' && <Swatches label="Màu viền" value={s.borderColor} colors={BORDER_COLORS} onPick={(c) => put({ borderColor: c })} />}
     </div>
   );
 }

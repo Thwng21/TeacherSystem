@@ -20,11 +20,15 @@ import {
   type AssessmentQuestion,
   type EditStyle,
   type ExamGroup,
+  type NoteRuns,
   type PaperLayout,
   type PaperSignature,
   type PartKey,
+  noteBoxRanges,
   noteParts,
   noteStarts,
+  remapRuns,
+  splitRuns,
 } from '@teacheros/shared';
 import { HskAnswerCard } from './hsk-answer-card';
 
@@ -52,6 +56,10 @@ const S = {
 /** Định dạng riêng từng chỗ (sửa trực tiếp trên tờ đề): layout.styles theo mã `data-edit`. */
 const NO_STYLES: Record<string, EditStyle> = {};
 const StylesCtx = createContext<Record<string, EditStyle>>(NO_STYLES);
+
+/** Định dạng từng chữ trong khung chú thích (layout.noteRuns). */
+const NO_RUNS: Record<string, NoteRuns> = {};
+const RunsCtx = createContext<Record<string, NoteRuns>>(NO_RUNS);
 
 /**
  * sx(key) → style định dạng riêng của chỗ `key` (đặt SAU style gốc để đè lên).
@@ -496,14 +504,39 @@ function Lines({ n }: { n: number }) {
 /** Câu có khung chú thích in ngay dưới: giữ câu cùng trang với khung. */
 const noteBelow = (q: AssessmentQuestion, start: boolean) => q.notePos === 'below' && noteParts(q, start).question.length > 0;
 
+/** Chữ trong khung chú thích thứ `index`, mỗi đoạn có định dạng riêng là một span (Word đọc được). */
+function NoteText({ q, index, text }: { q: AssessmentQuestion; index: number; text: string }) {
+  const saved = useContext(RunsCtx)[q.id];
+  const base = useContext(StylesCtx)[`Q:${q.id}:note`];
+  const range = noteBoxRanges(q.note)[index];
+  if (!saved || !range) return text;
+  const note = q.note ?? '';
+  const runs = remapRuns(saved.runs, saved.text, note);
+  return splitRuns(runs, range.s, range.e).map((r) => {
+    // Gạch chân của cả khung không bỏ được ở span con → khung có chữ riêng thì gạch chân theo từng đoạn
+    const st = base?.underline ? { ...r.st, underline: r.st?.underline ?? true } : r.st;
+    const part = note.slice(r.s, r.e);
+    return st ? (
+      <span key={r.s} style={editStyleCss(st) as CSSProperties}>
+        {part}
+      </span>
+    ) : (
+      <Fragment key={r.s}>{part}</Fragment>
+    );
+  });
+}
+
 /** Khung chú thích in trước (mặc định) hoặc sau câu: bảng một ô có viền (Word và trình duyệt vẽ giống nhau). */
 function NoteBox({ q, at, start }: { q: AssessmentQuestion; at: 'above' | 'middle' | 'below'; start: boolean }) {
   const sx = useSx();
+  const runs = useContext(RunsCtx)[q.id];
   // Khung của phần luôn ở trên câu; khung riêng của câu theo vị trí đã chọn (trên / giữa câu hỏi và trả lời / dưới)
   const parts = noteParts(q, start);
   const pos = q.notePos ?? 'above';
   const boxes = at === 'above' ? [...parts.section, ...(pos === 'above' ? parts.question : [])] : pos === at ? parts.question : [];
-  // Dòng "---" tách nhiều khung (vd khung ngữ pháp của phần + khung từ vựng của câu); sửa trên đề mở cả nội dung
+  // Số thứ tự của khung đầu tiên in ở đây, tính trong cả chú thích của câu
+  const first = at === 'above' ? 0 : parts.section.length;
+  // Dòng "---" tách nhiều khung (vd khung ngữ pháp của phần + khung từ vựng của câu); sửa trên đề mở đúng khung vừa bấm
   if (!boxes.length) return null;
   return (
     <>
@@ -511,8 +544,8 @@ function NoteBox({ q, at, start }: { q: AssessmentQuestion; at: 'above' | 'middl
         <table key={i} style={at === 'below' ? { ...S.table, margin: '3pt 0 6pt' } : at === 'middle' ? { ...S.table, margin: i ? '0 0 3pt' : '3pt 0 3pt', pageBreakAfter: 'avoid' } : { ...S.table, margin: i ? '0 0 3pt' : '6pt 0 3pt', pageBreakAfter: 'avoid' }}>
           <tbody>
             <tr>
-              <td data-edit={`Q:${q.id}:note`} data-text={q.note} style={{ border: '1px solid #000', padding: '4pt 7pt', whiteSpace: 'pre-wrap', verticalAlign: 'top', ...sx(`Q:${q.id}:note`) }}>
-                {text}
+              <td data-edit={`Q:${q.id}:note`} data-text={q.note} data-box={first + i} style={{ border: '1px solid #000', padding: '4pt 7pt', whiteSpace: 'pre-wrap', verticalAlign: 'top', ...sx(`Q:${q.id}:note`), ...(runs ? { textDecoration: 'none' } : null) }}>
+                <NoteText q={q} index={first + i} text={text} />
               </td>
             </tr>
           </tbody>
@@ -1082,6 +1115,7 @@ export function ExamSheet({ seed, title, questions, layout, totalPoints, pageWra
     return signs.map((s) => (s.at.startsWith('q:') && !has.has(s.at) ? { ...s, at: 'end', y: 4 } : s));
   };
   return (
+    <RunsCtx.Provider value={layout.noteRuns ?? NO_RUNS}>
     <StylesCtx.Provider value={layout.styles ?? NO_STYLES}>
     <div style={page}>
       {versions.map((v, i) => (
@@ -1126,5 +1160,6 @@ export function ExamSheet({ seed, title, questions, layout, totalPoints, pageWra
       {!ws && layout.includeKey && questions.length > 0 && wrap(<SignCtx.Provider value={{ list: signs, selected: selectedSign }}><KeyPage versions={versions} layout={layout} totalPoints={totalPoints} title={title} /></SignCtx.Provider>, 'key')}
     </div>
     </StylesCtx.Provider>
+    </RunsCtx.Provider>
   );
 }

@@ -682,7 +682,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
   useEffect(() => {
     if (!q.data || layout) return;
     // API bản cũ (chưa deploy xong) trả bố cục thiếu `styles` → coi như chưa có định dạng riêng
-    const l = { ...q.data.paperLayout, styles: q.data.paperLayout.styles ?? {} };
+    const l = { ...q.data.paperLayout, styles: q.data.paperLayout.styles ?? {}, noteRuns: q.data.paperLayout.noteRuns ?? {} };
     // Bố cục đang chỉnh dở chưa lưu (lỡ tải lại trang / mất mạng) → khôi phục
     const d = readDraft<PaperLayout>(`exam-layout:${id}`);
     const restore = d && d.data && typeof d.data === 'object' && JSON.stringify(d.data) !== JSON.stringify(l);
@@ -1340,7 +1340,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
                 size="sm"
                 onClick={() => {
                   // Mã đề đã lưu và chữ ký không thuộc phần trình bày — giữ nguyên
-                  setLayout({ ...a.layoutDefaults, styles: {}, codes: layout.codes, printCodes: layout.printCodes, signatures: layout.signatures ?? [] });
+                  setLayout({ ...a.layoutDefaults, styles: {}, noteRuns: {}, codes: layout.codes, printCodes: layout.printCodes, signatures: layout.signatures ?? [] });
                   setDirty(true);
                 }}
               >

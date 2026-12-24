@@ -3,6 +3,7 @@
  * tiêu đề hai cột (đơn vị chủ quản – trường | tên đề – môn – thời gian), ô thông tin học sinh,
  * ô điểm/lời phê, các phần I, II, III…, "HẾT", trang đáp án – hướng dẫn chấm.
  */
+import { normalizeNoteRuns, validNoteRuns, type NoteRuns } from './note-runs';
 import { isFileId, isSectioned, MAX_QUESTIONS, parseBlanks, seededShuffle, validateQuestions, type AssessmentQuestion, type AssessmentQuestionType } from './assessment';
 
 /**
@@ -171,6 +172,8 @@ export interface PaperLayout {
    * (L:school, S:<id câu>, Q:<id>:note, Q:<id>:prompt, Q:<id>:opt:1…).
    */
   styles: Record<string, EditStyle>;
+  /** Định dạng riêng từng chữ trong khung chú thích, theo mã câu */
+  noteRuns: Record<string, NoteRuns>;
 }
 
 // ───────── Chữ ký trên tờ đề ─────────
@@ -496,6 +499,7 @@ export function defaultPaperLayout(ctx: { school?: string | null; schoolYear?: s
     subtitle: '',
     sheetStyle: 'standard',
     styles: {},
+    noteRuns: {},
   };
 }
 
@@ -544,6 +548,7 @@ export function normalizePaperLayout(saved: unknown, defaults: PaperLayout): Pap
   if (!SHEET_STYLES.includes(out.sheetStyle)) out.sheetStyle = defaults.sheetStyle;
   out.subtitle = out.subtitle.slice(0, 200);
   out.styles = normalizeEditStyles(s.styles);
+  out.noteRuns = normalizeNoteRuns(s.noteRuns, normalizeEditStyle);
   return out;
 }
 
@@ -564,6 +569,10 @@ export function validatePaperLayout(v: unknown): string[] {
     if (k === 'styles') {
       if (!val || typeof val !== 'object' || Array.isArray(val) || Object.keys(val).length > MAX_STYLES || Object.keys(val).some((x) => x.length > 90)) errors.push('Định dạng tờ đề không hợp lệ');
       else if (Object.values(val).some((x) => !x || typeof x !== 'object' || Array.isArray(x) || Object.keys(x).length > 12)) errors.push('Định dạng tờ đề không hợp lệ');
+      continue;
+    }
+    if (k === 'noteRuns') {
+      if (!validNoteRuns(val)) errors.push('Định dạng khung chú thích không hợp lệ');
       continue;
     }
     if (k === 'signatures') {

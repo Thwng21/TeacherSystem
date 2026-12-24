@@ -128,6 +128,7 @@ export * from './library-catalog';
 export * from './exam-fill';
 export * from './exam-codes';
 export * from './exam-prompt';
+export * from './note-runs';
 export * from './bell-schedule';
 export * from './question-bank';
 export * from './omr';

@@ -52,7 +52,7 @@ export function noteOptions(n?: PromptNotes | NoteOptions): NoteOptions {
 }
 
 /** Dòng "---" trong khung chú thích tách thành nhiều khung riêng (vd khung của phần + khung của câu). */
-const NOTE_BOX_SPLIT = /\n[ \t]*-{3,}[ \t]*(?=\n|$)/;
+export const NOTE_BOX_SPLIT = /\n[ \t]*-{3,}[ \t]*(?=\n|$)/;
 export function noteBoxes(note?: string): string[] {
   return (note ?? '')
     .split(NOTE_BOX_SPLIT)
