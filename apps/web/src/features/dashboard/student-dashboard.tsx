@@ -79,11 +79,14 @@ export function StudentDashboard() {
             {q.isPending ? (
               <Skeleton className="h-20" />
             ) : d && d.todayLessons.length > 0 ? (
-              <ol>
+              <ol className="grid gap-3 sm:grid-cols-2">
                 {d.todayLessons.map((l) => (
-                  <li key={l.id} className="grid grid-cols-[56px_1fr] gap-4 border-b border-ivory-200 py-3.5 last:border-0">
-                    <div className="tabular font-serif text-[26px] font-semibold text-navy-900">{l.period}</div>
-                    <div>
+                  <li key={l.id} className="flex items-start gap-3.5 rounded-sm border border-ivory-300 bg-white p-3.5 shadow-paper">
+                    <div className="grid size-14 shrink-0 place-content-center rounded-xl bg-navy-100 text-center text-navy-900">
+                      <span className="text-[11px] leading-3">Tiết</span>
+                      <span className="tabular font-serif text-[24px] font-semibold leading-7">{l.period}</span>
+                    </div>
+                    <div className="min-w-0">
                       <div className="font-medium">
                         {l.subject} · {l.startTime}–{l.endTime}
                         {l.room ? ` · ${l.room}` : ''}
@@ -147,13 +150,13 @@ export function StudentDashboard() {
             {q.isPending ? (
               <Skeleton className="h-24" />
             ) : d && d.classes.length > 0 ? (
-              <ul>
+              <ul className="grid gap-3">
                 {d.classes.map((c) => (
-                  <li key={c.id} className="border-b border-ivory-200 py-3 last:border-0">
+                  <li key={c.id} className="rounded-sm border border-ivory-300 bg-white p-4 shadow-paper">
                     <div className="font-serif text-[22px] font-semibold text-navy-900">Lớp {c.name}</div>
                     <div className="text-[13px] text-muted">Năm học {c.academicYear}{c.room ? ` · ${c.room}` : ''}</div>
                     {c.teachers.length > 0 && (
-                      <ul className="mt-2 text-[13px]">
+                      <ul className="mt-2.5 space-y-1 border-t border-ivory-200 pt-2.5 text-[13px]">
                         {c.teachers.map((t, i) => (
                           <li key={i}>
                             <span className="text-subtle">{t.role === 'HOMEROOM_TEACHER' ? 'Chủ nhiệm' : t.subject}:</span> {t.name}

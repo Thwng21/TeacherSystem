@@ -86,26 +86,26 @@ export function TodoList({ items }: { items: StudentFeedItem[] }) {
   );
 }
 
-/** Dòng thời gian “Mới từ thầy cô”. */
+/** “Mới từ thầy cô” — mỗi tin một khung. */
 export function FeedList({ items }: { items: StudentFeedItem[] }) {
   if (!items.length) return <EmptyState icon={<ClipboardList aria-hidden />} title="Chưa có gì mới" description="Bài tập, tài liệu và điểm thầy cô giao cho lớp em sẽ hiện ở đây." />;
   return (
-    <ol className="relative space-y-1 before:absolute before:bottom-3 before:left-[19px] before:top-3 before:w-px before:bg-ivory-300">
+    <ol className="grid gap-3 sm:grid-cols-2">
       {items.map((f) => {
         const k = KIND[f.kind];
         return (
-          <li key={f.id} className="relative">
-            <Link href={f.href} className="group flex min-w-0 items-start gap-3 rounded-sm px-0 py-2.5 hover:bg-white/70">
-              <span className={cn('relative z-10 grid size-10 shrink-0 place-items-center rounded-full ring-4 ring-ivory-50', k.tint)}>
+          <li key={f.id} className="min-w-0">
+            <Link href={f.href} className="group flex h-full min-w-0 items-start gap-3 rounded-sm border border-ivory-300 bg-white p-3.5 shadow-paper transition-all hover:-translate-y-0.5 hover:border-navy-300">
+              <span className={cn('grid size-10 shrink-0 place-items-center rounded-xl', k.tint)}>
                 <k.icon aria-hidden className="size-[18px]" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[12.5px] text-muted">
+                <span className="line-clamp-2 break-words text-[15.5px] font-semibold leading-snug text-navy-900 group-hover:underline" title={f.title}>{f.title}</span>
+                <span className="mt-0.5 block text-[13px] text-muted">
                   <b className="font-semibold text-ink">{f.teacher ?? 'Thầy cô'}</b> {k.verb} · Lớp {f.className} · {ago(f.at)}
-                  {isNew(f.at) && <span className="ml-1.5 rounded-full bg-coral-600 px-1.5 py-px text-[10.5px] font-bold uppercase text-white">Mới</span>}
+                  {isNew(f.at) && <span className="ml-1.5 whitespace-nowrap rounded-full bg-coral-600 px-1.5 py-px text-[11px] font-bold text-white">Mới</span>}
                 </span>
-                <span className="block break-words font-medium text-navy-900 group-hover:underline">{f.title}</span>
-                <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px]">
+                <span className="mt-2 flex flex-wrap items-center gap-1.5 text-[12px]">
                   {f.kind === 'grade' && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-sun-100 px-2 py-0.5 font-bold text-amber-600">
                       <Trophy aria-hidden className="size-3.5" /> {f.score === null || f.score === undefined ? 'Chưa có điểm' : `${f.score.toLocaleString('vi-VN')} / ${f.maxScore}`}
