@@ -663,7 +663,7 @@ export function OmrScanPage({ id }: { id: string }) {
           )}
         </div>
       )}
-      {board && <DrawBoard pages={board} title="Bảng giảng bài" onClose={() => setBoard(null)} />}
+      {board && <DrawBoard pages={board} title="Bảng giảng bài" fileTitle={a.title} onClose={() => setBoard(null)} />}
     </div>
   );
 }

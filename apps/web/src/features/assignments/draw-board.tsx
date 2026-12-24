@@ -7,7 +7,8 @@
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowUpRight, ChevronLeft, ChevronRight, Circle, Eraser, Hand, Highlighter, Maximize, Minimize, Minus, PenLine, Redo2, Square, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, ChevronRight, Circle, Eraser, FileDown, Hand, Highlighter, Maximize, Minimize, Minus, PenLine, Redo2, Square, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { saveBlob } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 
 export interface BoardPage {
@@ -182,7 +183,8 @@ function touches(s: Shape, p: Pt, r: number): boolean {
   return pts.length === 1 ? Math.hypot(p.x - a.x, p.y - a.y) < reach : pts.some((q, i) => i > 0 && segDist(p, pts[i - 1], q) < reach);
 }
 
-export function DrawBoard({ pages, title, onClose }: { pages: BoardPage[]; title: string; onClose: () => void }) {
+/** fileTitle: tên đề, dùng đặt tên file xuất ra */
+export function DrawBoard({ pages, title, fileTitle, onClose }: { pages: BoardPage[]; title: string; fileTitle: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const shell = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
@@ -471,6 +473,45 @@ export function DrawBoard({ pages, title, onClose }: { pages: BoardPage[]; title
     shown.push({ ...draft, p: [{ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) }, { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) }] });
   }
 
+  const svg = useRef<SVGSVGElement>(null);
+  /** Đang xuất file: chữ tiến độ trên nút */
+  const [saving, setSaving] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const exportPdf = async () => {
+    if (saving || !content.current || !svg.current) return;
+    setFailed(false);
+    setSaving('Đang tạo…');
+    try {
+      const { boardPdf } = await import('./board-export');
+      const zoom = content.current.getBoundingClientRect().width / page.width;
+      const items = hist.now.map(measured);
+      const blob = await boardPdf({
+        content: content.current,
+        svg: svg.current,
+        width: page.width,
+        zoom,
+        texts: items.flatMap((s) => {
+          const el = boxes.current?.querySelector<HTMLElement>(`[data-box="${s.id}"] > div`);
+          if (s.t !== 'text' || !el) return [];
+          return [{ el, x: s.p[0].x, y: s.p[0].y, w: s.p[1].x - s.p[0].x, h: s.p[1].y - s.p[0].y, color: s.c, size: textSize(s), cuts: (s.cuts ?? []).map((c) => ({ d: path(c.p), r: c.r })) }];
+        }),
+        drawn: items.map((s) => {
+          const ys = s.p.map((p) => p.y);
+          return [Math.min(...ys) - s.w, Math.max(...ys) + s.w];
+        }),
+        onPage: (done, total) => setSaving(`Trang ${done}/${total}`),
+      });
+      const name = `${fileTitle} - ${page.label}`.replace(/[\\/:*?"<>|]+/g, '-').trim().slice(0, 100);
+      saveBlob(blob, `${name}.pdf`);
+    } catch (e) {
+      console.error('Xuất bảng giảng bài lỗi', e);
+      setFailed(true);
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  const wide = 'inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xs px-2.5 text-[14px] font-medium text-white hover:bg-white/15 disabled:opacity-35';
   const btn = 'grid size-11 shrink-0 place-items-center rounded-xs text-white hover:bg-white/15 disabled:opacity-35';
   const cursor = tool === 'move' ? 'cursor-grab active:cursor-grabbing' : tool === 'text' ? 'cursor-text' : tool === 'erase' ? 'cursor-none' : 'cursor-crosshair';
 
@@ -535,6 +576,14 @@ export function DrawBoard({ pages, title, onClose }: { pages: BoardPage[]; title
               <ZoomIn aria-hidden className="size-5" />
             </button>
           </div>
+          {failed && (
+            <p role="alert" className="text-[13px] text-amber-300">
+              Chưa xuất được file, thầy cô bấm lại giúp.
+            </p>
+          )}
+          <button type="button" className={wide} title="Tải PDF trang đang chiếu, kèm chữ và nét vẽ" disabled={!!saving} onClick={() => void exportPdf()}>
+            <FileDown aria-hidden className="size-5" /> <span aria-live="polite">{saving ?? 'Xuất PDF'}</span>
+          </button>
           <button
             type="button"
             className={btn}
@@ -565,7 +614,7 @@ export function DrawBoard({ pages, title, onClose }: { pages: BoardPage[]; title
                 </div>
               ))}
             </div>
-            <svg aria-hidden className="pointer-events-none absolute left-0 top-0 overflow-visible" width={page.width} height={height}>
+            <svg ref={svg} aria-hidden className="pointer-events-none absolute left-0 top-0 overflow-visible" width={page.width} height={height}>
               {hist.now.map((s) => (
                 <RubbedShape key={s.id} s={s} />
               ))}
@@ -643,8 +692,8 @@ export function DrawBoard({ pages, title, onClose }: { pages: BoardPage[]; title
             <button type="button" className={btn} aria-label="Làm lại" title="Làm lại (Ctrl+Y)" disabled={!hist.next.length} onClick={redo}>
               <Redo2 aria-hidden className="size-5" />
             </button>
-            <button type="button" className={btn} aria-label="Xoá hết nét vẽ" title="Xoá hết nét vẽ (hoàn tác được)" disabled={!hist.now.length} onClick={() => commit([])}>
-              <Trash2 aria-hidden className="size-5" />
+            <button type="button" className={wide} title="Xoá hết chữ và nét vẽ trên trang này (hoàn tác được)" disabled={!hist.now.length} onClick={() => commit([])}>
+              <Trash2 aria-hidden className="size-5" /> Xoá hết
             </button>
           </div>
         </div>

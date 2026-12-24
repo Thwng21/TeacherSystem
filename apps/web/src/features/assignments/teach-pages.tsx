@@ -13,7 +13,7 @@ export function examPage(a: AssignmentDetail, layout: PaperLayout, only?: { code
     key: `de:${a.id}:${only?.code ?? 'all'}`,
     label: only?.code ? `Đề mã ${only.code}` : 'Tờ đề',
     width: 794,
-    node: <ExamSheet seed={a.id} title={a.title} questions={only?.questions ?? a.questions} layout={l} totalPoints={a.totalPoints} pageWrap={(n, k) => <div key={k} style={{ padding: '15mm 16mm' }}>{n}</div>} />,
+    node: <ExamSheet seed={a.id} title={a.title} questions={only?.questions ?? a.questions} layout={l} totalPoints={a.totalPoints} pageWrap={(n, k) => <div key={k} className="board-paper" style={{ padding: '15mm 16mm' }}>{n}</div>} />,
   };
 }
 

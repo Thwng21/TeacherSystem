@@ -866,7 +866,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
           setTimeout(() => sheetRef.current?.querySelector(`[data-sig="${sig.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150);
         }}
       />
-      {board && <DrawBoard pages={[examPage(a, layout)]} title="Bảng giảng bài" onClose={() => setBoard(false)} />}
+      {board && <DrawBoard pages={[examPage(a, layout)]} title="Bảng giảng bài" fileTitle={a.title} onClose={() => setBoard(false)} />}
       {editMode && bulkOpen && (
         <>
           <SelectedOutline ids={bulkSel} />
