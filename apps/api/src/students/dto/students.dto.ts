@@ -1,8 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { ClassMemberStatus, Gender } from '@prisma/client';
-import { IsDateString, IsEnum, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsDateString, IsEnum, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
+import { cleanPhone, MAX_GUARDIANS } from '../contact';
 
 /** Chữ cái (có dấu), chữ số, khoảng trắng, nháy, chấm, gạch nối — cho phép tên tạm như "Học sinh 02". */
 export const NAME_PATTERN = /^[\p{L}\p{M}\p{N}' .-]+$/u;
@@ -10,6 +11,55 @@ export const NAME_PATTERN = /^[\p{L}\p{M}\p{N}' .-]+$/u;
 export const IMPORT_PASSWORD_PATTERN = /^\S{4,64}$/;
 const cleanName = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.normalize('NFC').replace(/\s+/g, ' ').trim() : value;
+
+/** Số đúng thì đưa về 0xxxxxxxxx, số sai giữ nguyên để bước kiểm tra bên dưới báo lỗi */
+const phone = ({ value }: { value: unknown }) => (typeof value === 'string' ? (cleanPhone(value) ?? value) : value);
+const PHONE = /^(0\d{9,10})?$/;
+const PHONE_MESSAGE = { message: 'Số điện thoại không hợp lệ' };
+
+export class GuardianDto {
+  @Transform(cleanName)
+  @IsString()
+  @MaxLength(30)
+  relation: string;
+
+  @Transform(cleanName)
+  @IsString()
+  @MaxLength(120, { message: 'Tên phụ huynh quá dài' })
+  name: string;
+
+  @Transform(phone)
+  @IsString()
+  @Matches(PHONE, PHONE_MESSAGE)
+  phone: string;
+}
+
+/** Trường nào không gửi thì giữ nguyên; gửi rỗng là xoá. */
+export class StudentContactDto {
+  @IsOptional()
+  @Transform(phone)
+  @IsString()
+  @Matches(PHONE, PHONE_MESSAGE)
+  phone?: string;
+
+  @IsOptional()
+  @Transform(cleanName)
+  @IsString()
+  @MaxLength(255)
+  address?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_GUARDIANS)
+  @ValidateNested({ each: true })
+  @Type(() => GuardianDto)
+  guardians?: GuardianDto[];
+}
 
 export class StudentInputDto {
   @ApiProperty({ example: 'Nguyễn Văn An' })
@@ -35,6 +85,12 @@ export class StudentInputDto {
   @Transform(({ value }) => (typeof value === 'string' && value.trim() ? value.trim().toUpperCase() : undefined))
   @Matches(/^[A-Z0-9]{3,32}$/, { message: 'Mã học sinh gồm 3–32 chữ in hoa hoặc số' })
   studentCode?: string;
+
+  @ApiPropertyOptional({ type: StudentContactDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => StudentContactDto)
+  contact?: StudentContactDto;
 }
 
 export class UpdateStudentDto {
@@ -56,6 +112,12 @@ export class UpdateStudentDto {
   @IsOptional()
   @IsEnum(Gender)
   gender?: Gender | null;
+
+  @ApiPropertyOptional({ type: StudentContactDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => StudentContactDto)
+  contact?: StudentContactDto;
 }
 
 export class StudentsQueryDto extends PaginationQueryDto {

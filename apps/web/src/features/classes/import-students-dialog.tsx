@@ -96,11 +96,12 @@ export function ImportStudentsDialog({
           >
             Tải file mẫu
           </button>{' '}
-          gồm các cột <b>STT · MHS · Tên học sinh · Mật khẩu</b>.
+          gồm các cột <b>STT · MHS · Tên học sinh · Mật khẩu</b> và <b>phụ huynh, số điện thoại, địa chỉ</b> (không bắt buộc).
         </li>
         <li className="pl-4 text-[12.5px] text-subtle">
           <b>MHS</b> là tên đăng nhập của học sinh (ví dụ 6101), <b>Mật khẩu</b> là mật khẩu lần đầu. Để trống thì hệ thống tự cấp. Chỉ cột Tên học sinh là bắt buộc.
         </li>
+        <li className="pl-4 text-[12.5px] text-subtle">Lớp đã có học sinh: điền đúng MHS, tên và cột phụ huynh rồi nhập lại, hệ thống chỉ bổ sung liên hệ, không tạo tài khoản mới.</li>
         <li>2. Chọn file đã điền. Hệ thống kiểm tra từng dòng trước khi ghi.</li>
         <li>3. Xác nhận để tạo tài khoản và in phiếu cho học sinh.</li>
       </ol>
@@ -165,6 +166,7 @@ export function ImportStudentsDialog({
                     <Th>Giới tính</Th>
                     <Th>Mã học sinh</Th>
                     <Th>Mật khẩu</Th>
+                    <Th>Phụ huynh</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -176,6 +178,7 @@ export function ImportStudentsDialog({
                       <Td>{r.gender ? GENDER_LABEL[r.gender] : '—'}</Td>
                       <Td className="font-mono text-[12px]">{r.studentCode ?? <span className="font-sans text-subtle">Tự sinh</span>}</Td>
                       <Td className="text-[12.5px]">{r.hasPassword ? <span className="text-leaf-600">Theo file</span> : <span className="text-subtle">Tự sinh</span>}</Td>
+                      <Td className="text-[12.5px]">{r.guardians?.length ? r.guardians.map((g) => [g.name || g.relation, g.phone].filter(Boolean).join(' · ')).join('; ') : '—'}</Td>
                     </tr>
                   ))}
                 </tbody>

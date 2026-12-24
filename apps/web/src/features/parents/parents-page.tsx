@@ -359,7 +359,7 @@ function CreateDialog({ classId, school, students, onClose, onMade }: { classId:
         </Field>
         <div className="rounded-xs bg-ivory-100 px-3 py-2 text-[13px] text-muted">
           <p className="font-medium text-ink">Phụ huynh xem được gì?</p>
-          <p className="mt-1">Chỉ thông tin của con mình trong các lớp thầy cô dạy: điểm danh, điểm đã trả, bài chưa làm, nề nếp, lịch học 7 ngày tới và thông báo gửi lớp. Hệ thống không lưu tên hay số điện thoại phụ huynh.</p>
+          <p className="mt-1">Chỉ thông tin của con mình trong các lớp thầy cô dạy: điểm danh, điểm đã trả, bài chưa làm, nề nếp, lịch học 7 ngày tới và thông báo gửi lớp. Đường dẫn không hiện tên, số điện thoại hay địa chỉ gia đình.</p>
         </div>
       </div>
     </Dialog>

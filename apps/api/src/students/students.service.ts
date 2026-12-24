@@ -9,6 +9,7 @@ import { AuthUser, RequestMeta } from '../common/types/auth-user';
 import { compareVietnameseNames } from '../common/utils/text';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { StudentsQueryDto, TransferStudentDto, UpdateStudentDto } from './dto/students.dto';
+import { readGuardians, type StudentContactData } from './contact';
 import { buildStudentCodePrefix, formatStudentCode, nextStudentSequence, normalizeStudentCode } from './student-code';
 
 export interface NewStudentRow {
@@ -19,6 +20,8 @@ export interface NewStudentRow {
   studentCode?: string | null;
   /** Mật khẩu giáo viên đặt sẵn (từ file Excel). Trống → hệ thống sinh mật khẩu tạm. Học sinh vẫn phải đổi khi đăng nhập lần đầu. */
   password?: string | null;
+  /** Liên hệ gia đình; chỉ các trường có mặt mới được ghi */
+  contact?: Partial<StudentContactData> | null;
 }
 
 export interface EnrollResult {
@@ -31,6 +34,20 @@ export interface EnrollResult {
 }
 
 export type ClassContext = Class & { school: School; academicYear: AcademicYear };
+
+/** Dữ liệu ghi vào bảng liên hệ: trường không có thì bỏ qua, rỗng thì xoá. */
+function contactData(c: { phone?: string | null; address?: string | null; note?: string | null; guardians?: { relation: string; name: string; phone: string }[] }) {
+  return {
+    phone: c.phone === undefined ? undefined : c.phone || null,
+    address: c.address === undefined ? undefined : c.address || null,
+    note: c.note === undefined ? undefined : c.note?.trim() || null,
+    guardians: c.guardians?.filter((g) => g.name || g.phone).map((g) => ({ relation: g.relation, name: g.name, phone: g.phone })),
+  };
+}
+const saveContact = (tx: Tx, studentId: string, c: Parameters<typeof contactData>[0]) => {
+  const data = contactData(c);
+  return tx.studentContact.upsert({ where: { studentId }, create: { studentId, ...data }, update: data });
+};
 
 const toDate = (s: string) => new Date(`${s.slice(0, 10)}T00:00:00.000Z`);
 
@@ -81,12 +98,15 @@ export class StudentsService {
     const toCreate: { row: NewStudentRow; code: string | null }[] = [];
     const toEnroll: typeof existingStudents = [];
     const skipped: EnrollResult['skipped'] = [];
+    /** Học sinh đã có tài khoản: file có liên hệ thì cập nhật luôn */
+    const contacts: { studentId: string; contact: Partial<StudentContactData> }[] = [];
     rows.forEach((row, i) => {
       const code = customCodes[i];
       const existing = code ? existingByCode.get(code) : undefined;
       if (!existing) return toCreate.push({ row, code });
       const name = existing.user.profile?.fullName ?? row.fullName;
-      if (existing.memberships.length) skipped.push({ studentCode: existing.studentCode, fullName: name, reason: 'Đã ở trong lớp' });
+      if (row.contact) contacts.push({ studentId: existing.id, contact: row.contact });
+      if (existing.memberships.length) skipped.push({ studentCode: existing.studentCode, fullName: name, reason: row.contact ? 'Đã ở trong lớp, đã cập nhật liên hệ' : 'Đã ở trong lớp' });
       else toEnroll.push(existing);
     });
 
@@ -135,6 +155,7 @@ export class StudentsService {
                   dateOfBirth: item.row.dateOfBirth ?? null,
                   gender: item.row.gender ?? null,
                   memberships: { create: { classId: klass.id, studentNumber: ++number } },
+                  contact: item.row.contact ? { create: contactData(item.row.contact) } : undefined,
                 },
               },
             },
@@ -154,6 +175,8 @@ export class StudentsService {
           await tx.classMember.create({ data: { classId: klass.id, studentId: s.id, studentNumber: ++number } });
           enrolled.push({ studentId: s.id, studentCode: s.studentCode, fullName: s.user.profile?.fullName ?? '' });
         }
+
+        for (const c of contacts) await saveContact(tx, c.studentId, c.contact);
 
         await this.audit.log(
           {
@@ -254,7 +277,7 @@ export class StudentsService {
       },
       include: {
         student: {
-          include: { user: { select: { status: true, lastLoginAt: true, mustChangePassword: true, lockedUntil: true, profile: { select: { fullName: true } } } } },
+          include: { user: { select: { status: true, lastLoginAt: true, mustChangePassword: true, lockedUntil: true, profile: { select: { fullName: true } } } }, contact: { select: { guardians: true } } },
         },
       },
     });
@@ -275,6 +298,7 @@ export class StudentsService {
         locked: Boolean(m.student.user.lockedUntil && m.student.user.lockedUntil > now),
         lastLoginAt: m.student.user.lastLoginAt,
         mustChangePassword: m.student.user.mustChangePassword,
+        guardians: readGuardians(m.student.contact?.guardians),
       }))
       .sort((a, b) => compareVietnameseNames(a.fullName, b.fullName));
   }
@@ -329,6 +353,7 @@ export class StudentsService {
       where: { id },
       include: {
         user: { select: { status: true, lastLoginAt: true, mustChangePassword: true, lockedUntil: true, createdAt: true, profile: { select: { fullName: true } } } },
+        contact: true,
         memberships: {
           orderBy: { joinedAt: 'desc' },
           include: { class: { select: { id: true, name: true, gradeLevel: true, deletedAt: true, academicYear: { select: { name: true } } } } },
@@ -346,6 +371,7 @@ export class StudentsService {
       mustChangePassword: s.user.mustChangePassword,
       lastLoginAt: s.user.lastLoginAt,
       createdAt: s.user.createdAt,
+      contact: { phone: s.contact?.phone ?? null, address: s.contact?.address ?? null, note: s.contact?.note ?? null, guardians: readGuardians(s.contact?.guardians) },
       memberships: s.memberships.map((m) => ({
         id: m.id,
         status: m.status,
@@ -370,6 +396,7 @@ export class StudentsService {
           gender: dto.gender === undefined ? undefined : dto.gender,
         },
       });
+      if (dto.contact) await saveContact(tx, id, dto.contact);
       await this.audit.log(
         { actorId: actor.id, action: 'student.update', entityType: 'student', entityId: id, metadata: { fields: Object.keys(dto) }, ip: meta.ip },
         tx,

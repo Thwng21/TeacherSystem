@@ -2,6 +2,7 @@ import * as ExcelJS from 'exceljs';
 import type { Gender } from '@prisma/client';
 import { IMPORT_PASSWORD_PATTERN, NAME_PATTERN } from '../students/dto/students.dto';
 import { normalizeName } from '../common/utils/text';
+import { contactColumn, contactFromCells, type ContactColumn, type Guardian } from '../students/contact';
 import type { NewStudentRow } from '../students/students.service';
 
 /** Excel ↔ danh sách lớp. Hàm thuần (không DB) để kiểm thử độc lập. */
@@ -85,10 +86,18 @@ export async function parseRosterWorkbook(buffer: Buffer, now = new Date()): Pro
   // Tìm dòng tiêu đề trong 10 dòng đầu (cho phép file có tiêu đề/tên trường phía trên)
   let headerRow = 0;
   const cols: Partial<Record<keyof typeof HEADER_MATCHERS, number>> = {};
+  let contactCols: Partial<Record<ContactColumn, number>> = {};
   for (let r = 1; r <= Math.min(10, ws.rowCount); r++) {
     const row = ws.getRow(r);
+    contactCols = {};
     row.eachCell((cell, colNumber) => {
       const text = cellText(cell.value).replace(/\(.*\)|\*/g, '').trim();
+      // Xét cột gia đình trước: "Họ tên bố" không phải tên học sinh
+      const contact = contactColumn(text);
+      if (contact) {
+        if (contact !== 'skip') contactCols[contact] ??= colNumber;
+        return;
+      }
       for (const [key, re] of Object.entries(HEADER_MATCHERS) as [keyof typeof HEADER_MATCHERS, RegExp][]) {
         if (cols[key] === undefined && re.test(text)) cols[key] = colNumber;
       }
@@ -128,6 +137,9 @@ export async function parseRosterWorkbook(buffer: Buffer, now = new Date()): Pro
     const password = cols.password ? cellText(row.getCell(cols.password).value) : '';
     if (password && !IMPORT_PASSWORD_PATTERN.test(password)) rowErrors.push('Mật khẩu cần 4–64 ký tự, không có khoảng trắng');
 
+    const { contact, errors: contactErrors } = contactFromCells((c) => (contactCols[c] ? cellText(row.getCell(contactCols[c]).value) : ''));
+    rowErrors.push(...contactErrors);
+
     if (rowErrors.length) errors.push({ row: r, message: rowErrors.join('; ') });
     else
       rows.push({
@@ -137,6 +149,7 @@ export async function parseRosterWorkbook(buffer: Buffer, now = new Date()): Pro
         gender: gender as Gender | null,
         studentCode: rawCode || null,
         password: password || null,
+        contact,
       });
   }
 
@@ -166,13 +179,18 @@ export async function buildRosterTemplate(className: string): Promise<Buffer> {
     { header: 'Mật khẩu', key: 'password', width: 14 },
     { header: 'Ngày sinh', key: 'dob', width: 14 },
     { header: 'Giới tính', key: 'gender', width: 11 },
+    { header: 'Phụ huynh', key: 'parent', width: 26 },
+    { header: 'Quan hệ', key: 'relation', width: 12 },
+    { header: 'SĐT phụ huynh', key: 'parentPhone', width: 16 },
+    { header: 'SĐT học sinh', key: 'phone', width: 16 },
+    { header: 'Địa chỉ', key: 'address', width: 34 },
   ];
   styleHeader(ws.getRow(1));
   ws.getRow(1).alignment = { vertical: 'middle', horizontal: 'center' };
-  for (const k of ['code', 'password', 'dob']) ws.getColumn(k).numFmt = '@';
+  for (const k of ['code', 'password', 'dob', 'parentPhone', 'phone']) ws.getColumn(k).numFmt = '@';
   ['stt', 'code', 'password'].forEach((k) => (ws.getColumn(k).alignment = { horizontal: 'center' }));
   ws.views = [{ state: 'frozen', ySplit: 1 }];
-  ws.autoFilter = 'A1:F1';
+  ws.autoFilter = 'A1:K1';
 
   const guide = wb.addWorksheet('Hướng dẫn');
   guide.getColumn(1).width = 100;
@@ -186,7 +204,8 @@ export async function buildRosterTemplate(className: string): Promise<Buffer> {
     '• Ngày sinh nhập dạng 21/03/2014. Giới tính: Nam, Nữ hoặc Khác.',
     '• Mã học sinh: để trống để hệ thống tự sinh. Nếu điền mã của một học sinh đã có tài khoản (năm trước),',
     '  học sinh đó sẽ được ghi danh vào lớp mà không tạo tài khoản mới.',
-    '• Không nhập địa chỉ, số điện thoại hay thông tin phụ huynh — TeacherOS không cần các dữ liệu này.',
+    '• Phụ huynh, Quan hệ, SĐT, Địa chỉ: không bắt buộc. Muốn ghi cả bố và mẹ, dùng các cột "Họ tên bố", "SĐT bố", "Họ tên mẹ", "SĐT mẹ".',
+    '• Bổ sung liên hệ cho học sinh đã có trong lớp: điền đúng mã học sinh cùng tên và cột liên hệ, rồi nhập lại file.',
     '• Sau khi nhập, hệ thống hiển thị phiếu tài khoản (mã + mật khẩu tạm) MỘT LẦN để thầy/cô in hoặc tải về.',
   ].forEach((line, i) => {
     guide.getCell(i + 1, 1).value = line;
@@ -204,6 +223,7 @@ export interface RosterExportRow {
   gender: Gender | null;
   accountStatus: string;
   lastLoginAt: Date | null;
+  guardians?: Guardian[];
 }
 
 const GENDER_VI: Record<Gender, string> = { MALE: 'Nam', FEMALE: 'Nữ', OTHER: 'Khác' };
@@ -214,11 +234,11 @@ export async function buildRosterExport(title: string, rows: RosterExportRow[]):
   const wb = new ExcelJS.Workbook();
   wb.creator = 'TeacherOS';
   const ws = wb.addWorksheet('Danh sách lớp');
-  ws.mergeCells('A1:G1');
+  ws.mergeCells('A1:I1');
   ws.getCell('A1').value = title;
   ws.getCell('A1').font = { bold: true, size: 14 };
   ws.addRow([]);
-  const header = ws.addRow(['STT', 'Mã học sinh', 'Họ và tên', 'Ngày sinh', 'Giới tính', 'Tài khoản', 'Lần đăng nhập gần nhất']);
+  const header = ws.addRow(['STT', 'Mã học sinh', 'Họ và tên', 'Ngày sinh', 'Giới tính', 'Tài khoản', 'Lần đăng nhập gần nhất', 'Phụ huynh', 'SĐT phụ huynh']);
   styleHeader(header);
   rows.forEach((r, i) => {
     ws.addRow([
@@ -229,8 +249,10 @@ export async function buildRosterExport(title: string, rows: RosterExportRow[]):
       r.gender ? GENDER_VI[r.gender] : '',
       r.accountStatus === 'ACTIVE' ? 'Đang hoạt động' : 'Ngừng kích hoạt',
       r.lastLoginAt ? r.lastLoginAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Chưa đăng nhập',
+      (r.guardians ?? []).filter((g) => g.name).map((g) => (g.relation ? `${g.name} (${g.relation})` : g.name)).join('; '),
+      (r.guardians ?? []).filter((g) => g.phone).map((g) => g.phone).join('; '),
     ]);
   });
-  [6, 16, 32, 14, 10, 18, 24].forEach((w, i) => (ws.getColumn(i + 1).width = w));
+  [6, 16, 32, 14, 10, 18, 24, 34, 24].forEach((w, i) => (ws.getColumn(i + 1).width = w));
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

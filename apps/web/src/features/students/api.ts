@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Paginated, StudentCredential } from '@teacheros/shared';
 import { api } from '@/lib/api-client';
-import type { StudentDetail, StudentListItem } from '@/types/api';
+import type { Guardian, StudentDetail, StudentListItem } from '@/types/api';
 
 export interface StudentsQuery {
   page: number;
@@ -34,7 +34,7 @@ function useInvalidate() {
 export function useUpdateStudent(id: string) {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (body: { fullName?: string; dateOfBirth?: string | null; gender?: string | null }) =>
+    mutationFn: (body: { fullName?: string; dateOfBirth?: string | null; gender?: string | null; contact?: { phone?: string; address?: string; note?: string; guardians?: Guardian[] } }) =>
       api<StudentDetail>(`/students/${id}`, { method: 'PATCH', body }),
     onSuccess: invalidate,
   });

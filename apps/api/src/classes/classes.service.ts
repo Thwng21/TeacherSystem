@@ -201,7 +201,7 @@ export class ClassesService {
     return this.students.addToClass(
       actor,
       klass,
-      [{ fullName: dto.fullName, dateOfBirth: dto.dateOfBirth ? toDate(dto.dateOfBirth) : null, gender: dto.gender ?? null, studentCode: dto.studentCode ?? null }],
+      [{ fullName: dto.fullName, dateOfBirth: dto.dateOfBirth ? toDate(dto.dateOfBirth) : null, gender: dto.gender ?? null, studentCode: dto.studentCode ?? null, contact: dto.contact ?? null }],
       meta,
     );
   }
@@ -221,6 +221,7 @@ export class ClassesService {
         gender: r.gender,
         studentCode: r.studentCode,
         hasPassword: !!r.password,
+        guardians: r.contact?.guardians ?? [],
       })),
       errors: parsed.errors,
     };

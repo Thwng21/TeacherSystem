@@ -19,6 +19,7 @@ import { ApiError } from '@/lib/api-client';
 import { dateTime, shortDate } from '@/lib/format';
 import type { StudentDetail } from '@/types/api';
 import { AccountBadge } from './account-badge';
+import { ContactForm } from './contact-form';
 import { StudentTeachingRecords } from './teaching-records';
 import { useResetStudentPassword, useSetStudentStatus, useStudent, useUpdateStudent } from './api';
 
@@ -142,9 +143,13 @@ export function StudentDetailPage({ id }: { id: string }) {
           <section aria-labelledby="profile" className="lg:col-span-7">
             <SectionRule id="profile" title="Thông tin học sinh" />
             <ProfileForm s={s} />
-            <p className="mt-4 max-w-xl text-[12px] text-subtle">
-              TeacherOS chỉ lưu họ tên, ngày sinh, giới tính và lớp học — đủ cho việc dạy học. Không nhập địa chỉ, số điện thoại hay thông tin gia đình.
-            </p>
+            {/* Máy chủ chưa cập nhật thì chưa có phần này */}
+            {s.contact && (
+              <div className="mt-9">
+                <SectionRule id="contact" title="Phụ huynh và liên hệ" />
+                <ContactForm s={s} />
+              </div>
+            )}
             <StudentTeachingRecords studentId={s.id} />
           </section>
 

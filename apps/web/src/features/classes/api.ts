@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Paginated, StudentCredential } from '@teacheros/shared';
 import { api } from '@/lib/api-client';
-import type { AcademicYear, ClassDetail, ClassItem, EnrollResult, ImportResponse, MembershipStatus, RosterRow, TeacherOption } from '@/types/api';
+import type { Guardian, AcademicYear, ClassDetail, ClassItem, EnrollResult, ImportResponse, MembershipStatus, RosterRow, TeacherOption } from '@/types/api';
 
 export const classKeys = {
   all: ['classes'] as const,
@@ -69,7 +69,7 @@ export function useUpdateClass(id: string) {
 export function useAddStudent(classId: string) {
   const invalidate = useInvalidateClasses();
   return useMutation({
-    mutationFn: (body: { fullName: string; dateOfBirth?: string; gender?: string; studentCode?: string }) =>
+    mutationFn: (body: { fullName: string; dateOfBirth?: string; gender?: string; studentCode?: string; contact?: { guardians: Guardian[] } }) =>
       api<EnrollResult>(`/classes/${classId}/students`, { method: 'POST', body }),
     onSuccess: invalidate,
   });

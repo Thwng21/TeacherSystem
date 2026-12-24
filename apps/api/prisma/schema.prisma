@@ -440,9 +440,24 @@ model Student {
   conductRecords    ConductRecord[]
   parentLinks       ParentLink[]
   assignmentThreads AssignmentComment[]
+  contact           StudentContact?
 
   @@unique([schoolId, studentCode])
   @@map("students")
+}
+
+/// Liên hệ gia đình: tách khỏi Student để không lọt vào các danh sách khác. Chỉ giáo viên của lớp và quản trị viên đọc được.
+model StudentContact {
+  studentId String   @id @db.Uuid
+  phone     String?  @db.VarChar(20) // số của chính học sinh
+  address   String?  @db.VarChar(255)
+  note      String?  @db.VarChar(500)
+  guardians Json     @default("[]") // [{ relation, name, phone }] — xem students/contact.ts
+  updatedAt DateTime @updatedAt
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@map("student_contacts")
 }
 
 model Class {

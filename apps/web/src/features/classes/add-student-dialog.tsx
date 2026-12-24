@@ -21,6 +21,12 @@ const schema = z.object({
     .regex(/^[\p{L}\p{M}\p{N}' .-]+$/u, 'Họ tên chỉ gồm chữ, số và khoảng trắng'),
   dateOfBirth: z.string().optional(),
   gender: z.enum(['', 'MALE', 'FEMALE', 'OTHER']).optional(),
+  parentName: z.string().trim().max(120).optional(),
+  parentPhone: z
+    .string()
+    .trim()
+    .refine((v) => !v || /^(\+?84|0)?\d{9,10}$/.test(v.replace(/[\s.()-]/g, '')), 'Số điện thoại gồm 10 số, ví dụ 0912345678')
+    .optional(),
   studentCode: z
     .string()
     .trim()
@@ -51,7 +57,7 @@ export function AddStudentDialog({
   const add = useAddStudent(classId);
   const form = useForm<Values, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
-    defaultValues: { fullName: '', dateOfBirth: '', gender: '', studentCode: '' },
+    defaultValues: { fullName: '', dateOfBirth: '', gender: '', parentName: '', parentPhone: '', studentCode: '' },
   });
   const { errors } = form.formState;
 
@@ -66,6 +72,7 @@ export function AddStudentDialog({
         dateOfBirth: v.dateOfBirth || undefined,
         gender: v.gender || undefined,
         studentCode: v.studentCode || undefined,
+        contact: v.parentName || v.parentPhone ? { guardians: [{ relation: '', name: v.parentName ?? '', phone: v.parentPhone ?? '' }] } : undefined,
       });
       onClose();
       if (res.skipped.length) toast.info(`${res.skipped[0].fullName} đã có trong lớp ${className}.`);
@@ -81,7 +88,7 @@ export function AddStudentDialog({
       open={open}
       onClose={onClose}
       title={title ?? `Thêm học sinh vào lớp ${className}`}
-      description="Hệ thống tạo tài khoản và mật khẩu tạm cho học sinh mới. Chỉ thu thập thông tin cần cho việc dạy học."
+      description="Hệ thống tạo tài khoản và mật khẩu tạm cho học sinh mới."
       dismissible={!add.isPending}
       footer={
         <>
@@ -111,6 +118,12 @@ export function AddStudentDialog({
               <option value="OTHER">Khác</option>
             </Select>
           )}
+        </Field>
+        <Field label="Phụ huynh" error={errors.parentName?.message}>
+          {(p) => <Input {...p} {...form.register('parentName')} autoComplete="off" />}
+        </Field>
+        <Field label="SĐT phụ huynh" error={errors.parentPhone?.message}>
+          {(p) => <Input {...p} {...form.register('parentPhone')} type="tel" inputMode="tel" autoComplete="off" />}
         </Field>
         <Field
           label="Mã học sinh có sẵn"

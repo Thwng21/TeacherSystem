@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRightLeft, KeyRound, MoreHorizontal, UserCheck, UserX } from 'lucide-react';
+import { ArrowRightLeft, KeyRound, MoreHorizontal, Phone, UserCheck, UserX } from 'lucide-react';
 import { Menu, MenuItem } from '@/components/ui/menu';
 import { Table, Td, Th } from '@/components/ui/page';
 import { AccountBadge } from '@/features/students/account-badge';
@@ -28,6 +28,7 @@ export function RosterTable({
           <Th>Mã học sinh</Th>
           <Th>Ngày sinh</Th>
           <Th>Giới tính</Th>
+          {!historical && <Th>Phụ huynh</Th>}
           {historical ? <Th>Rời lớp</Th> : <Th>Tài khoản</Th>}
           {!historical && <Th>Đăng nhập gần nhất</Th>}
           {!historical && (
@@ -49,6 +50,28 @@ export function RosterTable({
             <Td className="tabular font-mono text-[12.5px] tracking-wide text-muted">{r.studentCode}</Td>
             <Td className="tabular text-muted">{shortDate(r.dateOfBirth)}</Td>
             <Td className="text-muted">{r.gender ? GENDER_LABEL[r.gender] : '—'}</Td>
+            {!historical && (
+              <Td>
+                {r.guardians?.length ? (
+                  <span className="block min-w-36">
+                    <span className="block text-[13px]">
+                      {r.guardians[0].name || r.guardians[0].relation || 'Phụ huynh'}
+                      {r.guardians[0].name && r.guardians[0].relation && <span className="text-muted"> ({r.guardians[0].relation})</span>}
+                    </span>
+                    {r.guardians
+                      .filter((g) => g.phone)
+                      .slice(0, 1)
+                      .map((g) => (
+                        <a key={g.phone} href={`tel:${g.phone}`} className="tabular inline-flex items-center gap-1 whitespace-nowrap text-[13px] text-navy-700 hover:underline">
+                          <Phone aria-hidden className="size-3.5" /> {g.phone}
+                        </a>
+                      ))}
+                  </span>
+                ) : (
+                  <span className="text-subtle">—</span>
+                )}
+              </Td>
+            )}
             {historical ? (
               <Td className="text-muted">
                 {r.membershipStatus === 'TRANSFERRED' ? 'Chuyển lớp' : 'Rời lớp'} · {shortDate(r.leftAt)}

@@ -59,6 +59,13 @@ export interface ClassDetail extends ClassItem {
   accounts: { neverLoggedIn: number; inactive: number };
 }
 
+/** Phụ huynh / người giám hộ của học sinh */
+export interface Guardian {
+  relation: string;
+  name: string;
+  phone: string;
+}
+
 export interface RosterRow {
   memberId: string;
   studentId: string;
@@ -74,6 +81,8 @@ export interface RosterRow {
   locked: boolean;
   lastLoginAt: string | null;
   mustChangePassword: boolean;
+  /** Không có khi máy chủ chưa cập nhật bản mới */
+  guardians?: Guardian[];
 }
 
 export interface StudentListItem {
@@ -99,6 +108,7 @@ export interface StudentDetail {
   mustChangePassword: boolean;
   lastLoginAt: string | null;
   createdAt: string;
+  contact: { phone: string | null; address: string | null; note: string | null; guardians: Guardian[] };
   memberships: {
     id: string;
     status: MembershipStatus;
@@ -118,7 +128,7 @@ export interface EnrollResult {
 export interface ImportResponse {
   dryRun: boolean;
   totalRows: number;
-  validRows: { row: number; fullName: string; dateOfBirth: string | null; gender: Gender | null; studentCode: string | null; hasPassword?: boolean }[];
+  validRows: { row: number; fullName: string; dateOfBirth: string | null; gender: Gender | null; studentCode: string | null; hasPassword?: boolean; guardians?: Guardian[] }[];
   errors: { row: number; message: string }[];
   result: EnrollResult | null;
 }
