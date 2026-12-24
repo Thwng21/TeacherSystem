@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { ApiError } from '@/lib/api-client';
+import { useArea } from '@/lib/use-area';
 import type { AcademicYear } from '@/types/api';
 import { useCreateClass } from './api';
 
@@ -43,6 +44,7 @@ export function CreateClassDialog({
   onCreated?: (id: string) => void;
 }) {
   const create = useCreateClass();
+  const { office } = useArea();
   const form = useForm<Values, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { academicYearId: defaultYearId ?? '', name: '', gradeLevel: 6, termId: '', room: '', description: '' },
@@ -87,7 +89,7 @@ export function CreateClassDialog({
       open={open}
       onClose={onClose}
       title="Tạo lớp mới"
-      description="Thầy/cô sẽ tự động là giáo viên bộ môn của lớp này."
+      description={office ? 'Tạo xong thì phân công giáo viên ngay trong trang của lớp.' : 'Thầy/cô sẽ tự động là giáo viên bộ môn của lớp này.'}
       dismissible={!create.isPending}
       footer={
         <>

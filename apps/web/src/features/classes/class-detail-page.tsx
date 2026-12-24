@@ -132,11 +132,9 @@ export function ClassDetailPage({ id }: { id: string }) {
         actions={
           k && (
             <>
-              {!office && (
-                <Button variant="secondary" onClick={() => setDialog('edit')}>
-                  <Pencil aria-hidden className="size-4" /> Sửa
-                </Button>
-              )}
+              <Button variant="secondary" onClick={() => setDialog('edit')}>
+                <Pencil aria-hidden className="size-4" /> Sửa
+              </Button>
               <Button variant="secondary" onClick={() => setDialog('import')}>
                 <FileUp aria-hidden className="size-4" /> Nhập Excel
               </Button>
@@ -235,7 +233,7 @@ export function ClassDetailPage({ id }: { id: string }) {
               <Skeleton className="h-28" />
             )}
           </section>
-          {k && <TeachersPanel klass={k} canManage={isAdmin} />}
+          {k && <TeachersPanel klass={k} canManage={isAdmin || office} />}
           {k?.description && (
             <section aria-labelledby="note">
               <SectionRule id="note" title="Ghi chú" />

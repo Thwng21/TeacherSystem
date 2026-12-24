@@ -53,3 +53,53 @@ export function useCreateOfficeStaff() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'users'] }),
   });
 }
+
+export interface OfficeWeek {
+  from: string;
+  entries: { id: string; date: string; period: number; startTime: string; endTime: string; subject: string; room: string | null; classId: string; teacherId: string; off: boolean }[];
+  clashes: { kind: 'CLASS' | 'ROOM'; a: string; b: string }[];
+  teachers: { id: string; name: string; phone: string | null }[];
+  classes: { id: string; name: string }[];
+}
+
+export function useOfficeWeek(from: string) {
+  return useQuery({ queryKey: ['office', 'week', from], queryFn: () => api<OfficeWeek>('/office/timetable', { query: { from } }), placeholderData: keepPreviousData });
+}
+
+export interface OfficeAbsences {
+  students: { studentId: string; studentCode: string; fullName: string; classId: string; className: string; excused: number; unexcused: number; late: number; days: number; guardian: { name: string; phone: string } | null }[];
+  classes: { classId: string; className: string; sessions: number; marked: number; absent: number }[];
+}
+
+export function useOfficeAbsences(q: { from: string; to: string; classId?: string }) {
+  return useQuery({ queryKey: ['office', 'absences', q], queryFn: () => api<OfficeAbsences>('/office/absences', { query: q }), placeholderData: keepPreviousData, enabled: !!q.from && !!q.to });
+}
+
+export interface RegisterStudent {
+  id: string;
+  studentCode: string;
+  fullName: string;
+  classId: string;
+  className: string;
+  gradeLevel: number;
+  dateOfBirth: string | null;
+  gender: 'MALE' | 'FEMALE' | 'OTHER' | null;
+  address: string | null;
+  hasPhone: boolean;
+}
+
+export interface OfficeRegister {
+  school: { name: string; address: string | null };
+  year: string | null;
+  students: RegisterStudent[];
+}
+
+export function useOfficeRegister() {
+  return useQuery({ queryKey: ['office', 'register'], queryFn: () => api<OfficeRegister>('/office/register') });
+}
+
+export function useAnnounce() {
+  return useMutation({
+    mutationFn: (body: { title: string; body: string; to: 'TEACHERS' | 'CLASSES'; ids: string[] }) => api<{ sent: number }>('/office/announce', { method: 'POST', body }),
+  });
+}

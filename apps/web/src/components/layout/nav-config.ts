@@ -125,9 +125,22 @@ export const OFFICE_NAV: NavGroup[] = [
   {
     items: [
       { label: 'Hôm nay', href: '/office', icon: ClipboardCheck, exact: true },
+      { label: 'Thời khóa biểu', href: '/office/timetable', icon: CalendarDays },
+      { label: 'Chuyên cần', href: '/office/absences', icon: BarChart3 },
+    ],
+  },
+  {
+    label: 'Hồ sơ',
+    items: [
       { label: 'Lớp học', href: '/office/classes', icon: GraduationCap },
       { label: 'Học sinh', href: '/office/students', icon: Users },
+      { label: 'Kiểm tra hồ sơ', href: '/office/records', icon: FolderOpen },
+      { label: 'In giấy tờ', href: '/office/papers', icon: ScrollText },
     ],
+  },
+  {
+    label: 'Liên lạc',
+    items: [{ label: 'Gửi thông báo', href: '/office/notices', icon: Bell }],
   },
   { items: [{ label: 'Cài đặt', href: '/office/settings', icon: Settings }] },
 ];

@@ -11,7 +11,7 @@ export class TeachersController {
   constructor(private readonly teachers: TeachersService) {}
 
   @Get()
-  @Roles('SYSTEM_ADMIN', 'TEACHER')
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @ApiOperation({ summary: 'Danh sách giáo viên (để phân công lớp)' })
   list(@CurrentUser() user: AuthUser) {
     return this.teachers.list(user);

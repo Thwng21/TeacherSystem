@@ -1,4 +1,4 @@
-import { Body, ConflictException, Controller, ForbiddenException, Get, Injectable, Module, NotFoundException, Post, Query } from '@nestjs/common';
+import { Body, ConflictException, Controller, ForbiddenException, Get, Injectable, Module, HttpCode, NotFoundException, Post, Query, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
 import type { AttendanceSessionStatus } from '@prisma/client';
 import { PASSWORD_PATTERN, PASSWORD_RULE_MESSAGE } from '@teacheros/shared';
@@ -11,6 +11,10 @@ import { CurrentUser, ReqMeta, Roles } from '../common/decorators';
 import type { AuthUser, RequestMeta } from '../common/types/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
 import { readGuardians } from '../students/contact';
+import { OfficeAnnounceDto, OfficeRangeQueryDto, OfficeRecordsService, OfficeWeekQueryDto } from './office-records';
+
+const xlsx = (buffer: Buffer, name: string) =>
+  new StreamableFile(buffer, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', disposition: `attachment; filename="${name}.xlsx"`, length: buffer.length });
 
 export class CreateOfficeStaffDto {
   @ApiProperty()
@@ -185,13 +189,57 @@ export class OfficeService {
 @ApiBearerAuth()
 @Controller('office')
 export class OfficeController {
-  constructor(private readonly office: OfficeService) {}
+  constructor(
+    private readonly office: OfficeService,
+    private readonly records: OfficeRecordsService,
+  ) {}
 
   @Get('day')
   @Roles('OFFICE')
   @ApiOperation({ summary: 'Giáo vụ: điểm danh và học sinh vắng của cả trường trong một ngày' })
   day(@CurrentUser() user: AuthUser, @Query() q: OfficeDayQueryDto) {
     return this.office.day(user, q.date);
+  }
+
+  @Get('timetable')
+  @Roles('OFFICE')
+  @ApiOperation({ summary: 'Thời khóa biểu cả trường trong tuần, kèm các tiết bị trùng' })
+  timetable(@CurrentUser() user: AuthUser, @Query() q: OfficeWeekQueryDto) {
+    return this.records.timetable(user, q.from);
+  }
+
+  @Get('absences')
+  @Roles('OFFICE')
+  @ApiOperation({ summary: 'Tổng hợp vắng, đi muộn theo học sinh và theo lớp' })
+  absences(@CurrentUser() user: AuthUser, @Query() q: OfficeRangeQueryDto) {
+    return this.records.absences(user, q);
+  }
+
+  @Get('absences/export')
+  @Roles('OFFICE')
+  async absencesExport(@CurrentUser() user: AuthUser, @Query() q: OfficeRangeQueryDto) {
+    return xlsx(await this.records.absencesExcel(user, q), 'chuyen-can');
+  }
+
+  @Get('register')
+  @Roles('OFFICE')
+  @ApiOperation({ summary: 'Học sinh toàn trường trong năm học hiện hành' })
+  register(@CurrentUser() user: AuthUser) {
+    return this.records.register(user);
+  }
+
+  @Get('register/export')
+  @Roles('OFFICE')
+  async registerExport(@CurrentUser() user: AuthUser, @ReqMeta() meta: RequestMeta) {
+    return xlsx(await this.records.registerExcel(user, meta), 'hoc-sinh-toan-truong');
+  }
+
+  @Post('announce')
+  @HttpCode(200)
+  @Roles('OFFICE')
+  @ApiOperation({ summary: 'Gửi thông báo cho giáo viên hoặc học sinh các lớp' })
+  announce(@CurrentUser() user: AuthUser, @Body() dto: OfficeAnnounceDto, @ReqMeta() meta: RequestMeta) {
+    return this.records.announce(user, dto, meta);
   }
 
   @Post('staff')
@@ -202,5 +250,5 @@ export class OfficeController {
   }
 }
 
-@Module({ imports: [AuthModule], controllers: [OfficeController], providers: [OfficeService] })
+@Module({ imports: [AuthModule], controllers: [OfficeController], providers: [OfficeService, OfficeRecordsService] })
 export class OfficeModule {}

@@ -4,7 +4,7 @@ import { randomInt } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import { AccessService } from '../common/access/access.service';
 import { paginate, skipTake } from '../common/dto/pagination.dto';
-import { AuthUser, isAdmin, RequestMeta } from '../common/types/auth-user';
+import { AuthUser, isAdmin, isOffice, RequestMeta } from '../common/types/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClassStudentsQueryDto, StudentInputDto } from '../students/dto/students.dto';
 import { generateClassCode } from '../students/student-code';
@@ -114,7 +114,7 @@ export class ClassesService {
   }
 
   async create(actor: AuthUser, dto: CreateClassDto, meta: RequestMeta) {
-    if (!isAdmin(actor) && !actor.teacherId) throw new ForbiddenException('Chỉ giáo viên hoặc quản trị được tạo lớp');
+    if (!isAdmin(actor) && !actor.teacherId && !isOffice(actor)) throw new ForbiddenException('Chỉ giáo viên, giáo vụ hoặc quản trị được tạo lớp');
     const year = await this.prisma.academicYear.findUnique({ where: { id: dto.academicYearId } });
     if (!year) throw new NotFoundException('Không tìm thấy năm học');
     if (!isAdmin(actor) && year.schoolId !== actor.schoolId) throw new ForbiddenException('Năm học không thuộc trường của thầy/cô');

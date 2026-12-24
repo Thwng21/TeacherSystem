@@ -51,11 +51,9 @@ export function ClassListPage() {
                 ))}
               </Select>
             )}
-            {!office && (
-              <Button onClick={() => setCreating(true)} disabled={!years.data?.length}>
-                <Plus aria-hidden className="size-4" /> Tạo lớp
-              </Button>
-            )}
+            <Button onClick={() => setCreating(true)} disabled={!years.data?.length}>
+              <Plus aria-hidden className="size-4" /> Tạo lớp
+            </Button>
           </>
         }
       />
@@ -81,13 +79,11 @@ export function ClassListPage() {
         {classes.isSuccess && byGrade.length === 0 && (
           <EmptyState
             title="Chưa có lớp nào trong năm học này"
-            description={office ? 'Lớp hiện ở đây sau khi giáo viên hoặc quản trị tạo.' : 'Tạo lớp đầu tiên, sau đó nhập danh sách học sinh từ file Excel.'}
+            description="Tạo lớp đầu tiên, sau đó nhập danh sách học sinh từ file Excel."
             action={
-              !office && (
-                <Button size="sm" onClick={() => setCreating(true)}>
-                  <Plus aria-hidden className="size-4" /> Tạo lớp
-                </Button>
-              )
+              <Button size="sm" onClick={() => setCreating(true)}>
+                <Plus aria-hidden className="size-4" /> Tạo lớp
+              </Button>
             }
           />
         )}

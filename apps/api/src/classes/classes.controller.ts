@@ -45,6 +45,7 @@ export class ClassesController {
     return this.classes.list(user, q);
   }
 
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @Post()
   @ApiOperation({ summary: 'Tạo lớp' })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateClassDto, @ReqMeta() meta: RequestMeta) {
@@ -58,6 +59,7 @@ export class ClassesController {
     return this.classes.get(user, id);
   }
 
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @Patch(':id')
   @ApiOperation({ summary: 'Cập nhật lớp' })
   update(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateClassDto, @ReqMeta() meta: RequestMeta) {
@@ -128,7 +130,7 @@ export class ClassesController {
   }
 
   @Post(':id/teachers')
-  @Roles('SYSTEM_ADMIN')
+  @Roles('SYSTEM_ADMIN', 'OFFICE')
   @ApiOperation({ summary: 'Phân công giáo viên cho lớp' })
   assignTeacher(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: AssignTeacherDto, @ReqMeta() meta: RequestMeta) {
     return this.classes.assignTeacher(user, id, dto, meta);
@@ -136,7 +138,7 @@ export class ClassesController {
 
   @Delete(':id/teachers/:teacherClassId')
   @HttpCode(204)
-  @Roles('SYSTEM_ADMIN')
+  @Roles('SYSTEM_ADMIN', 'OFFICE')
   @ApiOperation({ summary: 'Gỡ phân công giáo viên' })
   async unassignTeacher(
     @CurrentUser() user: AuthUser,
