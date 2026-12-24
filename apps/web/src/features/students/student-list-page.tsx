@@ -8,7 +8,7 @@ import { Input, Select } from '@/components/ui/field';
 import { PageHeader, Pagination, Table, Td, Th } from '@/components/ui/page';
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { useClasses } from '@/features/classes/api';
-import { relativeTime } from '@/lib/format';
+import { GENDER_LABEL, relativeTime, shortDate } from '@/lib/format';
 import { AccountBadge } from './account-badge';
 import { useStudents } from './api';
 
@@ -88,19 +88,27 @@ export function StudentListPage() {
         )}
         {q.isSuccess && q.data.items.length > 0 && (
           <>
-            <Table className={q.isFetching ? 'opacity-60 transition-opacity' : undefined}>
+            <Table grid className={q.isFetching ? 'opacity-60 transition-opacity' : undefined}>
               <thead>
                 <tr>
+                  <Th className="w-12" align="center">
+                    STT
+                  </Th>
                   <Th>Mã học sinh</Th>
                   <Th>Họ và tên</Th>
                   <Th>Lớp</Th>
+                  <Th>Ngày sinh</Th>
+                  <Th>Giới tính</Th>
                   <Th>Tài khoản</Th>
                   <Th>Đăng nhập gần nhất</Th>
                 </tr>
               </thead>
               <tbody>
-                {q.data.items.map((s) => (
+                {q.data.items.map((s, i) => (
                   <tr key={s.id} className="hover:bg-ivory-100/60">
+                    <Td align="center" className="tabular text-muted">
+                      {(q.data.meta.page - 1) * 25 + i + 1}
+                    </Td>
                     <Td className="tabular font-mono text-[12.5px] tracking-wide text-muted">{s.studentCode}</Td>
                     <Td>
                       <Link href={`/teacher/students/${s.id}`} className="font-medium hover:text-navy-700 hover:underline">
@@ -108,6 +116,8 @@ export function StudentListPage() {
                       </Link>
                     </Td>
                     <Td className="text-muted">{s.classes.map((c) => c.name).join(', ') || '—'}</Td>
+                    <Td className="tabular text-muted">{shortDate(s.dateOfBirth)}</Td>
+                    <Td className="text-muted">{s.gender ? GENDER_LABEL[s.gender] : '—'}</Td>
                     <Td>
                       <AccountBadge status={s.accountStatus} lastLoginAt={s.lastLoginAt} mustChangePassword={s.mustChangePassword} />
                     </Td>

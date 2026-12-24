@@ -42,10 +42,15 @@ export function SectionRule({ title, aside, className, id }: { title: ReactNode;
   );
 }
 
-export function Table({ children, className }: { children: ReactNode; className?: string }) {
+/** Bảng kẻ ô đủ hàng và cột, tiêu đề có nền, dòng chẵn lẻ khác màu */
+const GRID =
+  'border border-navy-300 bg-white [&_th]:!border [&_th]:!border-navy-300 [&_th]:!bg-navy-100 [&_th]:!px-3 [&_th]:!text-navy-900 ' +
+  '[&_td]:!border [&_td]:!border-ivory-300 [&_td]:!px-3 [&_td]:!py-2.5 [&_tbody_tr:nth-child(even)]:bg-ivory-50 [&_tbody_tr:hover]:!bg-navy-100/50';
+
+export function Table({ children, className, grid }: { children: ReactNode; className?: string; grid?: boolean }) {
   return (
     <div className={cn('relative -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0', className)}>
-      <table className="w-full min-w-[640px] border-collapse text-left text-sm">{children}</table>
+      <table className={cn('w-full border-collapse text-left text-sm', grid ? cn('min-w-[960px]', GRID) : 'min-w-[640px]')}>{children}</table>
     </div>
   );
 }

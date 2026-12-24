@@ -20,7 +20,7 @@ export function RosterTable({
   onAction: (action: RosterAction, row: RosterRow) => void;
 }) {
   return (
-    <Table>
+    <Table grid>
       <thead>
         <tr>
           <Th className="w-12">STT</Th>
