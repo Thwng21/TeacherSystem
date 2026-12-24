@@ -581,7 +581,7 @@ export function DrawBoard({ pages, title, fileTitle, onClose }: { pages: BoardPa
               Chưa xuất được file, thầy cô bấm lại giúp.
             </p>
           )}
-          <button type="button" className={wide} title="Tải PDF trang đang chiếu, kèm chữ và nét vẽ" disabled={!!saving} onClick={() => void exportPdf()}>
+          <button type="button" className={cn(wide, '!bg-white !text-navy-950 hover:!bg-white/85')} title="Tải PDF trang đang chiếu, kèm chữ và nét vẽ" disabled={!!saving} onClick={() => void exportPdf()}>
             <FileDown aria-hidden className="size-5" /> <span aria-live="polite">{saving ?? 'Xuất PDF'}</span>
           </button>
           <button
