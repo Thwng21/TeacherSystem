@@ -11,6 +11,9 @@ export const authApi = {
   loginTeacher: async (email: string, password: string) =>
     applySession(await api<AuthResponse>('/auth/login/teacher', { method: 'POST', body: { email, password } })),
 
+  loginStaff: async (email: string, password: string) =>
+    applySession(await api<AuthResponse>('/auth/login/staff', { method: 'POST', body: { email, password } })),
+
   loginAdmin: async (email: string, password: string) =>
     applySession(await api<AuthResponse>('/auth/login/admin', { method: 'POST', body: { email, password } })),
 

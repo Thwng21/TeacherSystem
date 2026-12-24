@@ -30,9 +30,9 @@ export interface IssuedSession extends AuthResponse {
   refreshExpiresAt: Date;
 }
 
-type LoginKind = 'teacher' | 'student' | 'admin';
+type LoginKind = 'teacher' | 'student' | 'admin' | 'staff';
 
-const ALLOWED_ROLES: Record<LoginKind, RoleCode[]> = { teacher: ['TEACHER'], student: ['STUDENT'], admin: ['SYSTEM_ADMIN'] };
+const ALLOWED_ROLES: Record<LoginKind, RoleCode[]> = { teacher: ['TEACHER'], student: ['STUDENT'], admin: ['SYSTEM_ADMIN'], staff: ['OFFICE'] };
 
 /** So sánh chuỗi bí mật không lộ thời gian (băm trước để cùng độ dài). */
 function secretEquals(a: string, b: string): boolean {
@@ -61,6 +61,11 @@ export class AuthService {
 
   loginStudent(studentCode: string, password: string, meta: RequestMeta): Promise<IssuedSession> {
     return this.login('student', { username: studentCode.toUpperCase() }, password, meta);
+  }
+
+  /** Nhân viên nhà trường (giáo vụ) */
+  loginStaff(email: string, password: string, meta: RequestMeta): Promise<IssuedSession> {
+    return this.login('staff', { email: email.toLowerCase() }, password, meta);
   }
 
   /** Cổng đăng nhập riêng của quản trị: chỉ tài khoản có vai trò SYSTEM_ADMIN. */
@@ -420,6 +425,7 @@ export class AuthService {
         roles: { include: { role: true } },
         teacher: { select: { id: true, schoolId: true, deletedAt: true } },
         student: { select: { id: true, schoolId: true, deletedAt: true } },
+        officeStaff: { select: { schoolId: true } },
       },
     });
     if (!user) throw new NotFoundException('Không tìm thấy tài khoản');
@@ -438,7 +444,7 @@ export class AuthService {
       avatarUrl: user.profile?.avatarUrl ?? null,
       teacherId: teacher?.id ?? null,
       studentId: student?.id ?? null,
-      schoolId: teacher?.schoolId ?? student?.schoolId ?? null,
+      schoolId: teacher?.schoolId ?? student?.schoolId ?? user.officeStaff?.schoolId ?? null,
     };
   }
 }

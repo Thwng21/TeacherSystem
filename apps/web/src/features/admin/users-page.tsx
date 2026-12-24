@@ -14,6 +14,7 @@ import { Field, Input, Select } from '@/components/ui/field';
 import { PageHeader, Pagination, Table, Td, Th } from '@/components/ui/page';
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { useSession } from '@/features/auth/session-store';
+import { useCreateOfficeStaff } from '@/features/office/api';
 import { ApiError } from '@/lib/api-client';
 import { relativeTime } from '@/lib/format';
 import type { AdminUser } from '@/types/api';
@@ -26,14 +27,18 @@ const teacherSchema = z.object({
   password: z.string().regex(PASSWORD_PATTERN, PASSWORD_RULE_MESSAGE),
   schoolId: z.string().uuid('Chọn trường'),
   makeAdmin: z.boolean(),
+  kind: z.enum(['TEACHER', 'OFFICE']),
 });
 type TeacherValues = z.infer<typeof teacherSchema>;
 
-function CreateTeacherDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+function CreateAccountDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const schools = useSchools();
-  const create = useCreateTeacher();
+  const createTeacher = useCreateTeacher();
+  const createOffice = useCreateOfficeStaff();
+  const busy = createTeacher.isPending || createOffice.isPending;
   const form = useForm<TeacherValues>({ resolver: zodResolver(teacherSchema) });
   const { errors } = form.formState;
+  const office = form.watch('kind') === 'OFFICE';
   useEffect(() => {
     if (open)
       form.reset({
@@ -42,13 +47,15 @@ function CreateTeacherDialog({ open, onClose }: { open: boolean; onClose: () => 
         password: '',
         schoolId: schools.data?.[0]?.id ?? '',
         makeAdmin: false,
+        kind: 'TEACHER',
       });
   }, [open, schools.data, form]);
 
-  const onSubmit = form.handleSubmit(async (v) => {
+  const onSubmit = form.handleSubmit(async ({ kind, makeAdmin, ...v }) => {
     try {
-      await create.mutateAsync(v);
-      toast.success(`Đã tạo tài khoản ${v.email}. Giáo viên phải đổi mật khẩu khi đăng nhập lần đầu.`);
+      if (kind === 'OFFICE') await createOffice.mutateAsync(v);
+      else await createTeacher.mutateAsync({ ...v, makeAdmin });
+      toast.success(`Đã tạo tài khoản ${v.email}. Người dùng phải đổi mật khẩu khi đăng nhập lần đầu.`);
       onClose();
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) form.setError('email', { message: err.message });
@@ -60,27 +67,35 @@ function CreateTeacherDialog({ open, onClose }: { open: boolean; onClose: () => 
     <Dialog
       open={open}
       onClose={onClose}
-      title="Tạo tài khoản giáo viên"
-      dismissible={!create.isPending}
+      title="Tạo tài khoản"
+      dismissible={!busy}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={create.isPending}>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
             Hủy
           </Button>
-          <Button type="submit" form="create-teacher" loading={create.isPending}>
+          <Button type="submit" form="create-teacher" loading={busy}>
             Tạo tài khoản
           </Button>
         </>
       }
     >
       <form id="create-teacher" onSubmit={onSubmit} noValidate className="grid gap-4">
+        <Field label="Vai trò" hint={office ? 'Giáo vụ xem điểm danh và quản lý hồ sơ học sinh của cả trường. Không vào được đề, điểm, giáo án. Đăng nhập ở mục Nhân viên.' : undefined} required>
+          {(p) => (
+            <Select {...p} {...form.register('kind')}>
+              <option value="TEACHER">Giáo viên</option>
+              <option value="OFFICE">Giáo vụ</option>
+            </Select>
+          )}
+        </Field>
         <Field label="Họ và tên" error={errors.fullName?.message} required>
           {(p) => <Input {...p} {...form.register('fullName')} />}
         </Field>
         <Field label="Email đăng nhập" error={errors.email?.message} required>
           {(p) => <Input {...p} {...form.register('email')} type="email" autoComplete="off" />}
         </Field>
-        <Field label="Mật khẩu tạm" error={errors.password?.message} hint={`${PASSWORD_RULE_MESSAGE}. Giáo viên sẽ phải đổi khi đăng nhập.`} required>
+        <Field label="Mật khẩu tạm" error={errors.password?.message} hint={`${PASSWORD_RULE_MESSAGE}. Người dùng sẽ phải đổi khi đăng nhập.`} required>
           {(p) => <Input {...p} {...form.register('password')} type="text" autoComplete="off" />}
         </Field>
         <Field label="Trường" error={errors.schoolId?.message} required>
@@ -94,10 +109,12 @@ function CreateTeacherDialog({ open, onClose }: { open: boolean; onClose: () => 
             </Select>
           )}
         </Field>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" {...form.register('makeAdmin')} className="size-4 accent-navy-900" />
-          Cấp thêm quyền quản trị hệ thống
-        </label>
+        {!office && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" {...form.register('makeAdmin')} className="size-4 accent-navy-900" />
+            Cấp thêm quyền quản trị hệ thống
+          </label>
+        )}
       </form>
     </Dialog>
   );
@@ -139,10 +156,10 @@ export function UsersPage() {
       <PageHeader
         eyebrow="Quản trị hệ thống"
         title="Tài khoản"
-        description="Giáo viên, học sinh và quản trị viên. Tài khoản học sinh được tạo từ trang lớp học."
+        description="Giáo viên, giáo vụ, học sinh và quản trị viên. Tài khoản học sinh được tạo từ trang lớp học."
         actions={
           <Button onClick={() => setCreating(true)}>
-            <Plus aria-hidden className="size-4" /> Tạo giáo viên
+            <Plus aria-hidden className="size-4" /> Tạo tài khoản
           </Button>
         }
       />
@@ -155,6 +172,7 @@ export function UsersPage() {
           <option value="">Mọi vai trò</option>
           <option value="SYSTEM_ADMIN">Quản trị</option>
           <option value="TEACHER">Giáo viên</option>
+          <option value="OFFICE">Giáo vụ</option>
           <option value="STUDENT">Học sinh</option>
         </Select>
         <Select aria-label="Trạng thái" value={status} onChange={(e) => (setStatus(e.target.value), setPage(1))} className="w-full! sm:w-44!">
@@ -245,7 +263,7 @@ export function UsersPage() {
           </>
         )}
       </div>
-      <CreateTeacherDialog open={creating} onClose={() => setCreating(false)} />
+      <CreateAccountDialog open={creating} onClose={() => setCreating(false)} />
       <DeleteUserDialog user={removing} onClose={() => setRemoving(null)} />
       <ConfirmDialog
         open={!!review}

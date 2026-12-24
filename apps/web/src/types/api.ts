@@ -196,7 +196,7 @@ export interface AdminUser {
   createdAt: string;
   fullName: string | null;
   title: string | null;
-  roles: ('SYSTEM_ADMIN' | 'TEACHER' | 'STUDENT')[];
+  roles: ('SYSTEM_ADMIN' | 'TEACHER' | 'STUDENT' | 'OFFICE')[];
 }
 
 export interface AuditItem {

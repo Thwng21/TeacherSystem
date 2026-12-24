@@ -128,7 +128,7 @@ export function ContactForm({ s }: { s: StudentDetail }) {
       <Button type="submit" loading={update.isPending} disabled={!dirty}>
         Lưu liên hệ
       </Button>
-      <p className="text-[12.5px] text-muted">Chỉ giáo viên của lớp và quản trị viên xem được phần này. Học sinh không thấy.</p>
+      <p className="text-[12.5px] text-muted">Chỉ giáo viên của lớp, giáo vụ và quản trị viên xem được phần này. Học sinh không thấy.</p>
     </form>
   );
 }

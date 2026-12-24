@@ -58,6 +58,7 @@ export class JwtAuthGuard implements CanActivate {
         roles: { select: { role: { select: { code: true } } } },
         teacher: { select: { id: true, schoolId: true, deletedAt: true } },
         student: { select: { id: true, schoolId: true, deletedAt: true } },
+        officeStaff: { select: { schoolId: true } },
       },
     });
     if (!user || user.status !== 'ACTIVE') throw new UnauthorizedException('Tài khoản không còn hoạt động');
@@ -73,7 +74,7 @@ export class JwtAuthGuard implements CanActivate {
       roles: user.roles.map((r) => r.role.code),
       teacherId: teacher?.id ?? null,
       studentId: student?.id ?? null,
-      schoolId: teacher?.schoolId ?? student?.schoolId ?? null,
+      schoolId: teacher?.schoolId ?? student?.schoolId ?? user.officeStaff?.schoolId ?? null,
       mustChangePassword: user.mustChangePassword,
     };
 

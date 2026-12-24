@@ -9,12 +9,14 @@ import { PageHeader, Pagination, Table, Td, Th } from '@/components/ui/page';
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { useClasses } from '@/features/classes/api';
 import { GENDER_LABEL, relativeTime, shortDate } from '@/lib/format';
+import { useArea } from '@/lib/use-area';
 import { AccountBadge } from './account-badge';
 import { useStudents } from './api';
 
 /** Tìm kiếm học sinh trong mọi lớp thầy/cô được phân công. Bộ lọc nằm trên URL để chia sẻ/quay lại được. */
 export function StudentListPage() {
   const router = useRouter();
+  const { base, office } = useArea();
   const pathname = usePathname();
   const params = useSearchParams();
   const search = params.get('search') ?? '';
@@ -48,7 +50,7 @@ export function StudentListPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Học sinh" title="Học sinh các lớp" description="Tra cứu nhanh theo họ tên hoặc mã học sinh trong các lớp thầy đang dạy." />
+      <PageHeader eyebrow="Học sinh" title="Học sinh các lớp" description={office ? 'Tra cứu theo họ tên hoặc mã học sinh trong cả trường.' : 'Tra cứu nhanh theo họ tên hoặc mã học sinh trong các lớp thầy đang dạy.'} />
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-72">
@@ -79,7 +81,7 @@ export function StudentListPage() {
             description={search || classId || accountStatus ? 'Thử bỏ bớt bộ lọc hoặc kiểm tra lại chính tả.' : 'Học sinh xuất hiện ở đây sau khi được thêm vào lớp.'}
             action={
               !(search || classId || accountStatus) && (
-                <Link href="/teacher/classes" className="text-[13px] font-medium text-navy-700 hover:underline">
+                <Link href={`${base}/classes`} className="text-[13px] font-medium text-navy-700 hover:underline">
                   Đi đến Lớp học →
                 </Link>
               )
@@ -111,7 +113,7 @@ export function StudentListPage() {
                     </Td>
                     <Td className="tabular font-mono text-[12.5px] tracking-wide text-muted">{s.studentCode}</Td>
                     <Td>
-                      <Link href={`/teacher/students/${s.id}`} className="font-medium hover:text-navy-700 hover:underline">
+                      <Link href={`${base}/students/${s.id}`} className="font-medium hover:text-navy-700 hover:underline">
                         {s.fullName}
                       </Link>
                     </Td>

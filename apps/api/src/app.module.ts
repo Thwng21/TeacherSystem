@@ -26,6 +26,7 @@ import { QuestionBankModule } from './question-bank/question-bank.module';
 import { ClassroomModule } from './classroom/classroom.module';
 import { ConductModule } from './conduct/conduct.module';
 import { JournalModule } from './journal/journal.module';
+import { OfficeModule } from './office/office.module';
 import { ParentsModule } from './parents/parents.module';
 import { PushModule } from './push/push.module';
 import { SeatingModule } from './seating/seating.module';
@@ -55,6 +56,7 @@ import { UsersModule } from './users/users.module';
     TeachersModule,
     StudentsModule,
     ClassesModule,
+    OfficeModule,
     DashboardModule,
     AdminModule,
     BackupModule,

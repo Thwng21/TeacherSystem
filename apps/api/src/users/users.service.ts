@@ -226,7 +226,7 @@ export class UsersService {
 
   /** Đổi email đăng nhập của chính mình (giáo viên/quản trị). Bắt buộc xác nhận mật khẩu hiện tại. */
   async changeMyEmail(actor: AuthUser, dto: ChangeEmailDto, meta: RequestMeta) {
-    if (!actor.roles.some((r) => r === 'TEACHER' || r === 'SYSTEM_ADMIN')) {
+    if (!actor.roles.some((r) => r === 'TEACHER' || r === 'SYSTEM_ADMIN' || r === 'OFFICE')) {
       throw new ForbiddenException('Học sinh đăng nhập bằng mã học sinh, không dùng email');
     }
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: actor.id } });

@@ -17,6 +17,7 @@ import { ErrorState, Skeleton } from '@/components/ui/states';
 import { CredentialsSheet } from '@/features/classes/credentials-sheet';
 import { ApiError } from '@/lib/api-client';
 import { dateTime, shortDate } from '@/lib/format';
+import { useArea } from '@/lib/use-area';
 import type { StudentDetail } from '@/types/api';
 import { AccountBadge } from './account-badge';
 import { ContactForm } from './contact-form';
@@ -81,6 +82,7 @@ function ProfileForm({ s }: { s: StudentDetail }) {
 
 export function StudentDetailPage({ id }: { id: string }) {
   const q = useStudent(id);
+  const { base, office } = useArea();
   const reset = useResetStudentPassword();
   const setStatus = useSetStudentStatus();
   const [confirm, setConfirm] = useState<'reset' | 'toggle' | null>(null);
@@ -90,7 +92,7 @@ export function StudentDetailPage({ id }: { id: string }) {
     return (
       <div>
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
-        <Link href="/teacher/students" className="mt-4 inline-block text-[13px] text-navy-700 hover:underline">
+        <Link href={`${base}/students`} className="mt-4 inline-block text-[13px] text-navy-700 hover:underline">
           ← Về danh sách học sinh
         </Link>
       </div>
@@ -150,7 +152,7 @@ export function StudentDetailPage({ id }: { id: string }) {
                 <ContactForm s={s} />
               </div>
             )}
-            <StudentTeachingRecords studentId={s.id} />
+            {!office && <StudentTeachingRecords studentId={s.id} />}
           </section>
 
           <aside className="flex flex-col gap-9 lg:col-span-5">

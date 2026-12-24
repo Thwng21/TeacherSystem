@@ -121,6 +121,17 @@ export const STUDENT_NAV: NavGroup[] = [
   { items: [{ label: 'Tài khoản', href: '/student/settings', icon: Settings, tint: 'ivory' }] },
 ];
 
+export const OFFICE_NAV: NavGroup[] = [
+  {
+    items: [
+      { label: 'Hôm nay', href: '/office', icon: ClipboardCheck, exact: true },
+      { label: 'Lớp học', href: '/office/classes', icon: GraduationCap },
+      { label: 'Học sinh', href: '/office/students', icon: Users },
+    ],
+  },
+  { items: [{ label: 'Cài đặt', href: '/office/settings', icon: Settings }] },
+];
+
 export const ADMIN_NAV: NavGroup[] = [
   {
     items: [

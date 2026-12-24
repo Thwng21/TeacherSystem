@@ -12,7 +12,7 @@ export class AcademicYearsController {
   constructor(private readonly years: AcademicYearsService) {}
 
   @Get()
-  @Roles('SYSTEM_ADMIN', 'TEACHER')
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @ApiOperation({ summary: 'Danh sách năm học (kèm học kỳ)' })
   list(@CurrentUser() user: AuthUser, @Query() q: AcademicYearsQueryDto) {
     return this.years.list(user, q);

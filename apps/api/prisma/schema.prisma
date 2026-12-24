@@ -31,6 +31,7 @@ enum RoleCode {
   SYSTEM_ADMIN
   TEACHER
   STUDENT
+  OFFICE // giáo vụ: hồ sơ học sinh và điểm danh của cả trường
 }
 
 enum UserStatus {
@@ -227,6 +228,7 @@ model User {
   passwordResetTokens PasswordResetToken[]
   teacher             Teacher?
   student             Student?
+  officeStaff         OfficeStaff?
   auditLogs           AuditLog[]
   calendarEvents      CalendarEvent[]
   files               FileObject[]
@@ -347,8 +349,22 @@ model School {
   teachers      Teacher[]
   students      Student[]
   curricula     Curriculum[]
+  officeStaff   OfficeStaff[]
 
   @@map("schools")
+}
+
+/// Tài khoản giáo vụ và trường đang làm việc
+model OfficeStaff {
+  userId    String   @id @db.Uuid
+  schoolId  String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+
+  @@index([schoolId])
+  @@map("office_staff")
 }
 
 model AcademicYear {

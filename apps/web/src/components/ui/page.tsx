@@ -50,7 +50,7 @@ const GRID =
 export function Table({ children, className, grid }: { children: ReactNode; className?: string; grid?: boolean }) {
   return (
     <div className={cn('relative -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0', className)}>
-      <table className={cn('w-full border-collapse text-left text-sm', grid ? cn('min-w-[960px]', GRID) : 'min-w-[640px]')}>{children}</table>
+      <table className={cn('w-full border-collapse text-left text-sm', grid ? cn('min-w-[880px]', GRID) : 'min-w-[640px]')}>{children}</table>
     </div>
   );
 }

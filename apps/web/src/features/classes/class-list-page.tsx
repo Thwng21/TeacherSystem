@@ -10,12 +10,14 @@ import { PageHeader } from '@/components/ui/page';
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { useSession } from '@/features/auth/session-store';
 import type { ClassItem } from '@/types/api';
+import { useArea } from '@/lib/use-area';
 import { useAcademicYears, useClasses } from './api';
 import { CreateClassDialog } from './create-class-dialog';
 
 /** Danh sách lớp dạng "sổ đăng ký": nhóm theo khối, mỗi lớp một dòng. */
 export function ClassListPage() {
   const router = useRouter();
+  const { base, office } = useArea();
   const isAdmin = useSession((s) => s.user?.roles.includes('SYSTEM_ADMIN'));
   const years = useAcademicYears();
   const currentYear = years.data?.find((y) => y.isCurrent) ?? years.data?.[0];
@@ -36,7 +38,7 @@ export function ClassListPage() {
     <div>
       <PageHeader
         eyebrow="Lớp học"
-        title="Các lớp thầy đang dạy"
+        title={office ? 'Các lớp trong trường' : 'Các lớp thầy đang dạy'}
         description="Mỗi lớp gồm danh sách học sinh, tài khoản đăng nhập và lịch sử học tập theo năm học."
         actions={
           <>
@@ -49,9 +51,11 @@ export function ClassListPage() {
                 ))}
               </Select>
             )}
-            <Button onClick={() => setCreating(true)} disabled={!years.data?.length}>
-              <Plus aria-hidden className="size-4" /> Tạo lớp
-            </Button>
+            {!office && (
+              <Button onClick={() => setCreating(true)} disabled={!years.data?.length}>
+                <Plus aria-hidden className="size-4" /> Tạo lớp
+              </Button>
+            )}
           </>
         }
       />
@@ -77,11 +81,13 @@ export function ClassListPage() {
         {classes.isSuccess && byGrade.length === 0 && (
           <EmptyState
             title="Chưa có lớp nào trong năm học này"
-            description="Tạo lớp đầu tiên, sau đó nhập danh sách học sinh từ file Excel."
+            description={office ? 'Lớp hiện ở đây sau khi giáo viên hoặc quản trị tạo.' : 'Tạo lớp đầu tiên, sau đó nhập danh sách học sinh từ file Excel.'}
             action={
-              <Button size="sm" onClick={() => setCreating(true)}>
-                <Plus aria-hidden className="size-4" /> Tạo lớp
-              </Button>
+              !office && (
+                <Button size="sm" onClick={() => setCreating(true)}>
+                  <Plus aria-hidden className="size-4" /> Tạo lớp
+                </Button>
+              )
             }
           />
         )}
@@ -95,7 +101,7 @@ export function ClassListPage() {
               {list.map((c) => (
                 <li key={c.id} className="border-b border-ivory-200">
                   <Link
-                    href={`/teacher/classes/${c.id}`}
+                    href={`${base}/classes/${c.id}`}
                     className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-1 py-3.5 hover:bg-ivory-100/70 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_120px_100px]"
                   >
                     <span className="min-w-0">
@@ -126,7 +132,7 @@ export function ClassListPage() {
         onClose={() => setCreating(false)}
         years={years.data ?? []}
         defaultYearId={activeYearId}
-        onCreated={(id) => router.push(`/teacher/classes/${id}`)}
+        onCreated={(id) => router.push(`${base}/classes/${id}`)}
       />
     </div>
   );

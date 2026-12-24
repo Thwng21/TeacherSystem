@@ -16,6 +16,7 @@ import { useResetStudentPassword, useSetStudentStatus } from '@/features/student
 import { TransferDialog } from '@/features/students/transfer-dialog';
 import { ApiError, downloadFile } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { useArea } from '@/lib/use-area';
 import type { EnrollResult, MembershipStatus, RosterRow } from '@/types/api';
 import { AddStudentDialog } from './add-student-dialog';
 import { useClass, useIssueCredentials, useRoster } from './api';
@@ -29,6 +30,7 @@ type Pending = { action: RosterAction; row: RosterRow } | null;
 
 export function ClassDetailPage({ id }: { id: string }) {
   const isAdmin = useSession((s) => !!s.user?.roles.includes('SYSTEM_ADMIN'));
+  const { base, office } = useArea();
   const klass = useClass(id);
   const [tab, setTab] = useState<MembershipStatus>('ACTIVE');
   const roster = useRoster(id, tab);
@@ -96,7 +98,7 @@ export function ClassDetailPage({ id }: { id: string }) {
     return (
       <div>
         <ErrorState error={klass.error} onRetry={() => klass.refetch()} />
-        <Link href="/teacher/classes" className="mt-4 inline-block text-[13px] text-navy-700 hover:underline">
+        <Link href={`${base}/classes`} className="mt-4 inline-block text-[13px] text-navy-700 hover:underline">
           ← Về danh sách lớp
         </Link>
       </div>
@@ -130,9 +132,11 @@ export function ClassDetailPage({ id }: { id: string }) {
         actions={
           k && (
             <>
-              <Button variant="secondary" onClick={() => setDialog('edit')}>
-                <Pencil aria-hidden className="size-4" /> Sửa
-              </Button>
+              {!office && (
+                <Button variant="secondary" onClick={() => setDialog('edit')}>
+                  <Pencil aria-hidden className="size-4" /> Sửa
+                </Button>
+              )}
               <Button variant="secondary" onClick={() => setDialog('import')}>
                 <FileUp aria-hidden className="size-4" /> Nhập Excel
               </Button>

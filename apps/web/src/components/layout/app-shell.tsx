@@ -8,7 +8,7 @@ import { Sidebar, SidebarContent } from './sidebar';
 import { Topbar } from './topbar';
 import { useUi } from './ui-store';
 
-export function AppShell({ nav, area, children }: { nav: NavGroup[]; area: 'teacher' | 'student' | 'admin'; children: ReactNode }) {
+export function AppShell({ nav, area, children }: { nav: NavGroup[]; area: 'teacher' | 'student' | 'admin' | 'office'; children: ReactNode }) {
   const { mobileNavOpen, setMobileNav } = useUi();
   const pathname = usePathname();
 

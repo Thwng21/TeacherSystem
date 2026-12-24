@@ -98,7 +98,7 @@ export function SidebarContent({
       <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.05] [background-image:radial-gradient(#fcfaf5_1px,transparent_1px)] [background-size:16px_16px]" />
       <div aria-hidden className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand-500 via-cyan-500 to-sun-500" />
       <div className={cn('relative flex min-h-16 shrink-0 items-center gap-2 border-b border-navy-800 pb-2 pt-3', collapsed ? 'flex-col justify-center px-2' : 'px-4')}>
-        <Link href={inAdmin ? '/admin' : isTeacher ? '/teacher' : '/student'} onClick={onNavigate} aria-label="TeacherOS — trang chủ" className="min-w-0 flex-1">
+        <Link href={inAdmin ? '/admin' : isTeacher ? '/teacher' : user?.roles.includes('OFFICE') ? '/office' : '/student'} onClick={onNavigate} aria-label="TeacherOS — trang chủ" className="min-w-0 flex-1">
           <Wordmark inverted compact={collapsed} />
         </Link>
         {headerAction}

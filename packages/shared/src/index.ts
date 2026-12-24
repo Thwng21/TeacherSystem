@@ -3,7 +3,7 @@
  * Chỉ chứa code thuần TypeScript, không phụ thuộc framework.
  */
 
-export const ROLE_CODES = ['SYSTEM_ADMIN', 'TEACHER', 'STUDENT'] as const;
+export const ROLE_CODES = ['SYSTEM_ADMIN', 'TEACHER', 'STUDENT', 'OFFICE'] as const;
 export type RoleCode = (typeof ROLE_CODES)[number];
 
 export const USER_STATUSES = ['ACTIVE', 'INACTIVE', 'LOCKED', 'PENDING'] as const;
@@ -103,6 +103,7 @@ export const ROLE_LABELS: Record<RoleCode, string> = {
   SYSTEM_ADMIN: 'Quản trị hệ thống',
   TEACHER: 'Giáo viên',
   STUDENT: 'Học sinh',
+  OFFICE: 'Giáo vụ',
 };
 
 export const GENDER_LABELS: Record<Gender, string> = {

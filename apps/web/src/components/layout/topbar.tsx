@@ -17,6 +17,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   teacher: 'Giảng dạy',
   student: 'Học tập',
   admin: 'Quản trị',
+  office: 'Giáo vụ',
   classes: 'Lớp học',
   students: 'Học sinh',
   settings: 'Cài đặt',
@@ -68,7 +69,7 @@ function Breadcrumb() {
     href: `/${parts.slice(0, i + 1).join('/')}`,
     label: UUID.test(p) ? 'Chi tiết' : (SEGMENT_LABELS[p] ?? p),
   }));
-  if (crumbs.length === 1) crumbs.push({ href: crumbs[0].href, label: 'Tổng quan' });
+  if (crumbs.length === 1) crumbs.push({ href: crumbs[0].href, label: parts[0] === 'office' ? 'Hôm nay' : 'Tổng quan' });
   return (
     <nav aria-label="Đường dẫn" className="hidden min-w-0 items-center gap-1.5 text-[13px] md:flex">
       {crumbs.map((c, i) => {
@@ -92,13 +93,13 @@ function Breadcrumb() {
   );
 }
 
-function StudentSearch() {
+function StudentSearch({ area }: { area: 'teacher' | 'office' }) {
   const router = useRouter();
   const [q, setQ] = useState('');
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const term = q.trim();
-    router.push(term ? `/teacher/students?search=${encodeURIComponent(term)}` : '/teacher/students');
+    router.push(`/${area}/students${term ? `?search=${encodeURIComponent(term)}` : ''}`);
   };
   return (
     <form role="search" onSubmit={submit} className="relative hidden sm:block">
@@ -117,7 +118,7 @@ function StudentSearch() {
   );
 }
 
-export function Topbar({ area }: { area: 'teacher' | 'student' | 'admin' }) {
+export function Topbar({ area }: { area: 'teacher' | 'student' | 'admin' | 'office' }) {
   const { user } = useSession();
   const router = useRouter();
   const setMobileNav = useUi((s) => s.setMobileNav);
@@ -146,9 +147,9 @@ export function Topbar({ area }: { area: 'teacher' | 'student' | 'admin' }) {
       <time className="hidden text-[13px] text-subtle xl:block" suppressHydrationWarning>
         {longDate()}
       </time>
-      {area === 'teacher' && <StudentSearch />}
+      {(area === 'teacher' || area === 'office') && <StudentSearch area={area} />}
       {area === 'student' && <HelpButton />}
-      <NotificationBell area={area} />
+      {area !== 'office' && <NotificationBell area={area} />}
       <Menu
         label="Tài khoản"
         trigger={

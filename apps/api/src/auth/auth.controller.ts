@@ -56,6 +56,14 @@ export class AuthController {
   }
 
   @Public()
+  @Post('login/staff')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Nhân viên nhà trường (giáo vụ) đăng nhập bằng email' })
+  async loginStaff(@Body() dto: TeacherLoginDto, @ReqMeta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
+    return this.respond(res, await this.auth.loginStaff(dto.email, dto.password, meta));
+  }
+
+  @Public()
   @Post('login/admin')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Cổng đăng nhập riêng của quản trị hệ thống' })

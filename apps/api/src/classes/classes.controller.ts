@@ -38,6 +38,7 @@ function xlsx(buffer: Buffer, filename: string): StreamableFile {
 export class ClassesController {
   constructor(private readonly classes: ClassesService) {}
 
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @Get()
   @ApiOperation({ summary: 'Danh sách lớp (giáo viên: lớp được phân công)' })
   list(@CurrentUser() user: AuthUser, @Query() q: ClassesQueryDto) {
@@ -50,6 +51,7 @@ export class ClassesController {
     return this.classes.create(user, dto, meta);
   }
 
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @Get(':id')
   @ApiOperation({ summary: 'Chi tiết lớp' })
   get(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
@@ -70,18 +72,21 @@ export class ClassesController {
     await this.classes.remove(user, id, meta);
   }
 
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @Get(':id/students')
   @ApiOperation({ summary: 'Danh sách học sinh của lớp' })
   roster(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Query() q: ClassStudentsQueryDto) {
     return this.classes.roster(user, id, q);
   }
 
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @Post(':id/students')
   @ApiOperation({ summary: 'Thêm một học sinh (tạo tài khoản hoặc ghi danh theo mã)' })
   addStudent(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: StudentInputDto, @ReqMeta() meta: RequestMeta) {
     return this.classes.addStudent(user, id, dto, meta);
   }
 
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @Post(':id/students/import')
   @HttpCode(200)
   @ApiOperation({ summary: 'Nhập danh sách từ Excel (.xlsx). dryRun=true để xem trước.' })
@@ -98,6 +103,7 @@ export class ClassesController {
     return this.classes.importStudents(user, id, file, q.dryRun, meta);
   }
 
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @Get(':id/students/import-template')
   @ApiOperation({ summary: 'Tải file mẫu nhập danh sách' })
   async template(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
@@ -105,6 +111,7 @@ export class ClassesController {
     return xlsx(buffer, filename);
   }
 
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @Get(':id/students/export')
   @ApiOperation({ summary: 'Xuất danh sách lớp ra Excel (không chứa mật khẩu)' })
   async export(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @ReqMeta() meta: RequestMeta) {
@@ -112,6 +119,7 @@ export class ClassesController {
     return xlsx(buffer, filename);
   }
 
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @Post(':id/credentials')
   @HttpCode(200)
   @ApiOperation({ summary: 'Cấp mật khẩu tạm hàng loạt (trả về một lần)' })

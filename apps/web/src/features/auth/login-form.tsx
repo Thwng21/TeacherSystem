@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { GraduationCap, Presentation } from 'lucide-react';
+import { BriefcaseBusiness, GraduationCap, Presentation } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 import { ApiError } from '@/lib/api-client';
@@ -14,7 +14,13 @@ import { cn } from '@/lib/cn';
 import { authApi } from './auth-api';
 import { homeFor, useSession } from './session-store';
 
-type Mode = 'teacher' | 'student';
+type Mode = 'teacher' | 'student' | 'staff';
+const MODES: Mode[] = ['teacher', 'student', 'staff'];
+const INTRO: Record<Mode, string> = {
+  teacher: 'Dùng email và mật khẩu của thầy/cô.',
+  student: 'Dùng mã học sinh và mật khẩu thầy/cô đã cấp cho em.',
+  staff: 'Dành cho giáo vụ. Dùng email và mật khẩu quản trị đã cấp.',
+};
 
 const teacherSchema = z.object({
   identifier: z.string().trim().min(1, 'Vui lòng nhập email').email('Email không hợp lệ'),
@@ -39,11 +45,11 @@ export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const { status, user } = useSession();
-  const [mode, setMode] = useState<Mode>(params.get('as') === 'student' ? 'student' : 'teacher');
+  const [mode, setMode] = useState<Mode>(MODES.find((m) => m === params.get('as')) ?? 'teacher');
   const [formError, setFormError] = useState<string | null>(null);
 
   const form = useForm<FormValues>({
-    resolver: zodResolver(mode === 'teacher' ? teacherSchema : studentSchema),
+    resolver: zodResolver(mode === 'student' ? studentSchema : teacherSchema),
     defaultValues: { identifier: '', password: '' },
   });
 
@@ -61,7 +67,12 @@ export function LoginForm() {
   const onSubmit = form.handleSubmit(async ({ identifier, password }) => {
     setFormError(null);
     try {
-      const res = mode === 'teacher' ? await authApi.loginTeacher(identifier, password) : await authApi.loginStudent(identifier.toUpperCase(), password);
+      const res =
+        mode === 'student'
+          ? await authApi.loginStudent(identifier.toUpperCase(), password)
+          : mode === 'staff'
+            ? await authApi.loginStaff(identifier, password)
+            : await authApi.loginTeacher(identifier, password);
       router.replace(res.user.mustChangePassword ? '/change-password' : (safeNext(params.get('next')) ?? homeFor(res.user)));
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : 'Không đăng nhập được. Vui lòng thử lại.');
@@ -73,14 +84,15 @@ export function LoginForm() {
   const tabs: { id: Mode; label: string; icon: typeof GraduationCap }[] = [
     { id: 'teacher', label: 'Giáo viên', icon: Presentation },
     { id: 'student', label: 'Học sinh', icon: GraduationCap },
+    { id: 'staff', label: 'Nhân viên', icon: BriefcaseBusiness },
   ];
 
   return (
     <div>
       <h1 className="font-serif text-[28px] font-semibold leading-9 text-navy-900">Đăng nhập</h1>
-      <p className="mt-1 text-muted">{mode === 'teacher' ? 'Dùng email và mật khẩu của thầy/cô.' : 'Dùng mã học sinh và mật khẩu thầy/cô đã cấp cho em.'}</p>
+      <p className="mt-1 text-muted">{INTRO[mode]}</p>
 
-      <div role="tablist" aria-label="Loại tài khoản" className="mt-7 grid grid-cols-2 border-b border-ivory-300">
+      <div role="tablist" aria-label="Loại tài khoản" className="mt-7 grid grid-cols-3 border-b border-ivory-300">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -105,16 +117,16 @@ export function LoginForm() {
             {formError}
           </div>
         )}
-        <Field label={mode === 'teacher' ? 'Email' : 'Mã học sinh'} error={form.formState.errors.identifier?.message} required>
+        <Field label={mode === 'student' ? 'Mã học sinh' : 'Email'} error={form.formState.errors.identifier?.message} required>
           {(p) => (
             <Input
               {...p}
               {...form.register('identifier')}
-              type={mode === 'teacher' ? 'email' : 'text'}
+              type={mode === 'student' ? 'text' : 'email'}
               autoComplete="username"
               autoCapitalize={mode === 'student' ? 'characters' : 'none'}
               spellCheck={false}
-              placeholder={mode === 'teacher' ? 'ten@truong.edu.vn' : 'VD: THCS260001'}
+              placeholder={mode === 'student' ? 'VD: THCS260001' : 'ten@truong.edu.vn'}
               className={mode === 'student' ? 'uppercase tracking-wider placeholder:normal-case placeholder:tracking-normal' : undefined}
             />
           )}
@@ -128,17 +140,21 @@ export function LoginForm() {
       </form>
 
       <p className="mt-5 text-[13px] text-muted">
-        {mode === 'teacher' ? (
+        {mode !== 'student' ? (
           <span className="flex flex-wrap justify-between gap-2">
             <Link href="/forgot-password" className="text-navy-700 underline-offset-4 hover:underline">
               Quên mật khẩu?
             </Link>
-            <span>
-              Chưa có tài khoản?{' '}
-              <Link href="/register" className="font-medium text-navy-700 underline-offset-4 hover:underline">
-                Đăng ký giáo viên
-              </Link>
-            </span>
+            {mode === 'teacher' ? (
+              <span>
+                Chưa có tài khoản?{' '}
+                <Link href="/register" className="font-medium text-navy-700 underline-offset-4 hover:underline">
+                  Đăng ký giáo viên
+                </Link>
+              </span>
+            ) : (
+              <span>Chưa có tài khoản? Liên hệ quản trị.</span>
+            )}
           </span>
         ) : (
           'Quên mật khẩu? Em hãy nhờ thầy/cô cấp lại mật khẩu mới.'

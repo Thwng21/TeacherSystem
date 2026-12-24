@@ -6,6 +6,7 @@ import { Menu, MenuItem } from '@/components/ui/menu';
 import { Table, Td, Th } from '@/components/ui/page';
 import { AccountBadge } from '@/features/students/account-badge';
 import { GENDER_LABEL, relativeTime, shortDate } from '@/lib/format';
+import { useArea } from '@/lib/use-area';
 import type { RosterRow } from '@/types/api';
 
 export type RosterAction = 'reset' | 'transfer' | 'deactivate' | 'activate';
@@ -19,6 +20,7 @@ export function RosterTable({
   historical?: boolean;
   onAction: (action: RosterAction, row: RosterRow) => void;
 }) {
+  const { base } = useArea();
   return (
     <Table grid>
       <thead>
@@ -43,7 +45,7 @@ export function RosterTable({
           <tr key={r.memberId} className="hover:bg-ivory-100/60">
             <Td className="tabular text-subtle">{i + 1}</Td>
             <Td>
-              <Link href={`/teacher/students/${r.studentId}`} className="font-medium text-ink hover:text-navy-700 hover:underline">
+              <Link href={`${base}/students/${r.studentId}`} className="font-medium text-ink hover:text-navy-700 hover:underline">
                 {r.fullName}
               </Link>
             </Td>

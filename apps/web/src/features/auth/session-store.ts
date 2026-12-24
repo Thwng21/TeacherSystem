@@ -28,6 +28,7 @@ export function homeFor(user: SessionUser | null): string {
   if (user.mustChangePassword) return '/change-password';
   if (user.roles.includes('TEACHER')) return '/teacher';
   if (user.roles.includes('SYSTEM_ADMIN')) return '/admin';
+  if (user.roles.includes('OFFICE')) return '/office';
   if (user.roles.includes('STUDENT')) return '/student';
   return '/login';
 }

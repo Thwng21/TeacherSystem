@@ -23,6 +23,7 @@ const ROLES: { code: RoleCode; name: string; description: string }[] = [
   { code: 'SYSTEM_ADMIN', name: 'Quản trị hệ thống', description: 'Quản lý tài khoản, năm học, cấu hình, nhật ký' },
   { code: 'TEACHER', name: 'Giáo viên', description: 'Quản lý lớp được phân công, giảng dạy, đánh giá' },
   { code: 'STUDENT', name: 'Học sinh', description: 'Học tập, làm và nộp bài, xem kết quả của bản thân' },
+  { code: 'OFFICE', name: 'Giáo vụ', description: 'Theo dõi điểm danh và quản lý hồ sơ học sinh trong trường' },
 ];
 
 const LIBRARY_CATEGORIES = [

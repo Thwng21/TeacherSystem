@@ -12,7 +12,7 @@ export class StudentsController {
   constructor(private readonly students: StudentsService) {}
 
   @Get()
-  @Roles('SYSTEM_ADMIN', 'TEACHER')
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @ApiOperation({ summary: 'Tìm học sinh (giáo viên: trong các lớp được phân công)' })
   list(@CurrentUser() user: AuthUser, @Query() q: StudentsQueryDto) {
     return this.students.list(user, q);
@@ -26,14 +26,14 @@ export class StudentsController {
   }
 
   @Get(':id')
-  @Roles('SYSTEM_ADMIN', 'TEACHER')
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @ApiOperation({ summary: 'Chi tiết học sinh + lịch sử lớp' })
   get(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.students.get(user, id);
   }
 
   @Patch(':id')
-  @Roles('SYSTEM_ADMIN', 'TEACHER')
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @ApiOperation({ summary: 'Cập nhật thông tin học sinh' })
   update(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateStudentDto, @ReqMeta() meta: RequestMeta) {
     return this.students.update(user, id, dto, meta);
@@ -41,7 +41,7 @@ export class StudentsController {
 
   @Post(':id/reset-password')
   @HttpCode(200)
-  @Roles('SYSTEM_ADMIN', 'TEACHER')
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @ApiOperation({ summary: 'Cấp mật khẩu tạm mới (trả về một lần)' })
   resetPassword(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @ReqMeta() meta: RequestMeta) {
     return this.students.resetPassword(user, id, meta);
@@ -49,7 +49,7 @@ export class StudentsController {
 
   @Post(':id/transfer')
   @HttpCode(200)
-  @Roles('SYSTEM_ADMIN', 'TEACHER')
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @ApiOperation({ summary: 'Chuyển lớp (giữ lịch sử lớp cũ)' })
   transfer(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: TransferStudentDto, @ReqMeta() meta: RequestMeta) {
     return this.students.transfer(user, id, dto, meta);
@@ -57,7 +57,7 @@ export class StudentsController {
 
   @Post(':id/deactivate')
   @HttpCode(200)
-  @Roles('SYSTEM_ADMIN', 'TEACHER')
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @ApiOperation({ summary: 'Ngừng kích hoạt tài khoản học sinh' })
   deactivate(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @ReqMeta() meta: RequestMeta) {
     return this.students.setAccountStatus(user, id, 'INACTIVE', meta);
@@ -65,7 +65,7 @@ export class StudentsController {
 
   @Post(':id/activate')
   @HttpCode(200)
-  @Roles('SYSTEM_ADMIN', 'TEACHER')
+  @Roles('SYSTEM_ADMIN', 'TEACHER', 'OFFICE')
   @ApiOperation({ summary: 'Kích hoạt lại tài khoản học sinh' })
   activate(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @ReqMeta() meta: RequestMeta) {
     return this.students.setAccountStatus(user, id, 'ACTIVE', meta);
