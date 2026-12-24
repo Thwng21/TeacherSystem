@@ -23,7 +23,7 @@ export class ExportsController {
 
   @Post('pdf')
   @HttpCode(200)
-  @Roles('TEACHER', 'SYSTEM_ADMIN')
+  @Roles('TEACHER', 'SYSTEM_ADMIN', 'OFFICE')
   @ApiOperation({ summary: 'Tạo file PDF từ HTML tờ đề (in bằng Chrome/Edge chạy ẩn trên máy chủ)' })
   async toPdf(@Body() dto: PdfExportDto) {
     const buf = await this.pdf.render(dto.html);

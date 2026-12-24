@@ -86,6 +86,7 @@ export interface RegisterStudent {
   gender: 'MALE' | 'FEMALE' | 'OTHER' | null;
   address: string | null;
   hasPhone: boolean;
+  guardian: { relation: string; name: string } | null;
 }
 
 export interface OfficeRegister {

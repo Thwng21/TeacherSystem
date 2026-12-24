@@ -5,11 +5,11 @@ import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { KeyRound, UserCheck, UserX } from 'lucide-react';
+import { KeyRound, MailPlus, UserCheck, UserX } from 'lucide-react';
 import { toast } from 'sonner';
 import type { StudentCredential } from '@teacheros/shared';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonClass } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/field';
 import { PageHeader, SectionRule } from '@/components/ui/page';
@@ -21,6 +21,7 @@ import { useArea } from '@/lib/use-area';
 import type { StudentDetail } from '@/types/api';
 import { AccountBadge } from './account-badge';
 import { ContactForm } from './contact-form';
+import { inviteHref } from './invite-link';
 import { StudentTeachingRecords } from './teaching-records';
 import { useResetStudentPassword, useSetStudentStatus, useStudent, useUpdateStudent } from './api';
 
@@ -126,6 +127,11 @@ export function StudentDetailPage({ id }: { id: string }) {
         actions={
           s && (
             <>
+              {activeClass && (
+                <Link href={inviteHref(base, { ids: [s.id], doc: 'private' })} className={buttonClass('secondary')}>
+                  <MailPlus aria-hidden className="size-4" /> Giấy mời phụ huynh
+                </Link>
+              )}
               <Button variant="secondary" onClick={() => setConfirm('reset')} disabled={s.accountStatus !== 'ACTIVE'}>
                 <KeyRound aria-hidden className="size-4" /> Cấp lại mật khẩu
               </Button>

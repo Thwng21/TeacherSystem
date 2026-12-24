@@ -1,9 +1,11 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
-import { Transform } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
+import type { Prisma } from '@prisma/client';
+import { Transform, Type } from 'class-transformer';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import * as ExcelJS from 'exceljs';
 import { AuditService } from '../audit/audit.service';
-import type { AuthUser, RequestMeta } from '../common/types/auth-user';
+import { AccessService } from '../common/access/access.service';
+import { type AuthUser, isAdmin, type RequestMeta } from '../common/types/auth-user';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { readGuardians } from '../students/contact';
@@ -56,6 +58,50 @@ export class OfficeAnnounceDto {
   ids?: string[];
 }
 
+export class SheetDto {
+  @IsString()
+  @MaxLength(60)
+  name: string;
+
+  @IsString()
+  @MaxLength(300)
+  title: string;
+
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  head: string[];
+
+  @IsArray()
+  @ArrayMaxSize(5000)
+  @IsArray({ each: true })
+  rows: unknown[][];
+}
+
+export class SheetsDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(202)
+  @ValidateNested({ each: true })
+  @Type(() => SheetDto)
+  sheets: SheetDto[];
+}
+
+/** Dựng Excel từ bảng đã xếp trên trang. Tên trang tính: Excel cấm vài ký tự, tối đa 31 chữ, không được trùng. */
+export async function buildSheets(sheets: SheetDto[]): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const used = new Set<string>();
+  for (const s of sheets) {
+    const base = s.name.replace(/[\\/*?:[\]]/g, '-').replace(/^'+|'+$/g, '').trim().slice(0, 27) || 'Trang';
+    let name = base;
+    for (let i = 2; used.has(name.toLowerCase()); i++) name = `${base} ${i}`;
+    used.add(name.toLowerCase());
+    const rows = s.rows.map((r) => s.head.map((_, i) => (typeof r[i] === 'number' ? (r[i] as number) : typeof r[i] === 'string' ? (r[i] as string).slice(0, 500) : '')));
+    sheet(wb, name, s.title, s.head, s.head.map((h, i) => Math.min(40, Math.max(h.length + 3, ...rows.map((r) => String(r[i]).length + 2)))), rows);
+  }
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
 export interface Slot {
   id: string;
   date: string;
@@ -94,10 +140,11 @@ export class OfficeRecordsService {
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
+    private readonly access: AccessService,
   ) {}
 
   private school(user: AuthUser): string {
-    if (!user.schoolId) throw new ForbiddenException('Tài khoản giáo vụ chưa gắn với trường nào');
+    if (!user.schoolId) throw new ForbiddenException('Tài khoản chưa gắn với trường nào');
     return user.schoolId;
   }
 
@@ -209,9 +256,14 @@ export class OfficeRecordsService {
 
   // ───────────────────────── Hồ sơ toàn trường ─────────────────────────
 
-  private members(schoolId: string) {
+  private guardianOf(v: Prisma.JsonValue | undefined) {
+    const g = readGuardians(v).find((x) => x.name);
+    return g ? { relation: g.relation, name: g.name } : null;
+  }
+
+  private members(schoolId: string, classIds?: string[]) {
     return this.prisma.classMember.findMany({
-      where: { status: 'ACTIVE', class: { schoolId, deletedAt: null, academicYear: { isCurrent: true } }, student: { deletedAt: null } },
+      where: { status: 'ACTIVE', ...(classIds ? { classId: { in: classIds } } : {}), class: { schoolId, deletedAt: null, academicYear: { isCurrent: true } }, student: { deletedAt: null } },
       select: {
         class: { select: { id: true, name: true, gradeLevel: true, academicYear: { select: { name: true } } } },
         student: { select: { id: true, studentCode: true, dateOfBirth: true, gender: true, user: { select: { profile: { select: { fullName: true } } } }, contact: true } },
@@ -219,10 +271,10 @@ export class OfficeRecordsService {
     });
   }
 
-  /** Mọi học sinh đang học trong năm học hiện hành; em học nhiều lớp thì mỗi lớp một dòng. */
+  /** Học sinh đang học trong năm học hiện hành; em học nhiều lớp thì mỗi lớp một dòng. Giáo viên chỉ thấy lớp mình dạy. */
   async register(user: AuthUser) {
     const schoolId = this.school(user);
-    const [school, rows] = await Promise.all([this.prisma.school.findUniqueOrThrow({ where: { id: schoolId }, select: { name: true, address: true } }), this.members(schoolId)]);
+    const [school, rows] = await Promise.all([this.prisma.school.findUniqueOrThrow({ where: { id: schoolId }, select: { name: true, address: true } }), this.members(schoolId, isAdmin(user) ? undefined : ((await this.access.manageableClassIds(user)) ?? []))]);
     return {
       school,
       year: rows[0]?.class.academicYear.name ?? null,
@@ -238,6 +290,7 @@ export class OfficeRecordsService {
           gender: r.student.gender,
           address: r.student.contact?.address ?? null,
           hasPhone: readGuardians(r.student.contact?.guardians).some((g) => g.phone),
+          guardian: this.guardianOf(r.student.contact?.guardians),
         }))
         .sort((a, b) => a.gradeLevel - b.gradeLevel || vi(a.className, b.className) || vi(a.fullName, b.fullName)),
     };

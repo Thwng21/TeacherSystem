@@ -2,17 +2,18 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Download, FileUp, KeyRound, Pencil, Search, UserPlus } from 'lucide-react';
+import { Download, FileUp, KeyRound, MailPlus, Pencil, Search, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import type { StudentCredential } from '@teacheros/shared';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonClass } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/field';
 import { Figure, PageHeader, SectionRule } from '@/components/ui/page';
 import { EmptyState, ErrorState, ListSkeleton, Skeleton } from '@/components/ui/states';
 import { useSession } from '@/features/auth/session-store';
 import { useResetStudentPassword, useSetStudentStatus } from '@/features/students/api';
+import { inviteHref } from '@/features/students/invite-link';
 import { TransferDialog } from '@/features/students/transfer-dialog';
 import { ApiError, downloadFile } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
@@ -171,11 +172,16 @@ export function ClassDetailPage({ id }: { id: string }) {
                 </button>
               ))}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
                 <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-subtle" />
                 <Input aria-label="Lọc trong lớp" placeholder="Lọc theo tên, mã…" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-52 pl-8 text-[13px]" />
               </div>
+              {tab === 'ACTIVE' && !!k?.studentCount && (
+                <Link href={inviteHref(base, { classId: id })} className={buttonClass('secondary', 'sm', '!h-9')}>
+                  <MailPlus aria-hidden className="size-4" /> Giấy mời
+                </Link>
+              )}
               {tab === 'ACTIVE' && (
                 <Button
                   variant="secondary"

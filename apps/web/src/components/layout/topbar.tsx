@@ -22,6 +22,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   absences: 'Chuyên cần',
   records: 'Kiểm tra hồ sơ',
   papers: 'In giấy tờ',
+  invite: 'Giấy mời phụ huynh',
   notices: 'Gửi thông báo',
   classes: 'Lớp học',
   students: 'Học sinh',

@@ -29,7 +29,7 @@ const HEADER_MATCHERS: Record<'name' | 'dob' | 'gender' | 'code' | 'password', R
   password: /^(mật\s*khẩu|mat\s*khau|password|mk$)/i,
 };
 
-function cellText(v: ExcelJS.CellValue): string {
+export function cellText(v: ExcelJS.CellValue): string {
   if (v === null || v === undefined) return '';
   if (v instanceof Date) return v.toISOString();
   if (typeof v === 'object') {

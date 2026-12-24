@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Search } from 'lucide-react';
+import { MailPlus, Search, X } from 'lucide-react';
+import { Button, buttonClass } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/field';
 import { PageHeader, Pagination, Table, Td, Th } from '@/components/ui/page';
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
@@ -12,6 +13,7 @@ import { GENDER_LABEL, relativeTime, shortDate } from '@/lib/format';
 import { useArea } from '@/lib/use-area';
 import { AccountBadge } from './account-badge';
 import { useStudents } from './api';
+import { inviteHref } from './invite-link';
 
 /** Tìm kiếm học sinh trong mọi lớp thầy/cô được phân công. Bộ lọc nằm trên URL để chia sẻ/quay lại được. */
 export function StudentListPage() {
@@ -24,6 +26,8 @@ export function StudentListPage() {
   const accountStatus = (params.get('status') ?? '') as '' | 'ACTIVE' | 'INACTIVE';
   const page = Math.max(1, Number(params.get('page') ?? 1));
   const [term, setTerm] = useState(search);
+  // Giữ lựa chọn khi lật trang hoặc đổi bộ lọc
+  const [picked, setPicked] = useState<string[]>([]);
 
   useEffect(() => setTerm(search), [search]);
 
@@ -50,7 +54,13 @@ export function StudentListPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Học sinh" title="Học sinh các lớp" description={office ? 'Tra cứu theo họ tên hoặc mã học sinh trong cả trường.' : 'Tra cứu nhanh theo họ tên hoặc mã học sinh trong các lớp thầy đang dạy.'} />
+      <PageHeader eyebrow="Học sinh" title="Học sinh các lớp" description={office ? 'Tra cứu theo họ tên hoặc mã học sinh trong cả trường.' : 'Tra cứu nhanh theo họ tên hoặc mã học sinh trong các lớp thầy đang dạy.'}
+        actions={
+          <Link href={inviteHref(base, { classId })} className={buttonClass('secondary')}>
+            <MailPlus aria-hidden className="size-4" /> Giấy mời phụ huynh
+          </Link>
+        }
+      />
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-72">
@@ -88,11 +98,34 @@ export function StudentListPage() {
             }
           />
         )}
+        {picked.length > 0 && (
+          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-navy-300 bg-navy-100/50 px-3 py-2 text-sm">
+            <span className="mr-auto">Đã chọn {picked.length} em</span>
+            <Link href={inviteHref(base, { ids: picked })} className={buttonClass('primary', 'sm')}>
+              <MailPlus aria-hidden className="size-4" /> Làm giấy mời phụ huynh
+            </Link>
+            <Button variant="ghost" size="sm" onClick={() => setPicked([])}>
+              <X aria-hidden className="size-4" /> Bỏ chọn
+            </Button>
+          </div>
+        )}
         {q.isSuccess && q.data.items.length > 0 && (
           <>
             <Table grid className={q.isFetching ? 'opacity-60 transition-opacity' : undefined}>
               <thead>
                 <tr>
+                  <Th className="w-10" align="center">
+                    <input
+                      type="checkbox"
+                      aria-label="Chọn cả trang"
+                      checked={q.data.items.every((s) => picked.includes(s.id))}
+                      onChange={(e) => {
+                        const ids = q.data.items.map((s) => s.id);
+                        setPicked((v) => (e.target.checked ? [...new Set([...v, ...ids])].slice(0, 100) : v.filter((x) => !ids.includes(x))));
+                      }}
+                      className="size-4 accent-navy-900"
+                    />
+                  </Th>
                   <Th className="w-12" align="center">
                     STT
                   </Th>
@@ -108,6 +141,9 @@ export function StudentListPage() {
               <tbody>
                 {q.data.items.map((s, i) => (
                   <tr key={s.id} className="hover:bg-ivory-100/60">
+                    <Td align="center">
+                      <input type="checkbox" aria-label={`Chọn ${s.fullName}`} checked={picked.includes(s.id)} onChange={() => setPicked((v) => (v.includes(s.id) ? v.filter((x) => x !== s.id) : [...v, s.id].slice(0, 100)))} className="size-4 accent-navy-900" />
+                    </Td>
                     <Td align="center" className="tabular text-muted">
                       {(q.data.meta.page - 1) * 25 + i + 1}
                     </Td>

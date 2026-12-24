@@ -1,4 +1,5 @@
-import { Body, ConflictException, Controller, ForbiddenException, Get, Injectable, Module, HttpCode, NotFoundException, Post, Query, StreamableFile } from '@nestjs/common';
+import { Body, ConflictException, Controller, ForbiddenException, Get, Injectable, Module, HttpCode, NotFoundException, Post, Query, StreamableFile, UploadedFile, UseInterceptors, BadRequestException } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
 import type { AttendanceSessionStatus } from '@prisma/client';
 import { PASSWORD_PATTERN, PASSWORD_RULE_MESSAGE } from '@teacheros/shared';
@@ -11,7 +12,8 @@ import { CurrentUser, ReqMeta, Roles } from '../common/decorators';
 import type { AuthUser, RequestMeta } from '../common/types/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
 import { readGuardians } from '../students/contact';
-import { OfficeAnnounceDto, OfficeRangeQueryDto, OfficeRecordsService, OfficeWeekQueryDto } from './office-records';
+import { buildNameTemplate, parseNameList } from './name-list';
+import { OfficeAnnounceDto, OfficeRangeQueryDto, OfficeRecordsService, OfficeWeekQueryDto, SheetsDto, buildSheets } from './office-records';
 
 const xlsx = (buffer: Buffer, name: string) =>
   new StreamableFile(buffer, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', disposition: `attachment; filename="${name}.xlsx"`, length: buffer.length });
@@ -222,8 +224,8 @@ export class OfficeController {
   }
 
   @Get('register')
-  @Roles('OFFICE')
-  @ApiOperation({ summary: 'Học sinh toàn trường trong năm học hiện hành' })
+  @Roles('OFFICE', 'TEACHER')
+  @ApiOperation({ summary: 'Học sinh năm học hiện hành để làm giấy tờ (giáo vụ: toàn trường, giáo viên: lớp mình)' })
   register(@CurrentUser() user: AuthUser) {
     return this.records.register(user);
   }
@@ -232,6 +234,33 @@ export class OfficeController {
   @Roles('OFFICE')
   async registerExport(@CurrentUser() user: AuthUser, @ReqMeta() meta: RequestMeta) {
     return xlsx(await this.records.registerExcel(user, meta), 'hoc-sinh-toan-truong');
+  }
+
+  @Post('names')
+  @HttpCode(200)
+  @Roles('OFFICE', 'TEACHER')
+  @ApiOperation({ summary: 'Đọc danh sách tên từ Excel để in giấy tờ, không lưu vào hệ thống' })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2 * 1024 * 1024, files: 1 } }))
+  async names(@UploadedFile() file: Express.Multer.File | undefined) {
+    if (!file) throw new BadRequestException('Chưa chọn file');
+    if (!/\.xlsx$/i.test(file.originalname)) throw new BadRequestException('Chỉ nhận file Excel .xlsx. File .xls cũ thì mở bằng Excel rồi chọn Lưu thành .xlsx.');
+    const r = await parseNameList(file.buffer);
+    if ('error' in r) throw new BadRequestException(r.error);
+    return r;
+  }
+
+  @Post('sheets')
+  @HttpCode(200)
+  @Roles('OFFICE')
+  @ApiOperation({ summary: 'Tạo file Excel từ bảng đã xếp trên trang (phòng thi)' })
+  async sheets(@Body() dto: SheetsDto) {
+    return xlsx(await buildSheets(dto.sheets), 'xep-phong-thi');
+  }
+
+  @Get('names/template')
+  @Roles('OFFICE', 'TEACHER')
+  async namesTemplate() {
+    return xlsx(await buildNameTemplate(), 'mau-danh-sach-ten');
   }
 
   @Post('announce')
