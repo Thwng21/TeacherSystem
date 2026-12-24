@@ -158,6 +158,44 @@ describe('AuthService', () => {
     expect(mail.sendPasswordReset).toHaveBeenCalledTimes(1);
   });
 
+  describe('đăng ký giáo viên', () => {
+    const run = async (teachers: number) => {
+      // Đặt false trong môi trường cũng không bỏ qua được bước duyệt
+      const cfg = loadConfig({ NODE_ENV: 'test', DATABASE_URL: 'postgresql://x:y@localhost:5432/z', JWT_ACCESS_SECRET: 'x'.repeat(40), REGISTRATION_REQUIRES_APPROVAL: 'false' });
+      const create = jest.fn().mockResolvedValue({ id: 'u9' });
+      const p = Object.assign(makePrisma(), {
+        $executeRaw: jest.fn(),
+        school: { findFirst: jest.fn().mockResolvedValue({ id: 's1' }) },
+        role: { findMany: jest.fn().mockResolvedValue([{ id: 'r1' }]) },
+      });
+      Object.assign(p.user, { create, count: jest.fn().mockResolvedValue(teachers) });
+      p.user.findFirst.mockResolvedValue(null);
+      const svc = new AuthService(p as never, passwords, tokens, audit as never, mail as never, cfg);
+      jest.spyOn(svc, 'getSessionUser').mockResolvedValue({ id: 'u9' } as never);
+      const res = await svc.registerTeacher({ fullName: 'Cô Mới', email: 'moi@example.edu.vn', password: 'MatKhau123' }, meta);
+      return { res, p, status: create.mock.calls[0][0].data.status };
+    };
+
+    it('tài khoản mới phải chờ quản trị duyệt, không được cấp phiên', async () => {
+      const { res, p, status } = await run(1);
+      expect(res).toEqual({ pending: true });
+      expect(status).toBe('PENDING');
+      expect(p.refreshToken.create).not.toHaveBeenCalled();
+    });
+
+    it('tài khoản đầu tiên của hệ thống dùng được ngay', async () => {
+      const { res, status } = await run(0);
+      expect(status).toBe('ACTIVE');
+      expect(res).toHaveProperty('accessToken');
+    });
+
+    it('chờ duyệt thì đúng mật khẩu cũng không vào được', async () => {
+      prisma.user.findFirst.mockResolvedValue(teacherUser({ status: 'PENDING' }));
+      await expect(service.loginTeacher('thay@example.edu.vn', 'MatKhau123', meta)).rejects.toThrow('chờ quản trị duyệt');
+      expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe('admin portal', () => {
     const keyed = loadConfig({ NODE_ENV: 'test', DATABASE_URL: 'postgresql://x:y@localhost:5432/z', JWT_ACCESS_SECRET: 'x'.repeat(40), ADMIN_SETUP_KEY: 'k'.repeat(24) });
     const admin = () => {

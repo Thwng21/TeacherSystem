@@ -84,8 +84,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     loginMaxFailedAttempts: int(env.LOGIN_MAX_FAILED_ATTEMPTS, 5, 'LOGIN_MAX_FAILED_ATTEMPTS'),
     loginLockMinutes: int(env.LOGIN_LOCK_MINUTES, 15, 'LOGIN_LOCK_MINUTES'),
     registrationEnabled: bool(env.REGISTRATION_ENABLED, true),
-    // Production: mặc định phải chờ quản trị duyệt → người lạ trên Internet không tự tạo tài khoản giáo viên (và dùng AI) được.
-    registrationRequiresApproval: bool(env.REGISTRATION_REQUIRES_APPROVAL, nodeEnv === 'production'),
+    // Luôn phải chờ quản trị duyệt, không tắt được bằng biến môi trường → người lạ trên Internet không tự tạo tài khoản giáo viên (và dùng AI) được.
+    registrationRequiresApproval: true,
     adminSetupKey: adminKey(env.ADMIN_SETUP_KEY),
     auditRetentionDays: int(env.AUDIT_RETENTION_DAYS, 2, 'AUDIT_RETENTION_DAYS'),
     smtpUrl: env.SMTP_URL ? env.SMTP_URL : null,

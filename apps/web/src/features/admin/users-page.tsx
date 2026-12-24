@@ -135,6 +135,7 @@ export function UsersPage() {
     approve: boolean;
   } | null>(null);
   const setUserStatus = useSetUserStatus();
+  const waiting = useAdminUsers({ page: 1, status: 'PENDING' }).data?.meta.total ?? 0;
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -163,6 +164,22 @@ export function UsersPage() {
           </Button>
         }
       />
+      {waiting > 0 && status !== 'PENDING' && (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning bg-white px-4 py-3">
+          <p className="font-medium">Có {waiting} tài khoản đang chờ duyệt. Người đăng ký chưa đăng nhập được.</p>
+          <Button
+            size="sm"
+            onClick={() => {
+              setRole('');
+              setTerm('');
+              setStatus('PENDING');
+              setPage(1);
+            }}
+          >
+            Xem và duyệt
+          </Button>
+        </div>
+      )}
       <div className="mt-6 flex flex-wrap gap-2">
         <div className="relative w-full sm:w-72">
           <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-subtle" />

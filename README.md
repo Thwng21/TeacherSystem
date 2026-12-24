@@ -52,8 +52,7 @@ DATABASE_URL=postgresql://teacheros:đặt-mật-khẩu-mạnh@localhost:5432/te
 
 - `JWT_ACCESS_SECRET` — sinh chuỗi ngẫu nhiên:
   `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
-- `REGISTRATION_ENABLED=true` — giáo viên tự đăng ký tại `/register` và dùng được ngay. **Người đăng ký đầu tiên** là Giáo viên + Quản trị; những người sau chỉ là Giáo viên (chỉ thấy lớp của mình). Đặt `false` để tắt tự đăng ký.
-- `REGISTRATION_REQUIRES_APPROVAL=false` — đặt `true` nếu muốn tài khoản mới phải được quản trị duyệt (Quản trị → Tài khoản → lọc "Chờ duyệt").
+- `REGISTRATION_ENABLED=true` — giáo viên tự đăng ký tại `/register`; quản trị phải duyệt thì mới đăng nhập được (Quản trị → Tài khoản → lọc "Chờ duyệt"). **Người đăng ký đầu tiên** là Giáo viên + Quản trị và dùng được ngay; những người sau chỉ là Giáo viên (chỉ thấy lớp của mình). Đặt `false` để tắt tự đăng ký.
 - (Tùy chọn) `SEED_TEACHER_EMAIL`, `SEED_TEACHER_PASSWORD` — tạo sẵn tài khoản quản trị khi seed, dùng khi tắt tự đăng ký.
 - `SEED_SCHOOL_CODE` — mã trường, là tiền tố của mã học sinh (vd. `THCS` → `THCS260001`). Không đổi sau khi đã có học sinh.
 

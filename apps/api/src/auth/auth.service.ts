@@ -198,7 +198,7 @@ export class AuthService {
   /**
    * Tài khoản giáo viên ĐẦU TIÊN của hệ thống → Giáo viên + Quản trị.
    * Các tài khoản sau → chỉ vai trò Giáo viên (chỉ thấy lớp mình tạo/được phân công).
-   * Mặc định dùng được ngay; nếu REGISTRATION_REQUIRES_APPROVAL=true thì ở trạng thái PENDING chờ quản trị duyệt.
+   * Luôn ở trạng thái PENDING cho tới khi quản trị duyệt, chưa đăng nhập được.
    */
   async registerTeacher(dto: { fullName: string; email: string; password: string }, meta: RequestMeta): Promise<IssuedSession | { pending: true }> {
     if (!this.config.registrationEnabled) throw new ForbiddenException('Hệ thống đang tắt chức năng tự đăng ký. Liên hệ quản trị để được cấp tài khoản.');

@@ -55,7 +55,7 @@ Lỗi validation: `statusCode 400`, `message` là mảng thông điệp theo tr�
 | POST | `/auth/forgot-password` | PUB (3/phút/IP) | `{email}` | 202 luôn luôn (không lộ email tồn tại) |
 | POST | `/auth/reset-password` | PUB | `{token, newPassword}` | 204 |
 | GET | `/auth/registration` | PUB | — | `{enabled, firstAccount, requiresApproval}` |
-| POST | `/auth/register/teacher` | PUB (3/phút) | `{fullName, email, password}` | 201 `{pending:false, accessToken, user}` + cookie (tài khoản đầu tiên là quản trị, sau đó là giáo viên); `{pending:true, message}` chỉ khi bật `REGISTRATION_REQUIRES_APPROVAL`; 409 email trùng; 403 khi tắt đăng ký |
+| POST | `/auth/register/teacher` | PUB (3/phút) | `{fullName, email, password}` | 201 `{pending:true, message}`, chờ quản trị duyệt; riêng tài khoản đầu tiên là quản trị: `{pending:false, accessToken, user}` + cookie; 409 email trùng; 403 khi tắt đăng ký |
 | PATCH | `/users/me/email` | TEACHER/ADMIN | `{email, currentPassword}` | SessionUser; 400 sai mật khẩu; 409 email trùng |
 
 `SessionUser`:
