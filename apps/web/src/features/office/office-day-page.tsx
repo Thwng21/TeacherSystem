@@ -186,8 +186,8 @@ function Day({ d, filter, onFilter }: { d: OfficeDay; filter: Filter; onFilter: 
                       <Td>{l.subject}</Td>
                       <Td className="text-muted">{l.room ?? '—'}</Td>
                       <Td>
-                        <span className={cn('block', l.cover !== null && 'text-subtle line-through')}>{l.teacher}</span>
-                        {l.cover !== null && <span className="block font-medium">{l.cover ? `${l.cover} dạy thay` : 'Lớp tự học'}</span>}
+                        <span className={cn('block', l.cover != null && 'text-subtle line-through')}>{l.teacher}</span>
+                        {l.cover != null && <span className="block font-medium">{l.cover ? `${l.cover} dạy thay` : 'Lớp tự học'}</span>}
                         {l.state === 'MISSING' && l.teacherPhone && (
                           <span className="text-[13px]">
                             <Call phone={l.teacherPhone} name={l.cover || l.teacher} />
