@@ -88,6 +88,14 @@ Ký hiệu trạng thái: ✅ đã triển khai & kiểm thử · 🟡 đã tri�
 - ✅ Chia nhóm trong màn hình Vào tiết (trộn đều, ngẫu nhiên, cùng sức học), chiếu lên bảng, cộng điểm cả nhóm; lưu ở `system_settings` khóa `grp:<lớp>:<giáo viên>`
 - ✅ Học sinh bấm “Cần giúp” trong giờ học; hàng chờ giữ trong bộ nhớ API (`api/src/classroom/help-queue.ts`), chạy nhiều máy chủ thì phải chuyển sang kho chung
 
+### Bổ sung 26/12/2026: bàn làm việc của giáo vụ (migration `20261226000000_office_desk`, chỉ thêm bảng mới)
+- ✅ Dạy thay `/office/cover`: ghi giáo viên nghỉ, gợi ý người rảnh, báo người dạy thay, tổng hợp tiết. Người dạy thay điểm danh được đúng tiết đó (`assertCanMark` trong `attendance.service.ts`)
+- ✅ Đơn xin nghỉ học `/office/leaves`: trang Điểm danh điền sẵn vắng có phép
+- ✅ Sổ văn bản đến, đi, cấp giấy `/office/documents`
+- ✅ Thu hồ sơ `/office/collections`
+- ✅ Sĩ số, độ tuổi, sổ chuyển đi và chuyển đến `/office/numbers`
+- Kiểm thử: `apps/api/test/office-desk.e2e-spec.ts`
+
 ## PHASE 6 — PRODUCTION
 - 🟨 (13/12/2026) Security review & dependency audit — đã sửa: đặt lại mật khẩu nguyên tử (chống dùng token 2 lần), production mặc định phải duyệt đăng ký, CSP + HSTS cho web, chống CSV injection, giới hạn giải nén file Word (zip bomb), nâng puppeteer-core 26. Còn lại: các cảnh báo npm audit cần nâng phiên bản lớn (Prisma 7, Next 16, ExcelJS) — chỉ ảnh hưởng công cụ build/đường mã không dùng
 - ⬜ Hiệu năng: EXPLAIN các truy vấn chính, cache

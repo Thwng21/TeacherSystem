@@ -165,10 +165,11 @@ function TakeAttendance({ classId }: { classId: string }) {
       for (const s of d.students) {
         if (dirty && prev[s.id]) next[s.id] = prev[s.id];
         else if (s.status) next[s.id] = s.status;
+        else if (s.leave?.prefill && date <= today) next[s.id] = 'EXCUSED_ABSENT';
       }
       return next;
     });
-    if (!dirty) setNotes(Object.fromEntries(d.students.filter((s) => s.note).map((s) => [s.id, s.note as string])));
+    if (!dirty) setNotes(Object.fromEntries(d.students.flatMap((s) => (s.note ? [[s.id, s.note]] : !s.status && s.leave?.prefill ? [[s.id, s.leave.reason]] : []))));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d]);
 
@@ -318,6 +319,11 @@ function TakeAttendance({ classId }: { classId: string }) {
                         <div className="truncate font-medium">{s.fullName}</div>
                         <div className="flex flex-wrap items-center gap-x-2 text-[12px] text-subtle">
                           <span>{s.code}</span>
+                          {s.leave && (
+                            <span className="font-medium text-sky-600">
+                              Có đơn xin nghỉ{s.leave.periods.length ? ` tiết ${s.leave.periods.join(', ')}` : ''}: {s.leave.reason}
+                            </span>
+                          )}
                           {s.method === 'QR' && (
                             <span className="inline-flex items-center gap-0.5 text-sky-600">
                               <MonitorSmartphone aria-hidden className="size-3" /> tự điểm danh

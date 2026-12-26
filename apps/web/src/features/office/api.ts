@@ -15,6 +15,8 @@ export interface OfficeLesson {
   room: string | null;
   teacher: string;
   teacherPhone: string | null;
+  /** Người dạy thay; '' = lớp tự học; null = dạy bình thường */
+  cover: string | null;
   state: LessonState;
 }
 
@@ -27,6 +29,8 @@ export interface OfficeAbsence {
   periods: number[];
   unexcused: boolean;
   note: string | null;
+  /** Lý do trong đơn xin nghỉ đã nhận */
+  leave: string | null;
   guardians: Guardian[];
 }
 
@@ -35,6 +39,8 @@ export interface OfficeDay {
   today: string;
   lessons: OfficeLesson[];
   absences: OfficeAbsence[];
+  /** Số em có đơn xin nghỉ hôm đó */
+  leaves: number;
 }
 
 export function useOfficeDay(date: string) {

@@ -43,6 +43,8 @@ export interface AttendanceDay {
     method: 'MANUAL' | 'QR' | null;
     checkedInAt: string | null;
     note: string | null;
+    /** Đơn xin nghỉ đã báo giáo vụ; prefill = nghỉ đúng buổi/tiết đang điểm danh */
+    leave: { reason: string; periods: number[]; prefill: boolean } | null;
   }[];
 }
 

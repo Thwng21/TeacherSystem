@@ -27,6 +27,11 @@ import {
   CalendarRange,
   Trophy,
   Bell,
+  CalendarX2,
+  ChartNoAxesColumn,
+  Inbox,
+  ListChecks,
+  Repeat2,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -127,6 +132,8 @@ export const OFFICE_NAV: NavGroup[] = [
     items: [
       { label: 'Hôm nay', href: '/office', icon: ClipboardCheck, exact: true },
       { label: 'Thời khóa biểu', href: '/office/timetable', icon: CalendarDays },
+      { label: 'Dạy thay', href: '/office/cover', icon: Repeat2 },
+      { label: 'Đơn xin nghỉ học', href: '/office/leaves', icon: CalendarX2 },
       { label: 'Chuyên cần', href: '/office/absences', icon: BarChart3 },
     ],
   },
@@ -136,7 +143,10 @@ export const OFFICE_NAV: NavGroup[] = [
       { label: 'Lớp học', href: '/office/classes', icon: GraduationCap },
       { label: 'Học sinh', href: '/office/students', icon: Users },
       { label: 'Kiểm tra hồ sơ', href: '/office/records', icon: FolderOpen },
+      { label: 'Thu hồ sơ', href: '/office/collections', icon: ListChecks },
+      { label: 'Sĩ số và biến động', href: '/office/numbers', icon: ChartNoAxesColumn },
       { label: 'In giấy tờ', href: '/office/papers', icon: ScrollText },
+      { label: 'Sổ văn bản', href: '/office/documents', icon: Inbox },
     ],
   },
   {

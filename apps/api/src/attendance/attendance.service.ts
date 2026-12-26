@@ -59,6 +59,21 @@ export class AttendanceService {
     if (ymdOf(e.date) !== date) throw new BadRequestException('Tiết dạy không trùng ngày điểm danh');
   }
 
+  /**
+   * Quyền điểm danh một buổi: giáo viên của lớp, hoặc người được giáo vụ xếp dạy thay đúng tiết đó.
+   * Người dạy thay chỉ mở được tiết mình dạy thay, không xem được phần còn lại của lớp.
+   */
+  private async assertCanMark(user: AuthUser, classId: string, date: string, timetableEntryId?: string | null) {
+    if (user.teacherId && timetableEntryId) {
+      const cover = await this.prisma.lessonSubstitute.findFirst({
+        where: { timetableEntryId, substituteId: user.teacherId, timetableEntry: { classId, date: toDate(date), class: { deletedAt: null } } },
+        select: { timetableEntry: { select: { class: { select: { id: true, name: true } } } } },
+      });
+      if (cover) return cover.timetableEntry.class;
+    }
+    return this.access.assertCanManageClass(user, classId);
+  }
+
   // ───────────────────────── Giáo viên ─────────────────────────
 
   async overview(user: AuthUser) {
@@ -109,7 +124,7 @@ export class AttendanceService {
   }
 
   async getDay(user: AuthUser, classId: string, date: string, timetableEntryId?: string) {
-    const klass = await this.access.assertCanManageClass(user, classId);
+    const klass = await this.assertCanMark(user, classId, date, timetableEntryId);
     const [members, session, lessons] = await Promise.all([
       this.roster(classId),
       this.findSession(classId, date, timetableEntryId),
@@ -119,6 +134,17 @@ export class AttendanceService {
         orderBy: { period: 'asc' },
       }),
     ]);
+    // Đơn xin nghỉ giáo vụ đã nhận: giáo viên thấy ngay và được điền sẵn “có phép”
+    const leaves = await this.prisma.studentLeave.findMany({
+      where: { studentId: { in: members.map((m) => m.student.id) }, fromDate: { lte: toDate(date) }, toDate: { gte: toDate(date) } },
+      select: { studentId: true, reason: true, periods: true },
+    });
+    const period = lessons.find((l) => l.id === timetableEntryId)?.period;
+    const leaveOf = (studentId: string) => {
+      const l = leaves.find((x) => x.studentId === studentId && (!x.periods.length || period === undefined || x.periods.includes(period)));
+      // Chỉ xin nghỉ vài tiết mà đang điểm danh cả ngày: báo cho biết, không điền sẵn
+      return l ? { reason: l.reason, periods: l.periods, prefill: !l.periods.length || period !== undefined } : null;
+    };
     const rec = new Map(session?.records.map((r) => [r.studentId, r]) ?? []);
     const codeActive = !!session?.qrTokenHash && !!session.qrExpiresAt && session.qrExpiresAt > new Date() && session.status === 'OPEN';
     return {
@@ -141,6 +167,7 @@ export class AttendanceService {
           method: r?.method ?? null,
           checkedInAt: r?.checkedInAt ?? null,
           note: r?.note ?? null,
+          leave: leaveOf(m.student.id),
         };
       }),
     };
@@ -156,7 +183,7 @@ export class AttendanceService {
   }
 
   async save(user: AuthUser, classId: string, dto: SaveAttendanceDto, meta: RequestMeta) {
-    await this.access.assertCanManageClass(user, classId);
+    await this.assertCanMark(user, classId, dto.date, dto.timetableEntryId);
     await this.assertEntry(classId, dto.date, dto.timetableEntryId);
     if (dto.date > todayVN()) throw new BadRequestException('Không điểm danh trước cho ngày chưa tới');
     const members = new Set((await this.roster(classId)).map((m) => m.student.id));
@@ -207,7 +234,7 @@ export class AttendanceService {
 
   /** Mở / đổi mã điểm danh 6 số. Gọi lại để xoay mã. */
   async openCode(user: AuthUser, classId: string, date: string, timetableEntryId?: string) {
-    await this.access.assertCanManageClass(user, classId);
+    await this.assertCanMark(user, classId, date, timetableEntryId);
     await this.assertEntry(classId, date, timetableEntryId);
     if (date !== todayVN()) throw new BadRequestException('Mã điểm danh chỉ dùng cho buổi học hôm nay');
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
@@ -226,7 +253,7 @@ export class AttendanceService {
   async closeCode(user: AuthUser, sessionId: string) {
     const s = await this.prisma.attendanceSession.findUnique({ where: { id: sessionId } });
     if (!s) throw new NotFoundException('Không tìm thấy buổi điểm danh');
-    await this.access.assertCanManageClass(user, s.classId);
+    await this.assertCanMark(user, s.classId, ymdOf(s.date), s.timetableEntryId);
     await this.prisma.attendanceSession.update({ where: { id: sessionId }, data: { qrTokenHash: null, qrExpiresAt: null } });
     return { ok: true };
   }

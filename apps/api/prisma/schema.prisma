@@ -350,6 +350,12 @@ model School {
   students      Student[]
   curricula     Curriculum[]
   officeStaff   OfficeStaff[]
+  teacherLeaves TeacherLeave[]
+  substitutes   LessonSubstitute[]
+  studentLeaves StudentLeave[]
+  studentMoves  StudentMove[]
+  documents     OfficeDocument[]
+  collections   OfficeCollection[]
 
   @@map("schools")
 }
@@ -431,6 +437,8 @@ model Teacher {
   conductRecords   ConductRecord[]
   parentLinks      ParentLink[]
   sharedItems      SharedItem[]
+  leaves           TeacherLeave[]
+  substitutes      LessonSubstitute[]
 
   @@unique([schoolId, teacherCode])
   @@map("teachers")
@@ -457,6 +465,9 @@ model Student {
   parentLinks       ParentLink[]
   assignmentThreads AssignmentComment[]
   contact           StudentContact?
+  leaves            StudentLeave[]
+  moves             StudentMove[]
+  collectionMarks   OfficeCollectionMark[]
 
   @@unique([schoolId, studentCode])
   @@map("students")
@@ -587,6 +598,7 @@ model TimetableEntry {
   rescheduledTo     TimetableEntry?    @relation("Reschedule")
   journal           TeachingJournal?
   attendanceSession AttendanceSession?
+  substitute        LessonSubstitute?
 
   @@unique([teacherId, date, period])
   @@index([classId, date])
@@ -1526,4 +1538,149 @@ model SharedItem {
   @@index([ownerId])
   @@index([kind, gradeLevel])
   @@map("shared_items")
+}
+
+// ───────────────────────── Bàn làm việc của giáo vụ ─────────────────────────
+
+/// Giáo viên nghỉ. periods rỗng = cả ngày; có số = chỉ nghỉ các tiết đó trong mỗi ngày của đợt.
+model TeacherLeave {
+  id        String   @id @default(uuid()) @db.Uuid
+  schoolId  String   @db.Uuid
+  teacherId String   @db.Uuid
+  kind      String   @default("PERSONAL") @db.VarChar(12) // SICK | PERSONAL | DUTY | MATERNITY | OTHER
+  fromDate  DateTime @db.Date
+  toDate    DateTime @db.Date
+  periods   Int[]    @default([])
+  reason    String   @default("") @db.VarChar(255)
+  createdAt DateTime @default(now())
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, fromDate])
+  @@index([teacherId])
+  @@map("teacher_leaves")
+}
+
+/// Cách xử lý một tiết có giáo viên nghỉ; substituteId NULL = lớp tự học
+model LessonSubstitute {
+  timetableEntryId String   @id @db.Uuid
+  schoolId         String   @db.Uuid
+  substituteId     String?  @db.Uuid
+  note             String   @default("") @db.VarChar(255)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  school         School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  timetableEntry TimetableEntry @relation(fields: [timetableEntryId], references: [id], onDelete: Cascade)
+  substitute     Teacher?       @relation(fields: [substituteId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([substituteId])
+  @@map("lesson_substitutes")
+}
+
+/// Đơn xin nghỉ học gia đình báo với giáo vụ; periods rỗng = cả ngày
+model StudentLeave {
+  id         String   @id @default(uuid()) @db.Uuid
+  schoolId   String   @db.Uuid
+  studentId  String   @db.Uuid
+  fromDate   DateTime @db.Date
+  toDate     DateTime @db.Date
+  periods    Int[]    @default([])
+  reason     String   @db.VarChar(200)
+  reportedBy String   @default("") @db.VarChar(120)
+  createdAt  DateTime @default(now())
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, fromDate])
+  @@index([studentId])
+  @@map("student_leaves")
+}
+
+/// Sổ học sinh chuyển đi, thôi học, chuyển đến.
+/// memberIds: các dòng class_members đã đóng khi em rời trường, để nhận lại đúng lớp cũ.
+model StudentMove {
+  id         String    @id @default(uuid()) @db.Uuid
+  schoolId   String    @db.Uuid
+  studentId  String    @db.Uuid
+  kind       String    @db.VarChar(8) // OUT | DROP | IN
+  date       DateTime  @db.Date
+  place      String    @default("") @db.VarChar(200) // trường chuyển đến / chuyển từ
+  reason     String    @default("") @db.VarChar(255)
+  className  String    @default("") @db.VarChar(200)
+  memberIds  String[]  @default([]) @db.Uuid
+  wasActive  Boolean   @default(true) // tài khoản có đang mở lúc rời trường không
+  returnedOn DateTime? @db.Date
+  createdAt  DateTime  @default(now())
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, date])
+  @@index([studentId])
+  @@map("student_moves")
+}
+
+/// Sổ văn bản đến, văn bản đi, sổ cấp giấy. Số tăng dần theo từng sổ, từng năm; suffix để chèn số (12a).
+model OfficeDocument {
+  id        String    @id @default(uuid()) @db.Uuid
+  schoolId  String    @db.Uuid
+  kind      String    @db.VarChar(8) // IN | OUT | PAPER
+  year      Int
+  number    Int
+  suffix    String    @default("") @db.VarChar(4)
+  date      DateTime  @db.Date // ngày đến / ngày phát hành / ngày cấp
+  code      String    @default("") @db.VarChar(80) // số, ký hiệu ghi trên văn bản
+  signedOn  DateTime? @db.Date
+  party     String    @default("") @db.VarChar(200) // nơi gửi / nơi nhận / người được cấp
+  title     String    @db.VarChar(500)
+  handler   String    @default("") @db.VarChar(120)
+  dueDate   DateTime? @db.Date
+  doneOn    DateTime? @db.Date
+  voidedAt  DateTime? // đã hủy: số vẫn giữ trong sổ
+  note      String    @default("") @db.VarChar(500)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, kind, year, number, suffix])
+  @@map("office_documents")
+}
+
+/// Một đợt thu hồ sơ, giấy tờ của học sinh. items: [{ id, name }]
+model OfficeCollection {
+  id        String    @id @default(uuid()) @db.Uuid
+  schoolId  String    @db.Uuid
+  title     String    @db.VarChar(150)
+  items     Json
+  classIds  String[]  @db.Uuid
+  dueDate   DateTime? @db.Date
+  closedAt  DateTime?
+  createdAt DateTime  @default(now())
+
+  school School                 @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  marks  OfficeCollectionMark[]
+
+  @@index([schoolId])
+  @@map("office_collections")
+}
+
+/// Không có dòng = chưa nộp
+model OfficeCollectionMark {
+  collectionId String   @db.Uuid
+  studentId    String   @db.Uuid
+  itemId       String   @db.VarChar(12)
+  state        String   @default("DONE") @db.VarChar(8) // DONE | EXEMPT
+  createdAt    DateTime @default(now())
+
+  collection OfficeCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  student    Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, studentId, itemId])
+  @@index([studentId])
+  @@map("office_collection_marks")
 }

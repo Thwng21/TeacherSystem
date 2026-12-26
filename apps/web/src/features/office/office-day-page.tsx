@@ -65,7 +65,15 @@ function Day({ d, filter, onFilter }: { d: OfficeDay; filter: Filter; onFilter: 
   return (
     <div className="space-y-10">
       <section aria-labelledby="absent">
-        <SectionRule id="absent" title={`Học sinh vắng (${d.absences.length})`} />
+        <SectionRule
+          id="absent"
+          title={`Học sinh vắng (${d.absences.length})`}
+          aside={
+            <Link href="/office/leaves" className="text-navy-700 hover:underline">
+              {d.leaves ? `${d.leaves} em có đơn xin nghỉ` : 'Ghi đơn xin nghỉ'}
+            </Link>
+          }
+        />
         {d.absences.length === 0 ? (
           <p className="text-muted">Chưa ghi nhận em nào vắng.</p>
         ) : (
@@ -99,7 +107,8 @@ function Day({ d, filter, onFilter }: { d: OfficeDay; filter: Filter; onFilter: 
                     <Td className="tabular">{a.periods.length ? a.periods.join(', ') : 'Cả buổi'}</Td>
                     <Td>
                       <Badge tone={a.unexcused ? 'critical' : 'neutral'}>{a.unexcused ? 'Không phép' : 'Có phép'}</Badge>
-                      {a.note && <span className="mt-1 block text-[13px] text-muted">{a.note}</span>}
+                      {(a.note || a.leave) && <span className="mt-1 block text-[13px] text-muted">{a.note || a.leave}</span>}
+                      {a.leave && a.unexcused && <span className="mt-1 block text-[13px] text-warning">Đã có đơn, chờ giáo viên sửa lại</span>}
                     </Td>
                     <Td>
                       {phones.length ? (
@@ -177,10 +186,11 @@ function Day({ d, filter, onFilter }: { d: OfficeDay; filter: Filter; onFilter: 
                       <Td>{l.subject}</Td>
                       <Td className="text-muted">{l.room ?? '—'}</Td>
                       <Td>
-                        <span className="block">{l.teacher}</span>
+                        <span className={cn('block', l.cover !== null && 'text-subtle line-through')}>{l.teacher}</span>
+                        {l.cover !== null && <span className="block font-medium">{l.cover ? `${l.cover} dạy thay` : 'Lớp tự học'}</span>}
                         {l.state === 'MISSING' && l.teacherPhone && (
                           <span className="text-[13px]">
-                            <Call phone={l.teacherPhone} name={l.teacher} />
+                            <Call phone={l.teacherPhone} name={l.cover || l.teacher} />
                           </span>
                         )}
                       </Td>

@@ -1,4 +1,4 @@
-import { Body, ConflictException, Controller, ForbiddenException, Get, Injectable, Module, HttpCode, NotFoundException, Post, Query, StreamableFile, UploadedFile, UseInterceptors, BadRequestException } from '@nestjs/common';
+import { Body, ConflictException, Controller, ForbiddenException, Get, Injectable, Module, HttpCode, NotFoundException, Post, Query, UploadedFile, UseInterceptors, BadRequestException } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
 import type { AttendanceSessionStatus } from '@prisma/client';
@@ -13,10 +13,11 @@ import type { AuthUser, RequestMeta } from '../common/types/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
 import { readGuardians } from '../students/contact';
 import { buildNameTemplate, parseNameList } from './name-list';
+import { covers, xlsx } from './office-common';
+import { OfficeCoverController, OfficeCoverService } from './office-cover';
+import { OfficeDocumentsController, OfficeDocumentsService } from './office-documents';
+import { OfficeStudentsController, OfficeStudentsService } from './office-students';
 import { OfficeAnnounceDto, OfficeRangeQueryDto, OfficeRecordsService, OfficeWeekQueryDto, SheetsDto, buildSheets } from './office-records';
-
-const xlsx = (buffer: Buffer, name: string) =>
-  new StreamableFile(buffer, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', disposition: `attachment; filename="${name}.xlsx"`, length: buffer.length });
 
 export class CreateOfficeStaffDto {
   @ApiProperty()
@@ -82,12 +83,12 @@ export class OfficeService {
     const klass = { schoolId: user.schoolId, deletedAt: null };
     const person = { select: { user: { select: { profile: { select: { fullName: true, displayName: true, phone: true } } } } } } as const;
 
-    const [entries, sessions] = await Promise.all([
+    const [entries, sessions, leaves] = await Promise.all([
       this.prisma.timetableEntry.findMany({
         where: { date: on, class: klass },
         orderBy: [{ startTime: 'asc' }, { class: { name: 'asc' } }],
         take: 1000,
-        select: { id: true, classId: true, teacherId: true, period: true, startTime: true, endTime: true, subject: true, room: true, status: true, class: { select: { name: true } }, teacher: person },
+        select: { id: true, classId: true, teacherId: true, period: true, startTime: true, endTime: true, subject: true, room: true, status: true, class: { select: { name: true } }, teacher: person, substitute: { select: { substitute: person } } },
       }),
       this.prisma.attendanceSession.findMany({
         where: { date: on, class: klass },
@@ -109,6 +110,10 @@ export class OfficeService {
           },
         },
       }),
+      this.prisma.studentLeave.findMany({
+        where: { schoolId: user.schoolId, fromDate: { lte: on }, toDate: { gte: on }, student: { deletedAt: null } },
+        select: { studentId: true, fromDate: true, toDate: true, periods: true, reason: true },
+      }),
     ]);
 
     const lessons = entries.map((e) => {
@@ -125,12 +130,15 @@ export class OfficeService {
         subject: e.subject,
         room: e.room,
         teacher: profile?.displayName ?? profile?.fullName ?? '',
-        teacherPhone: profile?.phone ?? null,
+        // Đang có người dạy thay thì gọi người dạy thay
+        teacherPhone: (e.substitute ? e.substitute.substitute?.user.profile?.phone : profile?.phone) ?? null,
+        /** Người dạy thay; '' = lớp tự học; null = giáo viên dạy bình thường */
+        cover: e.substitute ? (e.substitute.substitute?.user.profile?.displayName ?? e.substitute.substitute?.user.profile?.fullName ?? '') : null,
         state: lessonState(e.status === 'CANCELLED' || e.status === 'RESCHEDULED', ymd, e.startTime, s && { status: s.status, marked: s._count.records }, now),
       };
     });
 
-    const absent = new Map<string, { studentId: string; studentCode: string; fullName: string; classId: string; className: string; periods: number[]; unexcused: boolean; note: string | null; guardians: ReturnType<typeof readGuardians> }>();
+    const absent = new Map<string, { studentId: string; studentCode: string; fullName: string; classId: string; className: string; periods: number[]; unexcused: boolean; note: string | null; leave: string | null; guardians: ReturnType<typeof readGuardians> }>();
     for (const s of sessions) {
       for (const r of s.records) {
         const key = `${s.classId}:${r.student.id}`;
@@ -143,18 +151,20 @@ export class OfficeService {
           periods: [],
           unexcused: false,
           note: null,
+          leave: null,
           guardians: readGuardians(r.student.contact?.guardians),
         };
         if (s.timetableEntry) row.periods.push(s.timetableEntry.period);
         row.unexcused ||= r.status === 'UNEXCUSED_ABSENT';
         row.note ??= r.note;
+        row.leave ??= leaves.find((l) => l.studentId === r.student.id && covers(l, on, s.timetableEntry?.period ?? null))?.reason ?? null;
         absent.set(key, row);
       }
     }
     const absences = [...absent.values()]
       .map((a) => ({ ...a, periods: [...new Set(a.periods)].sort((x, y) => x - y) }))
       .sort((a, b) => Number(b.unexcused) - Number(a.unexcused) || a.className.localeCompare(b.className, 'vi', { numeric: true }) || a.fullName.localeCompare(b.fullName, 'vi'));
-    return { date: ymd, today: now.date, lessons, absences };
+    return { date: ymd, today: now.date, lessons, absences, leaves: new Set(leaves.map((l) => l.studentId)).size };
   }
 
   /** Quản trị tạo tài khoản giáo vụ. Luôn là tài khoản riêng, không gộp vào tài khoản giáo viên. */
@@ -279,5 +289,5 @@ export class OfficeController {
   }
 }
 
-@Module({ imports: [AuthModule], controllers: [OfficeController], providers: [OfficeService, OfficeRecordsService] })
+@Module({ imports: [AuthModule], controllers: [OfficeController, OfficeCoverController, OfficeStudentsController, OfficeDocumentsController], providers: [OfficeService, OfficeRecordsService, OfficeCoverService, OfficeStudentsService, OfficeDocumentsService] })
 export class OfficeModule {}

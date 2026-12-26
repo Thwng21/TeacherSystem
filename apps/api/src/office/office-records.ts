@@ -338,7 +338,7 @@ export class OfficeRecordsService {
   }
 }
 
-function sheet(wb: ExcelJS.Workbook, name: string, title: string, head: string[], widths: number[], rows: (string | number)[][]) {
+export function sheet(wb: ExcelJS.Workbook, name: string, title: string, head: string[], widths: number[], rows: (string | number)[][]) {
   const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 3 }] });
   ws.mergeCells(1, 1, 1, head.length);
   ws.getCell(1, 1).value = title;
