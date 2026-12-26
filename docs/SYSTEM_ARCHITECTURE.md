@@ -132,7 +132,7 @@ Interface `AiProvider { complete(messages, opts) }` với adapter cho từng nh�
 
 - Log JSON có `requestId`; không log body chứa mật khẩu/token; không log họ tên học sinh.
 - `GET /api/v1/health` kiểm tra DB.
-- Backup: `infrastructure/docker/backup.sh` (pg_dump định kỳ, giữ 14 bản). Xem `README.md` → Production.
+- Backup: `infrastructure/docker/backup.sh` (pg_dump định kỳ, giữ 14 bản). Xem `docs/SETUP.md`.
 
 ## 9. Triển khai production (tóm tắt)
 

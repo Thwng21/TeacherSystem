@@ -1,156 +1,189 @@
-# TeacherOS
+<p align="center">
+  <a href="https://ttteacher.vercel.app"><img src="docs/assets/banner.svg" alt="TeacherOS, góc dạy học của Thầy Thương. Các cột số bên phải tự sắp xếp bằng thuật toán nổi bọt." width="100%"></a>
+</p>
 
-**Teaching Workspace of Thầy Thương** — nền tảng quản lý dạy học cá nhân cho giáo viên Tin học THCS/THPT: lịch dạy, chương trình, giáo án, lớp học, điểm danh, bài tập, học liệu và báo cáo trong một nơi.
+<p align="center">
+  <a href="https://ttteacher.vercel.app"><b>Mở trang web</b></a> ·
+  <a href="#một-ngày-đi-dạy">Một ngày đi dạy</a> ·
+  <a href="#chạy-thử-trên-máy">Chạy thử</a> ·
+  <a href="docs/SETUP.md">Cài đặt đầy đủ</a> ·
+  <a href="docs">Tài liệu thiết kế</a>
+</p>
 
-| Thành phần | Công nghệ |
-|---|---|
-| `apps/web` | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4, React Hook Form + Zod, TanStack Query, Zustand, Lucide |
-| `apps/api` | NestJS 11, REST `/api/v1`, JWT + refresh token xoay vòng, RBAC, Swagger |
-| Database | PostgreSQL 16+ · Prisma ORM + Prisma Migrate |
-| `packages/shared` | Hằng số, kiểu dữ liệu, quy tắc mật khẩu dùng chung web ↔ api |
+<p align="center">
+  <img alt="Next.js 15" src="https://img.shields.io/badge/Next.js-15-12213a">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-12213a">
+  <img alt="NestJS 11" src="https://img.shields.io/badge/NestJS-11-12213a">
+  <img alt="PostgreSQL 16" src="https://img.shields.io/badge/PostgreSQL-16-12213a">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-0fb3d3">
+</p>
 
-Tài liệu thiết kế nằm trong [`docs/`](docs): đặc tả sản phẩm, kiến trúc, thiết kế CSDL, ERD, API, lộ trình, design system. Trạng thái từng phase: [`docs/IMPLEMENTATION_ROADMAP.md`](docs/IMPLEMENTATION_ROADMAP.md).
+TeacherOS là phần mềm quản lý dạy học làm cho công việc hằng ngày của một giáo viên Tin học. Nó gom thời khóa biểu, giáo án, đề kiểm tra, điểm danh, sổ điểm, trò chơi ôn bài và liên lạc phụ huynh vào một chỗ.
 
----
+Mấy cột số trên banner không phải hình trang trí. Đó là thuật toán sắp xếp nổi bọt đang chạy từng bước, cùng thuật toán với mô phỏng trong kho học liệu.
 
-## 1. Yêu cầu
+## Một ngày đi dạy
 
-- Node.js ≥ 20.11 (khuyến nghị 22 LTS), npm 10+
-- PostgreSQL 16+ — **một trong hai cách**:
-  - Docker Desktop: `docker compose up -d postgres` (cổng **5433**), hoặc
-  - PostgreSQL cài sẵn trên máy (cổng 5432)
+| Giờ | Việc của giáo viên | TeacherOS làm gì |
+|:--|:--|:--|
+| **06:45** | Hôm nay dạy lớp nào? | Trang tổng quan hiện các tiết trong ngày và tiết sắp tới |
+| **07:00** | Vào lớp | Màn hình **Vào tiết**: nhắc bài tiết trước, điểm danh ngay trên sơ đồ chỗ ngồi, quay tên kiểm tra bài cũ |
+| **07:25** | Cả lớp bắt đầu buồn ngủ | Mở một trò chơi thi đấu, cả lớp cùng chơi trực tiếp |
+| **07:40** | Có em bí bài mà ngại giơ tay | Em bấm **Cần giúp**, giáo viên thấy hàng chờ theo thứ tự |
+| **10:00** | Ra đề giữa kỳ | Chọn mẫu, trộn tối đa 24 mã đề, in khổ dọc hoặc ngang 2–3 cột |
+| **14:00** | Chấm một chồng phiếu trắc nghiệm | Giơ camera lên từng phiếu, máy đọc ô tô và tính điểm |
+| **20:00** | Phụ huynh hỏi tình hình của con | Gửi một đường dẫn riêng, mở ra là thấy điểm, chuyên cần, nhận xét |
+| **21:00** | Nghỉ | Bật **giờ yên lặng**, điện thoại thôi báo |
 
-## 2. Cài đặt lần đầu
+## Xem thử
+
+**Sửa đề ngay trên tờ giấy.** Bấm vào chữ nào sửa chữ đó. Chọn khổ A4 hoặc A3, 1 đến 3 cột, rồi in, tải PDF hoặc tải Word.
+
+![Trình chỉnh bố cục đề, đang chọn khổ A4 ngang 3 cột](docs/assets/de-kiem-tra.webp)
+
+**Nhìn thấy thuật toán chạy.** Từng dòng Python sáng lên cùng lúc với cột số đang được so sánh. Tự nhập dãy số khác rồi chạy lại.
+
+![Mô phỏng sắp xếp nổi bọt ở bước 18 trên 38](docs/assets/mo-phong.webp)
+
+<details>
+<summary><b>Thêm ảnh: trò chơi học tập và mẫu đề</b></summary>
+<br>
+
+![Trang chọn mẫu trò chơi](docs/assets/tro-choi.webp)
+
+![Trang tạo đề theo mẫu](docs/assets/mau-de.webp)
+
+</details>
+
+<sub>Ảnh chụp bằng dữ liệu mẫu, không có thông tin học sinh thật.</sub>
+
+## Vài con số
+
+| | |
+|--:|:--|
+| **16** | kiểu trò chơi, từ Lật thẻ trí nhớ đến Đập chuột và Mưa đáp án; 15 kiểu chơi trực tiếp cả lớp được |
+| **31** | mẫu đề: tốt nghiệp THPT 2025, kiểm tra định kỳ, IELTS, TOEIC, HSK, VSTEP |
+| **48** | mẫu giấy tờ ở trường: giấy mời họp phụ huynh, biên bản, đơn từ, danh sách phòng thi |
+| **199** | bài học liệu Tin học, từ lớp 3 đến lớp 12 |
+| **14** | thuật toán có mô phỏng từng bước kèm mã Python |
+| **4** | khu làm việc: giáo viên, học sinh, giáo vụ, quản trị |
+
+## Đố vui trước khi đọc tiếp
+
+Dãy `5, 3, 8, 1, 6, 4` trên banner cần **bao nhiêu lần đổi chỗ** để xếp xong?
+
+<details>
+<summary>Xem đáp án</summary>
+<br>
+
+**8 lần.** Số lần đổi chỗ của nổi bọt đúng bằng số *cặp nghịch thế*, tức số cặp mà số lớn đứng trước số bé:
+
+`5-3` `5-1` `5-4` `3-1` `8-1` `8-6` `8-4` `6-4`
+
+Chưa tin thì chạy thử:
+
+```python
+a = [5, 3, 8, 1, 6, 4]
+dem = 0
+for i in range(len(a) - 1):
+    for j in range(len(a) - 1 - i):
+        if a[j] > a[j + 1]:
+            a[j], a[j + 1] = a[j + 1], a[j]
+            dem += 1
+print(a, dem)
+```
+
+</details>
+
+## Bên trong
+
+```mermaid
+flowchart LR
+  GV([Giáo viên]) --> W
+  HS([Học sinh]) --> W
+  VP([Giáo vụ]) --> W
+  PH([Phụ huynh, qua đường dẫn riêng]) --> W
+  W["apps/web<br/>Next.js, React"] -->|"/api/v1"| A["apps/api<br/>NestJS"]
+  A --> D[(PostgreSQL<br/>Prisma)]
+  A --> K[(Kho tệp<br/>Supabase Storage)]
+  A -.->|tùy chọn| AI[Trợ lý AI]
+  S["packages/shared<br/>chấm điểm, trộn đề, đọc phiếu"] --- W
+  S --- A
+```
+
+Những lựa chọn đáng nói:
+
+- **Chấm phiếu bằng camera chạy trên máy của giáo viên.** Phần đọc ô tô là thuật toán xử lý ảnh tự viết trong `packages/shared`, không dùng AI.
+- **Một bộ luật cho cả hai phía.** Quy tắc chấm điểm và bố cục đề nằm ở `packages/shared`, web và máy chủ dùng chung nên không lệch nhau.
+- **Trợ lý AI chỉ viết nháp.** Danh sách học sinh gửi cho AI được thay bằng mã ẩn danh. AI không chấm điểm và không nhắn cho ai.
+- **Quyền được kiểm tra ở máy chủ.** Giáo viên chỉ thấy lớp mình dạy, học sinh chỉ thấy dữ liệu của mình.
+
+<details>
+<summary><b>Bảo mật, nói kỹ hơn</b></summary>
+
+- Mật khẩu băm argon2id. Refresh token chỉ lưu SHA-256, xoay vòng mỗi lần dùng, phát hiện dùng lại thì thu hồi cả chuỗi phiên.
+- Khóa tạm tài khoản sau 5 lần sai, giới hạn 5 yêu cầu đăng nhập mỗi phút mỗi IP, thông báo lỗi không tiết lộ tài khoản có tồn tại hay không.
+- Mọi endpoint kiểm tra vai trò **và** quan hệ lớp ở backend.
+- Nhật ký audit cho thao tác quan trọng, không ghi mật khẩu, token hay dữ liệu cá nhân chi tiết.
+- Không có secret nào ở frontend.
+
+</details>
+
+<details>
+<summary><b>Cấu trúc thư mục</b></summary>
+
+```
+teacheros/
+├─ apps/
+│  ├─ api/            NestJS: src/<module>, prisma/
+│  └─ web/            Next.js: src/app (route), src/features (theo nghiệp vụ), src/components (UI dùng chung)
+├─ packages/shared/   quy tắc, hằng số và kiểu dùng chung
+├─ infrastructure/    docker/ (Dockerfile, init SQL), scripts/backup.sh
+├─ docs/              cài đặt, tài liệu thiết kế, ảnh
+└─ docker-compose.yml
+```
+
+</details>
+
+## Chạy thử trên máy
+
+Cần Node.js 20.11 trở lên và Docker (hoặc PostgreSQL 16 cài sẵn).
 
 ```bash
 npm install
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env.local
+docker compose up -d postgres
 ```
 
-### 2a. Chuẩn bị database
-
-**Dùng Docker:** `docker compose up -d postgres` — giữ nguyên `DATABASE_URL` mẫu.
-
-**Dùng PostgreSQL cài sẵn** — đăng nhập `psql` bằng tài khoản quản trị của thầy rồi tạo user/database riêng cho TeacherOS (không dùng tài khoản `postgres` cho ứng dụng):
-
-```sql
-CREATE ROLE teacheros LOGIN PASSWORD 'đặt-mật-khẩu-mạnh';
-CREATE DATABASE teacheros OWNER teacheros;
-ALTER DATABASE teacheros SET timezone TO 'Asia/Ho_Chi_Minh';
--- Chỉ cần cho `prisma migrate dev` (shadow database) ở môi trường phát triển:
-ALTER ROLE teacheros CREATEDB;
-```
-
-Sau đó sửa `apps/api/.env`:
-
-```
-DATABASE_URL=postgresql://teacheros:đặt-mật-khẩu-mạnh@localhost:5432/teacheros?schema=public
-```
-
-### 2b. Cấu hình bắt buộc trong `apps/api/.env`
-
-- `JWT_ACCESS_SECRET` — sinh chuỗi ngẫu nhiên:
-  `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
-- `REGISTRATION_ENABLED=true` — giáo viên tự đăng ký tại `/register`; quản trị phải duyệt thì mới đăng nhập được (Quản trị → Tài khoản → lọc "Chờ duyệt"). **Người đăng ký đầu tiên** là Giáo viên + Quản trị và dùng được ngay; những người sau chỉ là Giáo viên (chỉ thấy lớp của mình). Đặt `false` để tắt tự đăng ký.
-- (Tùy chọn) `SEED_TEACHER_EMAIL`, `SEED_TEACHER_PASSWORD` — tạo sẵn tài khoản quản trị khi seed, dùng khi tắt tự đăng ký.
-- `SEED_SCHOOL_CODE` — mã trường, là tiền tố của mã học sinh (vd. `THCS` → `THCS260001`). Không đổi sau khi đã có học sinh.
-
-### 2c. Tạo bảng và dữ liệu khởi tạo
+Mở `apps/api/.env`, điền `JWT_ACCESS_SECRET` bằng một chuỗi ngẫu nhiên, rồi:
 
 ```bash
 npm run build -w @teacheros/shared
 npm run db:generate
-npm run db:deploy     # áp dụng migration trong apps/api/prisma/migrations
-npm run db:seed       # vai trò, trường, năm học + 2 học kỳ, danh mục thư viện
+npm run db:deploy
+npm run db:seed
+
+npm run dev:api   # cửa sổ 1, http://localhost:4000
+npm run dev:web   # cửa sổ 2, http://localhost:3000
 ```
 
-Seed chạy lại nhiều lần được (idempotent) và **không** tạo học sinh giả.
+Vào `http://localhost:3000/register`. Người đăng ký đầu tiên trở thành quản trị viên.
 
-## 3. Chạy phát triển
+Dùng PostgreSQL cài sẵn, đưa lên máy chủ, sao lưu và khôi phục: xem [docs/SETUP.md](docs/SETUP.md).
 
-```bash
-npm run dev:api   # http://localhost:4000  ·  Swagger: http://localhost:4000/api/docs
-npm run dev:web   # http://localhost:3000
-```
-
-Trình duyệt chỉ làm việc với `localhost:3000`; Next.js chuyển tiếp `/api/v1/*` sang API (không có nghiệp vụ trong Next.js). Cookie refresh token là httpOnly, first-party.
-
-Luồng dùng thử đầu tiên:
-1. Mở `/register`, tạo tài khoản đầu tiên (thành quản trị, vào thẳng dashboard).
-2. **Lớp học → Tạo lớp** → mở lớp → **Nhập Excel** (tải file mẫu trong hộp thoại) hoặc **Thêm học sinh**.
-3. In **phiếu tài khoản** (mã học sinh + mật khẩu tạm, chỉ hiển thị một lần).
-4. Học sinh đăng nhập ở tab **Học sinh** bằng mã học sinh → bị yêu cầu đổi mật khẩu → vào cổng học sinh.
-
-## 4. Kiểm tra chất lượng
+## Kiểm tra trước khi gửi mã
 
 ```bash
 npm run typecheck
 npm run lint
-npm test            # unit test API
-npm run test:e2e    # cần DATABASE_URL trỏ tới một database TEST riêng (test sẽ ghi dữ liệu)
-npm run build
+npm test
 ```
 
-## 5. Triển khai production (một VPS)
+---
 
-```bash
-# apps/api/.env: NODE_ENV=production, JWT_ACCESS_SECRET thật, WEB_ORIGIN=https://ten-mien-cua-thay,
-#                SWAGGER_ENABLED=false, SMTP_URL để gửi email đặt lại mật khẩu
-docker compose --profile app up -d --build
-docker compose exec api npx prisma migrate deploy
-docker compose exec api npm run prisma:seed        # chỉ lần đầu
-```
-
-- Đặt reverse proxy có HTTPS (Caddy/Nginx) trước cổng 3000. Ở production cookie refresh có cờ `Secure`, nên **bắt buộc HTTPS**. Nếu chỉ thử compose trên máy qua `http://localhost`, đặt `COOKIE_SECURE=false`.
-- Có thêm reverse proxy phía trước web thì tăng `TRUST_PROXY` cho khớp số hop, để rate limit đăng nhập thấy IP thật.
-- Không mở cổng 4000 và 5433 ra Internet.
-
-## 6. Sao lưu
-
-**Tự động (khuyên dùng).** Đặt `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STORAGE_BUCKET` trên máy chủ API (bucket để Private):
-
-- Ảnh đề, bài nộp, học liệu được lưu lên Supabase Storage thay cho đĩa máy chủ (đĩa của Render mất sau mỗi lần triển khai).
-- Ở production, database được sao lưu mỗi 24 giờ vào thư mục `backups/` của bucket, giữ 14 bản mới nhất, mỗi bản được đọc lại để kiểm tra.
-- Trang **Quản trị → Sao lưu & kho tệp**: sao lưu ngay, kiểm tra, tải về máy, chuyển tệp cũ từ đĩa lên đám mây.
-
-Khôi phục vào một database **trống** (database đang có tài khoản sẽ bị từ chối), chạy trong `apps/api`:
-
-```bash
-DATABASE_URL="postgresql://<database-mới>" DIRECT_URL="postgresql://<database-mới>" npx prisma migrate deploy
-RESTORE_DATABASE_URL="postgresql://<database-mới>" node dist/backup/restore-cli.js teacheros-YYYYMMDD-HHMMSS.ndjson.gz
-# Chỉ kiểm tra tệp, không ghi gì:
-node dist/backup/restore-cli.js teacheros-YYYYMMDD-HHMMSS.ndjson.gz --check
-```
-
-Bản sao lưu không gồm phiên đăng nhập (mọi người đăng nhập lại sau khi khôi phục) và không gồm nội dung tệp trong kho.
-
-**Thủ công bằng pg_dump** (máy có cài PostgreSQL client):
-
-```bash
-DATABASE_URL=postgresql://... ./infrastructure/scripts/backup.sh ./backups
-pg_restore --clean --if-exists --no-owner -d "postgresql://..." backups/teacheros-YYYYMMDD-HHMMSS.dump
-```
-
-Mỗi tháng nên tải một bản về máy: bản trên đám mây nằm cùng dự án Supabase với database.
-
-## 7. Cấu trúc
-
-```
-teacheros/
-├─ apps/
-│  ├─ api/            NestJS — src/<module>/{dto,*.service,*.controller,*.module}, prisma/
-│  └─ web/            Next.js — src/app (route), src/features (theo nghiệp vụ), src/components (UI dùng chung)
-├─ packages/shared/   hằng số & kiểu dùng chung
-├─ infrastructure/    docker/ (Dockerfile, init SQL), scripts/backup.sh
-├─ docs/              tài liệu thiết kế
-└─ docker-compose.yml
-```
-
-## 8. Bảo mật — tóm tắt
-
-- Mật khẩu băm argon2id; refresh token chỉ lưu SHA-256, xoay vòng mỗi lần dùng, phát hiện dùng lại → thu hồi cả chuỗi phiên.
-- Khóa tạm tài khoản sau 5 lần sai, giới hạn 5 yêu cầu đăng nhập/phút/IP, thông báo lỗi không tiết lộ tài khoản có tồn tại hay không.
-- Mọi endpoint kiểm tra vai trò **và** quan hệ lớp ở backend (giáo viên chỉ thấy lớp được phân công; học sinh chỉ thấy dữ liệu của mình).
-- Nhật ký audit cho thao tác quan trọng, không ghi mật khẩu/token/dữ liệu cá nhân chi tiết.
-- Không có secret nào ở frontend.
+<p align="center">
+  <img src="apps/web/public/brand/logo-128.png" alt="Logo Thầy Thương" width="72"><br>
+  <b>Thầy Thương</b><br>
+  <sub>Làm ra để bớt giờ giấy tờ, thêm giờ với học trò.</sub>
+</p>
