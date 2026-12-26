@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Circle, Eraser, FileDown, Hand, Highlighter, Maximize, Minimize, Minus, PenLine, Redo2, Square, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react';
+import type { PaperGeometry } from '@teacheros/shared';
 import { saveBlob } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 
@@ -17,6 +18,8 @@ export interface BoardPage {
   label: string;
   /** Bề rộng thiết kế, px */
   width: number;
+  /** Nội dung đã chia thành từng tờ giấy khổ này (mm); bỏ trống = một trang dài */
+  sheet?: PaperGeometry;
   node: ReactNode;
 }
 
@@ -489,6 +492,7 @@ export function DrawBoard({ pages, title, fileTitle, onClose }: { pages: BoardPa
         content: content.current,
         svg: svg.current,
         width: page.width,
+        sheet: page.sheet,
         zoom,
         texts: items.flatMap((s) => {
           const el = boxes.current?.querySelector<HTMLElement>(`[data-box="${s.id}"] > div`);
@@ -597,7 +601,7 @@ export function DrawBoard({ pages, title, fileTitle, onClose }: { pages: BoardPa
 
         <div ref={area} className={cn('relative min-h-0 flex-1 touch-none select-none overflow-hidden bg-[#26334a]', cursor)} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => showRing(null)}>
           <div className="absolute left-0 top-0 origin-top-left" style={{ width: page.width, transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` }}>
-            <div ref={content} key={page.key} className="pointer-events-none bg-white text-ink">
+            <div ref={content} key={page.key} className={cn('pointer-events-none text-ink', !page.sheet && 'bg-white')}>
               {page.node}
             </div>
             <div ref={boxes} className="pointer-events-none absolute left-0 top-0">

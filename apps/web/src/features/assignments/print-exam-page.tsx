@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -15,6 +15,7 @@ import {
   ImagePlus,
   KeyRound,
   LayoutTemplate,
+  PanelTop,
   ListChecks,
   Loader2,
   PencilLine,
@@ -47,8 +48,16 @@ import {
   ESSAY_STYLES,
   LOGO_POS_LABELS,
   LOGO_POSITIONS,
+  BAND_ALIGNS,
+  BAND_EDGE,
+  BAND_H,
+  BAND_TEXT_MAX,
+  PAGE_BAND_DEFAULTS,
+  PAGE_NUMBER_POSITIONS,
+  PAGE_NUMBER_STYLES,
+  pageBands,
+  pageNumberText,
   PAPER_FORMATS,
-  PAPER_MARGIN_Y,
   PAPER_TEMPLATES,
   paperGeometry,
   QUESTION_IMAGE_EXTENSIONS,
@@ -56,10 +65,14 @@ import {
   questionImageUrl,
   SCORE_STYLE_LABELS,
   SCORE_STYLES,
+  WORD_PAGE,
+  WORD_PAGES,
   wordFloatingImage,
   type AnswerSheetPlace,
-  type LogoPos,
+  type BandAlign,
   type MhtImage,
+  type PageNumberPos,
+  type PageNumberStyle,
   type PaperFormat,
   type PaperLayout,
   type ScoreStyle,
@@ -79,6 +92,7 @@ import { ExamSheet } from './exam-sheet';
 import { useUploadQuestionImage } from './question-image';
 import { DrawBoard } from './draw-board';
 import { placeSignature, SIGNATURE_CSS, SignatureDialog, SignaturePanel, stripSignatureUi, useSignatureDrag } from './signature';
+import { BandRow, canPage, ColumnPaper, formatCss, LogoImg, logoFlex, logoMm, stampBands, toPrintFrame, watermarkBg, watermarkLines } from './paper-pages';
 import { examPage } from './teach-pages';
 import { errMsg } from './shared-ui';
 
@@ -133,86 +147,6 @@ html, body { margin: 0; padding: 0; background: #fff; }
 .exam-watermark > span { white-space: pre; text-align: center; line-height: 1.25; font-family: "Times New Roman", serif; font-weight: bold; letter-spacing: 2pt; }
 .exam-logo { padding: 14mm 14mm 14mm 18mm; }
 `;
-
-/** Khoảng trống giữa hai trang giấy trên bản xem trước (mm) */
-const SHEET_GAP = 7;
-
-/**
- * CSS của khổ nhiều cột. Trên màn hình: chữ chảy qua các cột rồi xuống trang giấy kế tiếp (column-wrap), giống hệt bản in.
- * Khi in: trình duyệt tự chia cột theo trang; lề trên / dưới lặp lại mọi trang nhờ box-decoration-break.
- * A4 dọc một cột giữ nguyên cách cũ (khung bảng print-frame).
- */
-function formatCss(layout: PaperLayout, target: 'preview' | 'frame'): string {
-  const g = paperGeometry(layout);
-  if (g.cols === 1) return '';
-  const pad = `${PAPER_MARGIN_Y}mm ${g.right}mm ${PAPER_MARGIN_Y}mm ${g.left}mm`;
-  const cols = `
-.paper-cols { column-count: ${g.cols}; column-gap: ${g.gap}mm; column-fill: auto; }
-.paper-rule .paper-cols { column-rule: 1px solid #000; }
-.paper-wide .paper-cols { column-count: 1; }
-.paper-cols > div { break-before: auto !important; page-break-before: auto !important; }`;
-  const print = `
-.exam-paper { width: auto !important; min-height: 0 !important; margin: 0 !important; padding: ${pad} !important; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.paper-cols { height: auto !important; column-height: auto !important; column-wrap: nowrap !important; }
-.sheet-back { display: none !important; }`;
-  const page = `@page { size: ${g.w}mm ${g.h}mm; margin: 0; }`;
-  // Khung in không có CSS nền của trang web: đặt lại cho giống để ngắt cột trùng với bản xem trước
-  const reset = `*, *::before, *::after { box-sizing: border-box; } p { margin: 0; }`;
-  if (target === 'frame') return `${reset}${page}${cols}${print}`;
-  return `${cols}
-@media screen {
-  .print-area > div { background: transparent !important; }
-  .exam-paper { position: relative; box-sizing: border-box; width: ${g.w}mm; padding: ${pad}; margin: 0 auto ${SHEET_GAP}mm; }
-  .paper-cols { position: relative; column-height: ${g.contentH}mm; column-wrap: wrap; row-gap: ${2 * PAPER_MARGIN_Y + SHEET_GAP}mm; }
-  .sheet-back { position: absolute; left: 0; width: ${g.w}mm; height: ${g.h}mm; overflow: hidden; background-color: #fff; }
-}
-/* Trình duyệt chưa có column-wrap: các trang nối nhau sang phải, kéo ngang để xem */
-@supports not (column-wrap: wrap) {
-  @media screen { .exam-paper { overflow-x: auto; } .paper-cols { height: ${g.contentH}mm; } }
-}
-@media print { ${page}${print} }`;
-}
-
-/** Tờ đề khổ nhiều cột trên bản xem trước: các trang giấy xếp dọc, số trang tính theo nội dung thật. */
-function ColumnPaper({ layout, wide, children }: { layout: PaperLayout; wide: boolean; children: ReactNode }) {
-  const g = paperGeometry(layout);
-  const ref = useRef<HTMLDivElement>(null);
-  const [pages, setPages] = useState(1);
-  const { w, left, right, contentH } = g;
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const measure = () => {
-      const r = el.getBoundingClientRect();
-      const mm = r.width / (w - left - right); // điểm ảnh trên 1 mm, đã tính mức thu phóng
-      const gap = 2 * PAPER_MARGIN_Y + SHEET_GAP;
-      if (mm > 0) setPages(Math.max(1, Math.round((r.height / mm + gap) / (contentH + gap))));
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [w, left, right, contentH]);
-  return (
-    <div className={cn('exam-paper', wide && 'paper-wide', layout.columnRule && !wide && 'paper-rule')} style={{ minHeight: `${pages * g.h + (pages - 1) * SHEET_GAP}mm` }}>
-      {Array.from({ length: pages }, (_, i) => (
-        <div key={i} aria-hidden className="sheet-back shadow-paper" style={{ top: `${i * (g.h + SHEET_GAP)}mm`, ...watermarkBg(layout) }}>
-          {layout.logoId && (
-            <div className="exam-logo-preview flex h-full py-[14mm] pl-[18mm] pr-[14mm]" style={logoFlex(layout.logoPos)}>
-              <LogoImg layout={layout} />
-            </div>
-          )}
-          <span className="absolute bottom-[4mm] right-[6mm] text-[11px] text-subtle">
-            Trang {i + 1}/{pages}
-          </span>
-        </div>
-      ))}
-      <div ref={ref} className="paper-cols">
-        {children}
-      </div>
-    </div>
-  );
-}
 
 /** Hình thu nhỏ của một khổ giấy: tờ giấy đúng tỉ lệ, mỗi cột vài dòng chữ. */
 function FormatIcon({ f }: { f: PaperFormat }) {
@@ -386,6 +320,9 @@ export async function buildExamWord(clone: HTMLElement, layout: PaperLayout, tit
     }
   });
   const signs = await signaturesToWord(clone, layout);
+  clone.querySelectorAll('.page-band').forEach((b) => b.remove());
+  const withBands = !!pageBands(layout, 1, 1);
+  const codes = Array.from(clone.querySelectorAll<HTMLElement>('.exam-paper'), (p) => Number(p.dataset.code) || null);
   // Khung lề in (bảng thead/tfoot) chỉ dùng cho trình duyệt — Word có lề trang riêng
   clone.querySelectorAll<HTMLElement>('table.print-frame').forEach((t) => {
     const cell = t.querySelector(':scope > tbody > tr > td');
@@ -396,7 +333,15 @@ export async function buildExamWord(clone: HTMLElement, layout: PaperLayout, tit
   // Bỏ khung "tờ giấy" của bản xem trước, giữ ngắt trang giữa các mã đề
   clone.querySelectorAll<HTMLElement>('.exam-paper').forEach((p, i) => {
     p.removeAttribute('class');
-    p.setAttribute('style', i > 0 ? 'page-break-before:always' : '');
+    p.setAttribute('style', i > 0 && !withBands ? 'page-break-before:always' : '');
+    // Mỗi tờ thành một section của Word: ngắt section đã sang trang mới, bỏ ngắt trang ở khối đầu tiên
+    if (withBands) {
+      p.setAttribute('data-word-section', '');
+      for (let el = p.firstElementChild as HTMLElement | null; el; el = el.firstElementChild as HTMLElement | null) {
+        el.style.removeProperty('page-break-before');
+        el.style.removeProperty('break-before');
+      }
+    }
   });
   // Word chép "page-break-before" của một khối div xuống TỪNG đoạn văn bên trong → mỗi đoạn một trang.
   // Thay bằng dấu ngắt trang thật của Word đặt ngay trước khối (chỉ một lần, bỏ trùng khi khối lồng nhau).
@@ -417,8 +362,16 @@ export async function buildExamWord(clone: HTMLElement, layout: PaperLayout, tit
   });
   clone.querySelectorAll('[data-word-break]').forEach((el) => el.removeAttribute('data-word-break'));
   keepLineBreaks(clone);
+  // Phông, cỡ chữ nằm ở khối bao ngoài các tờ → chép vào từng section
+  const sections = withBands
+    ? Array.from(clone.querySelectorAll<HTMLElement>('[data-word-section]'), (p, i) => {
+        const outer = p.parentElement?.getAttribute('style') ?? '';
+        const b = pageBands(layout, WORD_PAGE, WORD_PAGES, codes[i])!;
+        return { html: `<div style="${outer.replace(/"/g, '&quot;')}">${p.innerHTML}</div>`, header: b.header, footer: b.footer };
+      })
+    : undefined;
   const [images, overlay] = await Promise.all([collectImages(clone), renderOverlay(layout).catch(() => null)]);
-  return buildWordMht({ page: { ...paperGeometry(layout), rule: layout.columnRule }, title, bodyHtml: clone.innerHTML, images: [...images, ...signs], overlay: overlay ? { bytes: overlay } : null });
+  return buildWordMht({ page: { ...paperGeometry(layout), rule: layout.columnRule }, title, bodyHtml: clone.innerHTML, sections, images: [...images, ...signs], overlay: overlay ? { bytes: overlay } : null });
 }
 
 /** In trong một khung ẩn chỉ chứa tờ đề, đợi ảnh (logo, ảnh câu hỏi) tải xong rồi mới mở hộp thoại in. */
@@ -463,75 +416,6 @@ async function printInFrame(inner: string, title: string, layout: PaperLayout) {
   // Chrome/Edge chờ hộp thoại in đóng rồi mới chạy tiếp; trình duyệt khác thì đợi thêm cho chắc
   setTimeout(() => frame.remove(), 60_000);
   win.addEventListener('afterprint', () => setTimeout(() => frame.remove(), 500));
-}
-
-/** Căn logo theo vị trí: hàng t/m/b → dọc, cột l/c/r → ngang. */
-function logoFlex(pos: LogoPos): CSSProperties {
-  const map = {
-    t: 'flex-start',
-    m: 'center',
-    b: 'flex-end',
-    l: 'flex-start',
-    c: 'center',
-    r: 'flex-end',
-  } as const;
-  return {
-    alignItems: map[pos[0] as 't' | 'm' | 'b'],
-    justifyContent: map[pos[1] as 'l' | 'c' | 'r'],
-  };
-}
-
-/** Bề rộng logo (mm): % cạnh ngắn của tờ giấy */
-const logoMm = (layout: PaperLayout) => {
-  const g = paperGeometry(layout);
-  return (layout.logoSize * Math.min(g.w, g.h)) / 100;
-};
-
-function LogoImg({ layout }: { layout: PaperLayout }) {
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={questionImageUrl(layout.logoId)}
-      alt=""
-      style={{
-        width: `${logoMm(layout).toFixed(1)}mm`,
-        maxWidth: '100%',
-        maxHeight: '100%',
-        objectFit: 'contain',
-        height: 'auto',
-        opacity: layout.logoOpacity / 100,
-        display: 'block',
-      }}
-    />
-  );
-}
-
-function watermarkLines(text: string) {
-  const lines = text.split('\n').map((l) => l.trim());
-  while (lines.length && !lines[lines.length - 1]) lines.pop();
-  while (lines.length && !lines[0]) lines.shift();
-  return lines.slice(0, 5);
-}
-
-/** Chữ chìm trên bản xem trước: ảnh SVG chữ chéo, lặp lại theo từng trang giấy. */
-function watermarkBg(layout: PaperLayout): CSSProperties | undefined {
-  const lines = watermarkLines(layout.watermark);
-  if (!lines.length) return undefined;
-  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const px = Math.round(layout.watermarkSize * 1.333);
-  const lh = px * 1.25;
-  const g = paperGeometry(layout);
-  const [W, H] = [Math.round((g.w * 96) / 25.4), Math.round((g.h * 96) / 25.4)];
-  const [cx, cy] = [Math.floor(W / 2), Math.floor(H / 2)];
-  // Các dòng xếp quanh tâm trang, rồi xoay cả khối theo góc đã chọn
-  const tspans = lines.map((l, i) => `<tspan x="${cx}" y="${(cy + (i - (lines.length - 1) / 2) * lh).toFixed(1)}">${esc(l) || ' '}</tspan>`).join('');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><text text-anchor="middle" dominant-baseline="middle" transform="rotate(${layout.watermarkAngle} ${cx} ${cy})" font-family="Times New Roman, serif" font-weight="bold" letter-spacing="3" font-size="${px}" fill="#000" fill-opacity="${layout.watermarkOpacity / 100}">${tspans}</text></svg>`;
-  return {
-    backgroundImage: `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`,
-    backgroundRepeat: 'repeat-y',
-    backgroundSize: `${g.w}mm ${g.h}mm`,
-    backgroundPosition: 'top center',
-  };
 }
 
 /** Logo chìm: tải ảnh, chọn vị trí trên lưới 3×3, chỉnh cỡ và độ mờ. */
@@ -625,6 +509,77 @@ function LogoField({ layout, set }: { layout: PaperLayout; set: <K extends keyof
         </>
       )}
     </div>
+  );
+}
+
+const BAND_ALIGN_LABELS: Record<BandAlign, string> = { left: 'Trái', center: 'Giữa', right: 'Phải' };
+const PAGE_NUMBER_POS_LABELS: Record<PageNumberPos, string> = { tl: 'Đầu trang, trái', tc: 'Đầu trang, giữa', tr: 'Đầu trang, phải', bl: 'Chân trang, trái', bc: 'Chân trang, giữa', br: 'Chân trang, phải' };
+
+/** Khung chọn số trang, chữ đầu trang, chữ chân trang. */
+function BandsFields({ layout, set, code }: { layout: PaperLayout; set: <K extends keyof PaperLayout>(k: K, v: PaperLayout[K]) => void; code: number | null }) {
+  const quick = [
+    ['Tên trường', layout.school],
+    ['Tên đề', [layout.examName, layout.subject && `Môn ${layout.subject}`, layout.gradeLabel].filter(Boolean).join(' – ')],
+    ['Năm học', layout.schoolYear && `Năm học ${layout.schoolYear}`],
+  ].filter(([, v]) => v);
+  const styles = PAGE_NUMBER_STYLES.filter((s) => s !== 'code' || code || layout.pageNumber === 'code');
+  return (
+    <>
+      <OptGroup label="Số trang">
+        {styles.map((s: PageNumberStyle) => (
+          <Chip key={s} radio on={layout.pageNumber === s} onClick={() => set('pageNumber', s)}>
+            {s === 'none' ? 'Không có số trang' : s === 'plain' ? 'Chỉ số: 1' : pageNumberText(s, 1, 4, code)}
+          </Chip>
+        ))}
+      </OptGroup>
+      {layout.pageNumber !== 'none' && (
+        <>
+          <Field label="Vị trí số trang">
+            {(p) => (
+              <Select {...p} value={layout.pageNumberPos} onChange={(e) => set('pageNumberPos', e.target.value as PageNumberPos)}>
+                {PAGE_NUMBER_POSITIONS.map((k) => (
+                  <option key={k} value={k}>
+                    {PAGE_NUMBER_POS_LABELS[k]}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <p className="text-[12.5px] leading-snug text-muted">Mỗi mã đề, phiếu trả lời và trang đáp án đánh số lại từ 1.</p>
+        </>
+      )}
+      {(
+        [
+          ['headerText', 'headerAlign', 'Đầu trang (header)'],
+          ['footerText', 'footerAlign', 'Chân trang (footer)'],
+        ] as const
+      ).map(([text, align, label]) => (
+        <div key={text} className="space-y-2 border-t border-ivory-200 pt-3">
+          <Field label={label} hint="In ở mọi trang, để trống là không in">
+            {(p) => <Input {...p} maxLength={BAND_TEXT_MAX} value={layout[text]} onChange={(e) => set(text, e.target.value)} />}
+          </Field>
+          {quick.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]">
+              <span className="text-subtle">Điền nhanh:</span>
+              {quick.map(([name, v]) => (
+                <button key={name} type="button" onClick={() => set(text, v.slice(0, BAND_TEXT_MAX))} className="font-medium text-sky-700 underline-offset-2 hover:underline">
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
+          {layout[text].trim() && (
+            <OptGroup label="Vị trí chữ">
+              {BAND_ALIGNS.map((k) => (
+                <Chip key={k} radio on={layout[align] === k} onClick={() => set(align, k)}>
+                  {BAND_ALIGN_LABELS[k]}
+                </Chip>
+              ))}
+            </OptGroup>
+          )}
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -795,7 +750,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
   useEffect(() => {
     if (!q.data || layout) return;
     // API bản cũ (chưa deploy xong) trả bố cục thiếu `styles` → coi như chưa có định dạng riêng
-    const l = { ...q.data.paperLayout, styles: q.data.paperLayout.styles ?? {}, noteRuns: q.data.paperLayout.noteRuns ?? {} };
+    const l = { ...PAGE_BAND_DEFAULTS, ...q.data.paperLayout, styles: q.data.paperLayout.styles ?? {}, noteRuns: q.data.paperLayout.noteRuns ?? {} };
     // Bố cục đang chỉnh dở chưa lưu (lỡ tải lại trang / mất mạng) → khôi phục
     const d = readDraft<PaperLayout>(`exam-layout:${id}`);
     const restore = d && d.data && typeof d.data === 'object' && JSON.stringify(d.data) !== JSON.stringify(l);
@@ -844,6 +799,15 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
     [layout.infoName && 'Họ tên', layout.infoClass && 'Lớp', layout.infoSbd && 'SBD', layout.infoRoom && 'Phòng thi', layout.showProctors && 'Giám thị'].filter(Boolean).join(', ') || 'Không in thông tin',
     SCORE_STYLE_SHORT[layout.scoreStyle],
   ].join(' · ');
+  const bandsSummary =
+    [
+      layout.pageNumber === 'none' ? 'Không có số trang' : 'Có số trang',
+      layout.headerText.trim() && 'có đầu trang',
+      layout.footerText.trim() && 'có chân trang',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  const firstCode = layout.codes.length ? (layout.printCodes[0] ?? layout.codes[0].code) : layout.versions > 1 || layout.showCode ? layout.firstCode : null;
   const spaceSummary = [
     `Tự luận: ${layout.essayStyle === 'lines' ? 'dòng kẻ' : layout.essayStyle === 'box' ? 'khung' : 'giấy riêng'}`,
     `Trả lời ngắn: ${layout.answerLinesShort ? `${layout.shortLines} dòng` : 'không kẻ'}`,
@@ -880,8 +844,10 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
     const el = sheetRef.current;
     if (!el) return null;
     const clone = el.cloneNode(true) as HTMLElement;
-    clone.querySelectorAll('.exam-logo-preview, .sheet-back').forEach((n) => n.remove());
+    clone.querySelectorAll('.exam-logo-preview, .sheet-back, .sheet-label').forEach((n) => n.remove());
     stripSignatureUi(clone);
+    stampBands(clone, layout);
+    if (geo.cols === 1) toPrintFrame(clone);
     // Bỏ dấu "sửa trực tiếp" của bản xem trước
     clone.querySelectorAll('[data-edit]').forEach((n) => {
       n.removeAttribute('data-edit');
@@ -924,7 +890,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
       const tid = toast.loading('Đang tạo file PDF…');
       try {
         const overlay = await renderOverlay(layout).catch(() => null);
-        const blob = await buildPdfInBrowser(html, overlay, (done, total) => toast.loading(`Đang tạo file PDF… trang ${done}/${total}`, { id: tid }), geo);
+        const blob = await buildPdfInBrowser(html, overlay, (done, total) => toast.loading(`Đang tạo file PDF… trang ${done}/${total}`, { id: tid }), geo, (paper, page, total) => pageBands(layout, page, total, Number(paper.dataset.code) || null));
         saveBlob(blob, fileName(a.title, 'pdf'));
         toast.success('Đã tải file PDF', { id: tid });
         return;
@@ -1117,6 +1083,10 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
               )}
               {geo.size === 'A3' && <p className="text-[12.5px] leading-snug text-muted">Cần máy in khổ A3. Máy chỉ có A4: trong hộp thoại in chọn giấy A4 và “Vừa trang”, chữ sẽ nhỏ lại.</p>}
               {geo.cols > 1 && layout.answerSheet === 'separate' && layout.sheetStyle === 'hsk' && <p className="text-[12.5px] leading-snug text-warning">Phiếu tô HSK in nguyên khổ giấy, không chia cột. Riêng bản Word không giữ được điều này, nên tải Word với khổ A4 dọc.</p>}
+            </Panel>
+
+            <Panel id="bands" open={panel === 'bands'} onToggle={togglePanel} icon={PanelTop} title="Số trang, đầu trang & chân trang" summary={bandsSummary}>
+              <BandsFields layout={layout} set={set} code={firstCode} />
             </Panel>
 
             <Panel id="header" open={panel === 'header'} onToggle={togglePanel} icon={Heading} title="Tiêu đề đề kiểm tra" summary={[layout.school, layout.examName].filter(Boolean).join(' · ') || 'Chưa điền tên trường, tên đề'}>
@@ -1495,7 +1465,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
                 size="sm"
                 onClick={() => {
                   // Mã đề đã lưu và chữ ký không thuộc phần trình bày — giữ nguyên
-                  setLayout({ ...a.layoutDefaults, styles: {}, noteRuns: {}, codes: layout.codes, printCodes: layout.printCodes, signatures: layout.signatures ?? [] });
+                  setLayout({ ...PAGE_BAND_DEFAULTS, ...a.layoutDefaults, styles: {}, noteRuns: {}, codes: layout.codes, printCodes: layout.printCodes, signatures: layout.signatures ?? [] });
                   setDirty(true);
                 }}
               >
@@ -1608,19 +1578,33 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
                 layout={layout}
                 totalPoints={a.totalPoints}
                 selectedSign={signSel}
-                pageWrap={(node, key, wide) =>
-                  geo.cols > 1 ? (
-                    <ColumnPaper key={key} layout={layout} wide={!!wide}>
+                pageWrap={(node, key, wide, code) =>
+                  geo.cols > 1 || canPage() ? (
+                    <ColumnPaper key={key} layout={layout} wide={!!wide} code={code}>
                       {node}
                     </ColumnPaper>
                   ) : (
-                  <div key={key} className={cn('exam-paper relative mx-auto mb-6 w-[210mm] min-h-[297mm] bg-white px-[16mm] py-[15mm] shadow-paper')} style={watermarkBg(layout)}>
+                  <div key={key} data-code={code ?? undefined} className={cn('exam-paper relative mx-auto mb-6 w-[210mm] min-h-[297mm] bg-white px-[16mm] py-[15mm] shadow-paper')} style={watermarkBg(layout)}>
                     {layout.logoId && (
                       // Xem trước logo ở trang đầu của mỗi tờ; khi in, logo lặp lại trên mọi trang
                       <div aria-hidden className="exam-logo-preview pointer-events-none absolute inset-x-0 top-0 flex h-[297mm] py-[14mm] pl-[18mm] pr-[14mm]" style={logoFlex(layout.logoPos)}>
                         <LogoImg layout={layout} />
                       </div>
                     )}
+                    {(() => {
+                      // Trình duyệt không chia trang được: chỉ cho thấy đầu trang đầu tiên và chân trang cuối
+                      const b = pageBands(layout, 1, '…', code);
+                      return (
+                        b && (
+                          <div aria-hidden className="sheet-label">
+                            <BandRow cells={b.header} layout={layout} top={BAND_EDGE} />
+                            <div className="absolute inset-x-0 bottom-0" style={{ height: `${BAND_EDGE + BAND_H}mm` }}>
+                              <BandRow cells={b.footer} layout={layout} top={0} />
+                            </div>
+                          </div>
+                        )
+                      );
+                    })()}
                     <table className="print-frame relative">
                       <thead aria-hidden>
                         <tr>

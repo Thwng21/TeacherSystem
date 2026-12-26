@@ -1,19 +1,53 @@
-import { OMR_NUM_CHARS, OMR_R, type AnswerSheet, type AssessmentQuestion, type OmrSheet, type PaperLayout } from '@teacheros/shared';
+import { OMR_NUM_CHARS, OMR_R, paperGeometry, type AnswerSheet, type AssessmentQuestion, type OmrSheet, type PaperLayout } from '@teacheros/shared';
 import type { AssignmentDetail } from '@/types/assessment';
 import type { ScanRow } from './api';
 import type { BoardPage } from './draw-board';
 import { ExamSheet } from './exam-sheet';
 import { OmrSheetSvg } from './omr-print-page';
+import { canPage, ColumnPaper, formatCss } from './paper-pages';
 import { fmtScore } from './shared-ui';
 
-/** Tờ đề để chiếu: không kèm đáp án, đúng mã đề của học sinh (nếu có). */
+/** Tờ đề để chiếu: đúng khổ giấy, số cột đã chọn; không kèm đáp án, đúng mã đề của học sinh (nếu có). */
 export function examPage(a: AssignmentDetail, layout: PaperLayout, only?: { code: number | null; questions: AssessmentQuestion[] }): BoardPage {
-  const l: PaperLayout = { ...layout, includeKey: false, signatures: [], pageFormat: 'a4p1', ...(only ? { codes: [], printCodes: [], versions: 1, showCode: only.code !== null, firstCode: only.code ?? layout.firstCode } : null) };
+  // Trình duyệt không chia trang được thì chiếu một trang dài như A4 dọc
+  const paged = canPage();
+  const l: PaperLayout = {
+    ...layout,
+    includeKey: false,
+    signatures: [],
+    pageFormat: paged ? layout.pageFormat : 'a4p1',
+    ...(only ? { codes: [], printCodes: [], versions: 1, showCode: only.code !== null, firstCode: only.code ?? layout.firstCode } : null),
+  };
+  const g = paperGeometry(l);
   return {
-    key: `de:${a.id}:${only?.code ?? 'all'}`,
+    // Đổi khổ giấy thì chữ nằm chỗ khác, nét vẽ cũ không còn đúng chỗ
+    key: `de:${a.id}:${only?.code ?? 'all'}:${g.key}`,
     label: only?.code ? `Đề mã ${only.code}` : 'Tờ đề',
-    width: 794,
-    node: <ExamSheet seed={a.id} title={a.title} questions={only?.questions ?? a.questions} layout={l} totalPoints={a.totalPoints} pageWrap={(n, k) => <div key={k} className="board-paper" style={{ padding: '15mm 16mm' }}>{n}</div>} />,
+    width: Math.round((g.w * 96) / 25.4),
+    sheet: paged ? g : undefined,
+    node: (
+      <>
+        {paged && <style>{formatCss(l, 'preview')}</style>}
+        <ExamSheet
+          seed={a.id}
+          title={a.title}
+          questions={only?.questions ?? a.questions}
+          layout={l}
+          totalPoints={a.totalPoints}
+          pageWrap={(n, k, wide, code) =>
+            paged ? (
+              <ColumnPaper key={k} layout={l} wide={!!wide} code={code}>
+                {n}
+              </ColumnPaper>
+            ) : (
+              <div key={k} className="board-paper" style={{ padding: '15mm 16mm' }}>
+                {n}
+              </div>
+            )
+          }
+        />
+      </>
+    ),
   };
 }
 

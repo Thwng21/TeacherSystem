@@ -31,6 +31,18 @@ export interface WordPage {
   rule: boolean;
 }
 
+/** Chỗ Word tự đếm số trang / tổng số trang của section trong chữ đầu trang, chân trang */
+export const WORD_PAGE = '\u0001';
+export const WORD_PAGES = '\u0002';
+
+/** Một phần của file (mỗi mã đề một phần): có đầu trang, chân trang riêng, số trang đánh lại từ 1. */
+export interface WordSection {
+  html: string;
+  /** Chữ ở ba vị trí trái, giữa, phải; được chứa WORD_PAGE, WORD_PAGES */
+  header: string[];
+  footer: string[];
+}
+
 const BASE = 'file:///C:/TeacherOS/';
 const MAIN = `${BASE}de-kiem-tra.htm`;
 const FILES = `${BASE}de-kiem-tra_files/`;
@@ -81,8 +93,18 @@ function part(location: string, mime: string, body: Uint8Array, charset = false)
   return `--${BOUNDARY}\r\nContent-Location: ${location}\r\nContent-Transfer-Encoding: base64\r\nContent-Type: ${mime}${charset ? '; charset="utf-8"' : ''}\r\n\r\n${toBase64(body)}\r\n\r\n`;
 }
 
-/** Trả về nội dung file .doc (MHTML). `bodyHtml` là HTML tờ đề đã bỏ khung xem trước. */
-export function buildWordMht(opts: { title: string; bodyHtml: string; images: MhtImage[]; overlay?: WordOverlay | null; page?: WordPage }): string {
+const field = (name: string) =>
+  `<!--[if supportFields]><span style='mso-element:field-begin'></span> ${name} <span style='mso-element:field-separator'></span><![endif]-->1<!--[if supportFields]><span style='mso-element:field-end'></span><![endif]-->`;
+/** Một dòng đầu trang / chân trang: trái, giữa, phải cách nhau bằng điểm dừng tab. */
+function bandLine(cls: string, cells: string[], width: number, extra = ''): string {
+  const text = cells.map((c) => xml(c).split(WORD_PAGE).join(field('PAGE')).split(WORD_PAGES).join(field('SECTIONPAGES')));
+  while (text.length > 1 && !text[text.length - 1]) text.pop();
+  const line = text.join("<span style='mso-tab-count:1'>\t</span>");
+  return `<p class=${cls} style='margin:0;line-height:normal;tab-stops:center ${pt(width / 2)} right ${pt(width)};font-size:10.0pt;font-family:"Times New Roman",serif'>${line}${extra}</p>`;
+}
+
+/** Trả về nội dung file .doc (MHTML). `sections` (nếu có) thay cho `bodyHtml`. `bodyHtml` là HTML tờ đề đã bỏ khung xem trước. */
+export function buildWordMht(opts: { title: string; bodyHtml: string; images: MhtImage[]; overlay?: WordOverlay | null; page?: WordPage; sections?: WordSection[] }): string {
   const pg = opts.page;
   const size = pg ? { w: Math.round(pg.w * MM * 10) / 10, h: Math.round(pg.h * MM * 10) / 10 } : A4_PT;
   const side = pg ? { left: pg.left * MM, right: pg.right * MM } : MARGIN;
@@ -94,7 +116,11 @@ export function buildWordMht(opts: { title: string; bodyHtml: string; images: Mh
   ]
     .filter(Boolean)
     .join('');
-  let body = opts.bodyHtml;
+  const sections = opts.sections ?? [];
+  // Các phần nối nhau bằng ngắt section (sang trang mới)
+  let body = sections.length
+    ? sections.map((s, i) => `<div class=Section${i + 1}>${s.html}</div>`).join("<span><br clear=all style='page-break-before:always;mso-break-type:section-break'></span>")
+    : `<div class=Section1>${opts.bodyHtml}</div>`;
   const parts: string[] = [];
   opts.images.forEach((img, i) => {
     const loc = `${FILES}image${String(i + 1).padStart(3, '0')}.${EXT[img.mime] ?? 'png'}`;
@@ -103,22 +129,41 @@ export function buildWordMht(opts: { title: string; bodyHtml: string; images: Mh
   });
 
   let header = '';
+  let drawing = '';
   if (opts.overlay) {
     const loc = `${FILES}chu-chim.png`;
     parts.push(part(loc, 'image/png', opts.overlay.bytes));
     const shape = `<v:shape id="TeacherOSWatermark" o:spid="_x0000_s2049" type="#_x0000_t75" style='position:absolute;margin-left:0;margin-top:0;width:${pt(size.w)};height:${pt(size.h)};z-index:-251655168;mso-position-horizontal-relative:page;mso-position-vertical-relative:page' o:allowincell="f"><v:imagedata src="${loc}" o:title="chu-chim"/><w:wrap anchorx="page" anchory="page"/></v:shape>`;
-    const headerHtml = `<html ${NS}><head><meta http-equiv=Content-Type content="text/html; charset=utf-8">${WORD_META}<link id=Main-File rel=Main-File href="../de-kiem-tra.htm">${SHAPE_DEFAULTS}</head><body lang=VI><div style='mso-element:header' id=h1><p class=MsoHeader><span style='mso-no-proof:yes'><!--[if gte vml 1]>${SHAPETYPE_PICTURE}${shape}<![endif]--></span></p></div></body></html>`;
-    parts.push(part(`${FILES}header.htm`, 'text/html', utf8(headerHtml), true));
+    drawing = `<span style='mso-no-proof:yes'><!--[if gte vml 1]>${SHAPETYPE_PICTURE}${shape}<![endif]--></span>`;
     header = `mso-header:url("${FILES}header.htm") h1;`;
   }
+  const textW = size.w - side.left - side.right;
+  const bands = sections.length
+    ? sections
+        .map((s, i) => {
+          // Mỗi section một bản hình chìm: mã hình không được trùng nhau
+          const own = drawing.replace('TeacherOSWatermark', `TeacherOSWatermark${i + 1}`).replace('_x0000_s2049', `_x0000_s${2049 + i}`);
+          return `<div style='mso-element:header' id=h${i + 1}>${bandLine('MsoHeader', s.header, textW, own)}</div><div style='mso-element:footer' id=f${i + 1}>${bandLine('MsoFooter', s.footer, textW)}</div>`;
+        })
+        .join('')
+    : drawing && `<div style='mso-element:header' id=h1><p class=MsoHeader>${drawing}</p></div>`;
+  if (bands) {
+    const headerHtml = `<html ${NS}><head><meta http-equiv=Content-Type content="text/html; charset=utf-8">${WORD_META}<link id=Main-File rel=Main-File href="../de-kiem-tra.htm">${SHAPE_DEFAULTS}</head><body lang=VI>${bands}</body></html>`;
+    parts.push(part(`${FILES}header.htm`, 'text/html', utf8(headerHtml), true));
+  }
+  const pageRule = (n: number, extra: string) =>
+    `@page Section${n} {size:${size.w}pt ${size.h}pt; ${flow}margin:${pt(MARGIN.top)} ${pt(side.right)} ${pt(MARGIN.bottom)} ${pt(side.left)}; mso-header-margin:20pt; mso-footer-margin:20pt; ${extra} mso-paper-source:0;}
+div.Section${n} {page:Section${n};}`;
+  const pageRules = sections.length
+    ? sections.map((_, i) => pageRule(i + 1, `mso-page-numbers:1; mso-header:url("${FILES}header.htm") h${i + 1}; mso-footer:url("${FILES}header.htm") f${i + 1};`)).join('\n')
+    : pageRule(1, header);
 
   const title = xml(opts.title);
   const main = `<html ${NS}><head><meta http-equiv=Content-Type content="text/html; charset=utf-8">${WORD_META}<title>${title}</title>${SHAPE_DEFAULTS}
 <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]-->
 <style>v\\:* {behavior:url(#default#VML);} o\\:* {behavior:url(#default#VML);} w\\:* {behavior:url(#default#VML);}
-@page Section1 {size:${size.w}pt ${size.h}pt; ${flow}margin:${pt(MARGIN.top)} ${pt(side.right)} ${pt(MARGIN.bottom)} ${pt(side.left)}; mso-header-margin:20pt; mso-footer-margin:20pt; ${header} mso-paper-source:0;}
-div.Section1 {page:Section1;} body {font-family:"Times New Roman";} table {border-collapse:collapse;} p {margin:0 0 3pt 0; line-height:135%;} td {line-height:135%;}</style></head>
-<body lang=VI><div class=Section1>${body}</div></body></html>`;
+${pageRules} body {font-family:"Times New Roman";} table {border-collapse:collapse;} p {margin:0 0 3pt 0; line-height:135%;} td {line-height:135%;}</style></head>
+<body lang=VI>${body}</body></html>`;
 
   return `MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary="${BOUNDARY}"; type="text/html"\r\n\r\nThis is a multi-part message in MIME format.\r\n\r\n${part(MAIN, 'text/html', utf8(main), true)}${parts.join('')}--${BOUNDARY}--\r\n`;
 }

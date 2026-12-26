@@ -178,6 +178,68 @@ export interface PaperLayout {
   pageFormat: PaperFormatKey;
   /** Kẻ đường dọc giữa các cột (khổ nhiều cột) */
   columnRule: boolean;
+  /** Chữ in ở lề trên / lề dưới của mọi trang, '' = không in */
+  headerText: string;
+  headerAlign: BandAlign;
+  footerText: string;
+  footerAlign: BandAlign;
+  /** Số trang: không in / kiểu ghi; đánh lại từ 1 ở mỗi mã đề, phiếu trả lời, trang đáp án */
+  pageNumber: PageNumberStyle;
+  pageNumberPos: PageNumberPos;
+}
+
+// ───────── Đầu trang, chân trang, số trang ─────────
+
+export const BAND_ALIGNS = ['left', 'center', 'right'] as const;
+export type BandAlign = (typeof BAND_ALIGNS)[number];
+export const PAGE_NUMBER_STYLES = ['none', 'plain', 'page', 'total', 'code'] as const;
+export type PageNumberStyle = (typeof PAGE_NUMBER_STYLES)[number];
+/** Hàng t (đầu trang) / b (chân trang) + cột l / c / r */
+export const PAGE_NUMBER_POSITIONS = ['tl', 'tc', 'tr', 'bl', 'bc', 'br'] as const;
+export type PageNumberPos = (typeof PAGE_NUMBER_POSITIONS)[number];
+export const BAND_TEXT_MAX = 150;
+/** Cỡ chữ (pt) và khoảng cách từ mép giấy tới dòng đầu trang / chân trang (mm); dòng cao BAND_H mm, nằm gọn trong lề 14 mm */
+export const BAND_PT = 10;
+export const BAND_EDGE = 6;
+export const BAND_H = 5;
+
+export const PAGE_BAND_DEFAULTS = {
+  headerText: '',
+  headerAlign: 'left',
+  footerText: '',
+  footerAlign: 'left',
+  pageNumber: 'none',
+  pageNumberPos: 'bc',
+} satisfies Pick<PaperLayout, 'headerText' | 'headerAlign' | 'footerText' | 'footerAlign' | 'pageNumber' | 'pageNumberPos'>;
+
+/** Chữ ở ba vị trí trái, giữa, phải của một dòng */
+export type Band = [string, string, string];
+export interface PageBands {
+  header: Band;
+  footer: Band;
+}
+
+/** Số trang theo kiểu đã chọn. `page`, `total` nhận cả chữ để Word thay bằng trường tự đếm. */
+export function pageNumberText(style: PageNumberStyle | undefined, page: number | string, total: number | string, code?: number | null): string {
+  if (style === 'plain') return String(page);
+  if (style === 'page') return `Trang ${page}`;
+  if (style === 'total') return `Trang ${page}/${total}`;
+  if (style === 'code') return `${code ? `Mã đề ${code} – ` : ''}Trang ${page}/${total}`;
+  return '';
+}
+
+/** Nội dung đầu trang, chân trang của một trang; null = không in gì. Số trang trùng chỗ với chữ thì nối sau chữ. */
+export function pageBands(layout: Partial<PaperLayout>, page: number | string, total: number | string, code?: number | null): PageBands | null {
+  const row = (text: string | undefined, align: BandAlign | undefined): Band => BAND_ALIGNS.map((a) => (a === (align ?? 'left') ? (text ?? '').trim() : '')) as Band;
+  const out: PageBands = { header: row(layout.headerText, layout.headerAlign), footer: row(layout.footerText, layout.footerAlign) };
+  const no = pageNumberText(layout.pageNumber, page, total, code);
+  if (no) {
+    const pos = layout.pageNumberPos ?? 'bc';
+    const band = pos[0] === 't' ? out.header : out.footer;
+    const i = 'lcr'.indexOf(pos[1]);
+    band[i] = band[i] ? `${band[i]} – ${no}` : no;
+  }
+  return [...out.header, ...out.footer].some(Boolean) ? out : null;
 }
 
 // ───────── Khổ giấy & số cột ─────────
@@ -542,6 +604,7 @@ export function defaultPaperLayout(ctx: { school?: string | null; schoolYear?: s
     noteRuns: {},
     pageFormat: 'a4p1',
     columnRule: true,
+    ...PAGE_BAND_DEFAULTS,
   };
 }
 
@@ -589,6 +652,10 @@ export function normalizePaperLayout(saved: unknown, defaults: PaperLayout): Pap
   if (s.sheetStyle === undefined && /^hsk\d$/.test(out.examTemplate)) out.sheetStyle = 'hsk';
   if (!SHEET_STYLES.includes(out.sheetStyle)) out.sheetStyle = defaults.sheetStyle;
   if (!PAPER_FORMAT_KEYS.includes(out.pageFormat)) out.pageFormat = 'a4p1';
+  for (const k of ['headerText', 'footerText'] as const) out[k] = out[k].replace(/\s+/g, ' ').slice(0, BAND_TEXT_MAX);
+  for (const k of ['headerAlign', 'footerAlign'] as const) if (!BAND_ALIGNS.includes(out[k])) out[k] = defaults[k];
+  if (!PAGE_NUMBER_STYLES.includes(out.pageNumber)) out.pageNumber = defaults.pageNumber;
+  if (!PAGE_NUMBER_POSITIONS.includes(out.pageNumberPos)) out.pageNumberPos = defaults.pageNumberPos;
   out.subtitle = out.subtitle.slice(0, 200);
   out.styles = normalizeEditStyles(s.styles);
   out.noteRuns = normalizeNoteRuns(s.noteRuns, normalizeEditStyle);

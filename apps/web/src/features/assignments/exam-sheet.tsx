@@ -1162,7 +1162,7 @@ function SheetHeader({ layout, code }: { layout: PaperLayout; code: number | nul
 }
 
 /** Toàn bộ nội dung in: các mã đề (mỗi mã bắt đầu trang mới) + trang đáp án. */
-export function ExamSheet({ seed, title, questions, layout, totalPoints, pageWrap, selectedSign }: { seed: string; title: string; questions: AssessmentQuestion[]; layout: PaperLayout; totalPoints: number; /** `wide`: tờ này không chia cột (phiếu tô HSK) */ pageWrap?: (node: ReactNode, key: string, wide?: boolean) => ReactNode; selectedSign?: string }) {
+export function ExamSheet({ seed, title, questions, layout, totalPoints, pageWrap, selectedSign }: { seed: string; title: string; questions: AssessmentQuestion[]; layout: PaperLayout; totalPoints: number; /** `wide`: tờ này không chia cột (phiếu tô HSK) */ pageWrap?: (node: ReactNode, key: string, wide?: boolean, code?: number | null) => ReactNode; selectedSign?: string }) {
   // Mã đề đã lưu (theo lựa chọn in) hoặc trộn tự động: từ 2 mã trở lên luôn in ô mã đề
   const versions = printVersions(questions, layout, seed);
   const wrap = pageWrap ?? ((n: ReactNode) => n);
@@ -1202,6 +1202,8 @@ export function ExamSheet({ seed, title, questions, layout, totalPoints, pageWra
             </div>
             </SignCtx.Provider>,
             `v${i}`,
+            false,
+            v.code,
           )}
           {separate &&
             wrap(
@@ -1218,6 +1220,7 @@ export function ExamSheet({ seed, title, questions, layout, totalPoints, pageWra
               </div>,
               `s${i}`,
               layout.sheetStyle === 'hsk',
+              v.code,
             )}
         </Fragment>
       ))}

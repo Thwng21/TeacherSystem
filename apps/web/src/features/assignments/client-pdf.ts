@@ -4,7 +4,7 @@
  * rồi chụp từng trang thành ảnh nét (3× ≈ 288 dpi) ghép vào PDF.
  */
 
-import { PAPER_MARGIN_Y, paperGeometry, type PaperGeometry } from '@teacheros/shared';
+import { BAND_EDGE, BAND_H, BAND_PT, PAPER_MARGIN_Y, paperGeometry, type PageBands, type PaperGeometry } from '@teacheros/shared';
 
 const px = (mm: number) => (mm * 96) / 25.4;
 const MARGIN_Y = Math.round(px(PAPER_MARGIN_Y)); // lề trên/dưới như bản in
@@ -14,7 +14,7 @@ const SCALE = 3;
 const extraCss = (w: number) => `
 html, body { background: transparent !important; width: ${w}px; }
 .print-frame > thead, .print-frame > tfoot { display: none !important; }
-.exam-watermark, .exam-logo, .exam-logo-preview { display: none !important; }
+.exam-watermark, .exam-logo, .exam-logo-preview, .page-band { display: none !important; }
 `;
 
 /** Khổ nhiều cột: dựng đề thành MỘT cột dài đúng bề rộng cột, chia khúc theo chiều cao trang rồi xếp các khúc cạnh nhau. */
@@ -143,8 +143,11 @@ const COST = {
   hard: 100_000,
 };
 
-/** Các trang [đầu, cuối] của một tờ đề. */
-function paginate(atoms: Atom[], top: number, bottom: number, contentH: number): Array<[number, number]> {
+/**
+ * Các trang [đầu, cuối] của một tờ đề.
+ * @param thrift 1 = ưu tiên giữ khối nguyên vẹn; càng nhỏ càng ưu tiên lấp đầy trang
+ */
+function paginate(atoms: Atom[], top: number, bottom: number, contentH: number, thrift = 1): Array<[number, number]> {
   const starts = [top];
   let start = top;
 
@@ -188,7 +191,7 @@ function paginate(atoms: Atom[], top: number, bottom: number, contentH: number):
       let bestScore = Infinity;
       for (const o of options) {
         if (o.cut === null || o.cut <= start + 2 || o.cut > limit) continue;
-        const score = limit - o.cut + o.cost;
+        const score = limit - o.cut + (o.cost < COST.hard ? o.cost * thrift : o.cost);
         if (score < bestScore) {
           bestScore = score;
           best = o.cut;
@@ -218,8 +221,15 @@ const waitImages = (doc: Document) =>
  * @param html trang tờ đề đầy đủ (frameDocument)
  * @param geo khổ giấy và số cột (mặc định A4 dọc một cột)
  * @param overlayPng ảnh trong suốt cỡ nguyên trang chứa chữ chìm + logo (in chồng lên mọi trang)
+ * @param bandsOf đầu trang, chân trang của trang thứ `page` trong một tờ (.exam-paper)
  */
-export async function buildPdfInBrowser(html: string, overlayPng: Uint8Array | null, onPage?: (done: number, total: number) => void, geo: PaperGeometry = paperGeometry({})): Promise<Blob> {
+export async function buildPdfInBrowser(
+  html: string,
+  overlayPng: Uint8Array | null,
+  onPage?: (done: number, total: number) => void,
+  geo: PaperGeometry = paperGeometry({}),
+  bandsOf?: (paper: HTMLElement, page: number, total: number) => PageBands | null,
+): Promise<Blob> {
   const PAGE_W = Math.round(px(geo.w));
   const PAGE_H = Math.round(px(geo.h));
   const contentH = PAGE_H - 2 * MARGIN_Y;
@@ -248,16 +258,25 @@ export async function buildPdfInBrowser(html: string, overlayPng: Uint8Array | n
     const papers = Array.from(doc.querySelectorAll<HTMLElement>('.exam-paper'));
     const roots = papers.length ? papers : [doc.body];
     /** Mỗi trang gồm một hay nhiều khúc (cột) đặt ở hoành độ `x` */
-    const pages: { parts: { y: [number, number]; x: number; w: number }[]; rules: number }[] = [];
+    const pages: { parts: { y: [number, number]; x: number; w: number }[]; rules: number; bands: PageBands | null }[] = [];
     for (const root of roots) {
       const r = root.getBoundingClientRect();
       const offset = win.scrollY;
-      const slices = paginate(collectAtoms(root, win, offset, contentH), r.top + offset, r.bottom + offset, contentH);
       const cols = multi && !root.classList.contains('paper-wide') ? geo.cols : 1;
+      const atoms = collectAtoms(root, win, offset, contentH);
+      const cut = (thrift?: number) => paginate(atoms, r.top + offset, r.bottom + offset, contentH, thrift);
+      let slices = cut();
+      // Dư trang so với bản xem trước (vd chỉ còn dòng "HẾT") → ngắt gọn hơn cho khớp số trang
+      const want = (Number(root.dataset.pages) || Infinity) * cols;
+      for (const thrift of [0.5, 0.2, 0]) {
+        if (slices.length <= want) break;
+        const tight = cut(thrift);
+        if (tight.length < slices.length) slices = tight;
+      }
       const w = multi ? Math.ceil(r.width) : PAGE_W;
       for (let i = 0; i < slices.length; i += cols) {
         const parts = slices.slice(i, i + cols).map((y, k) => ({ y, w, x: multi ? px(geo.left + k * (geo.colW + geo.gap)) : 0 }));
-        pages.push({ parts, rules: root.classList.contains('paper-rule') ? parts.length - 1 : 0 });
+        pages.push({ parts, rules: root.classList.contains('paper-rule') ? parts.length - 1 : 0, bands: bandsOf?.(root, i / cols + 1, Math.ceil(slices.length / cols)) ?? null });
       }
     }
     if (!pages.length) throw new Error('Tờ đề trống');
@@ -299,6 +318,20 @@ export async function buildPdfInBrowser(html: string, overlayPng: Uint8Array | n
         ctx.globalCompositeOperation = 'multiply';
         ctx.drawImage(overlay, 0, 0, sheet.width, sheet.height);
         ctx.globalCompositeOperation = 'source-over';
+      }
+      const { bands } = pages[i];
+      if (bands) {
+        const [x0, x1] = [px(geo.left) * SCALE, px(geo.w - geo.right) * SCALE];
+        ctx.fillStyle = '#000';
+        ctx.font = `${((BAND_PT * 96) / 72) * SCALE}px "Times New Roman", Times, serif`;
+        ctx.textBaseline = 'middle';
+        const line = (cells: string[], mm: number) =>
+          cells.forEach((t, k) => {
+            ctx.textAlign = (['left', 'center', 'right'] as const)[k];
+            if (t) ctx.fillText(t, [x0, (x0 + x1) / 2, x1][k], px(mm) * SCALE, x1 - x0);
+          });
+        line(bands.header, BAND_EDGE + BAND_H / 2);
+        line(bands.footer, geo.h - BAND_EDGE - BAND_H / 2);
       }
       if (i > 0) pdf.addPage([geo.w, geo.h], geo.w > geo.h ? 'landscape' : 'portrait');
       pdf.addImage(sheet.toDataURL('image/jpeg', 0.85), 'JPEG', 0, 0, geo.w, geo.h, undefined, 'FAST');
