@@ -25,12 +25,12 @@ export const signed = (v: number | null | undefined) => (v === null || v === und
 // ───────────────────────── Khung ─────────────────────────
 
 export function Stat({ label, value, note, tone }: { label: string; value: ReactNode; note?: ReactNode; tone?: 'sun' | 'sky' | 'leaf' | 'coral' | 'grape' | 'navy' }) {
-  const bar = { sun: 'bg-sun-500', sky: 'bg-sky-600', leaf: 'bg-leaf-600', coral: 'bg-coral-600', grape: 'bg-grape-600', navy: 'bg-navy-800' }[tone ?? 'sky'];
+  // Chỉ tô màu khi con số cần chú ý
+  const alert = tone === 'coral' && typeof value === 'number' && value > 0;
   return (
-    <div className="relative min-w-0 overflow-hidden rounded-sm border border-ivory-300 bg-white px-4 py-3">
-      <span aria-hidden className={cn('absolute inset-y-0 left-0 w-1', bar)} />
+    <div className="min-w-0 rounded-sm border border-ivory-200 bg-white px-4 py-3">
       <p className="truncate text-[12.5px] text-muted">{label}</p>
-      <p className="tabular mt-0.5 font-serif text-[26px] font-semibold leading-8 text-navy-900">{value}</p>
+      <p className={cn('tabular mt-0.5 font-serif text-[26px] font-semibold leading-8', alert ? 'text-coral-600' : 'text-navy-900')}>{value}</p>
       {note && <p className="truncate text-[11.5px] text-subtle">{note}</p>}
     </div>
   );

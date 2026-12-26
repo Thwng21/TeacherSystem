@@ -90,7 +90,7 @@ export function LessonPlanListPage() {
         <ul className="mt-5 divide-y divide-ivory-200 rounded-sm border border-ivory-300 bg-white">
           {q.data.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center gap-3 p-3 sm:flex-nowrap">
-              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-leaf-600 font-serif text-[16px] font-bold text-white">{p.gradeLevel}</span>
+              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-navy-100 font-serif text-[16px] font-bold text-navy-700">{p.gradeLevel}</span>
               <div className="min-w-0 flex-1">
                 <Link href={`/teacher/lesson-plans/${p.id}`} className="block break-words font-medium text-navy-900 hover:underline">
                   {p.title}

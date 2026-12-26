@@ -8,12 +8,12 @@ import { dateTime } from '@/lib/format';
 import type { StudentFeedItem, StudentFeedKind } from '@/types/api';
 
 const KIND: Record<StudentFeedKind, { icon: LucideIcon; label: string; tint: string; verb: string }> = {
-  assignment: { icon: ClipboardList, label: 'Bài tập / kiểm tra', tint: 'bg-coral-100 text-coral-600', verb: 'giao bài' },
-  practice: { icon: Puzzle, label: 'Thực hành', tint: 'bg-teal-100 text-teal-600', verb: 'giao bài thực hành' },
-  game: { icon: Gamepad2, label: 'Trò chơi', tint: 'bg-grape-100 text-grape-600', verb: 'giao trò chơi' },
-  lesson: { icon: BookOpenCheck, label: 'Bài học', tint: 'bg-leaf-100 text-leaf-600', verb: 'giao bài học' },
-  library: { icon: FileText, label: 'Tài liệu', tint: 'bg-amber-100 text-amber-600', verb: 'gửi tài liệu' },
-  grade: { icon: Trophy, label: 'Điểm', tint: 'bg-sun-100 text-amber-600', verb: 'trả điểm' },
+  assignment: { icon: ClipboardList, label: 'Bài tập / kiểm tra', tint: 'bg-ivory-100 text-navy-700', verb: 'giao bài' },
+  practice: { icon: Puzzle, label: 'Thực hành', tint: 'bg-ivory-100 text-navy-700', verb: 'giao bài thực hành' },
+  game: { icon: Gamepad2, label: 'Trò chơi', tint: 'bg-ivory-100 text-navy-700', verb: 'giao trò chơi' },
+  lesson: { icon: BookOpenCheck, label: 'Bài học', tint: 'bg-ivory-100 text-navy-700', verb: 'giao bài học' },
+  library: { icon: FileText, label: 'Tài liệu', tint: 'bg-ivory-100 text-navy-700', verb: 'gửi tài liệu' },
+  grade: { icon: Trophy, label: 'Điểm', tint: 'bg-ivory-100 text-navy-700', verb: 'trả điểm' },
 };
 
 const DAY = 86_400_000;

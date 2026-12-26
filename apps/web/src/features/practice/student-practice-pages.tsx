@@ -22,9 +22,8 @@ export function StudentPracticeListPage() {
   const q = useStudentPractices();
   return (
     <div>
-      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-7 text-ivory-50 sm:px-8">
-        <div aria-hidden className="absolute -right-8 -top-10 size-40 rounded-full bg-coral-600/25" />
-        <p className="relative text-[12px] font-semibold uppercase tracking-[0.14em] text-sun-500">Lập trình sáng tạo</p>
+      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-6 text-ivory-50 sm:px-8">
+        <p className="relative text-[13px] text-navy-300">Lập trình sáng tạo</p>
         <h1 className="relative mt-2 font-serif text-[28px] font-semibold leading-9">Thực hành</h1>
         <p className="relative mt-1.5 max-w-xl text-[14.5px] text-ivory-50/80">Làm theo từng nhiệm vụ, đánh dấu phần đã xong rồi nộp sản phẩm (file Word, Excel, PowerPoint, Scratch, ảnh… hoặc link) cho thầy cô.</p>
       </section>
@@ -37,7 +36,7 @@ export function StudentPracticeListPage() {
             <li key={p.id}>
               <Link href={`/student/scratch/${p.id}`} className="flex h-full flex-col rounded-sm border border-ivory-300 bg-white p-4 transition-all hover:-translate-y-0.5 hover:shadow-paper">
                 <div className="flex items-start gap-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-coral-100 text-coral-600">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-navy-100 text-navy-700">
                     <Puzzle aria-hidden className="size-5" />
                   </span>
                   <div className="min-w-0">

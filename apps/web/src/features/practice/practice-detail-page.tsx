@@ -265,7 +265,7 @@ export function PracticeDetailPage({ id }: { id: string }) {
         }
         title={
           <span className="flex min-w-0 items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-coral-600 text-white">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-navy-100 text-navy-700">
               <Puzzle aria-hidden className="size-5" />
             </span>
             <span className="min-w-0 break-words">{p.title}</span>

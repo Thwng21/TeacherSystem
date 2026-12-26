@@ -31,12 +31,11 @@ export function AppSplash() {
     <div
       aria-hidden={phase === 'leave'}
       className={cn(
-        'splash-failsafe fixed inset-0 z-[100] grid place-items-center bg-[radial-gradient(ellipse_at_center,#ffffff_0%,var(--color-ivory-50)_55%,var(--color-brand-100)_100%)] transition-[opacity,transform] ease-out',
+        'splash-failsafe fixed inset-0 z-[100] grid place-items-center bg-ivory-50 transition-[opacity,transform] ease-out',
         phase === 'leave' && 'pointer-events-none scale-[1.03] opacity-0',
       )}
       style={{ transitionDuration: `${FADE_MS}ms` }}
     >
-      <div aria-hidden className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand-700 via-cyan-500 to-sun-500" />
       <LogoLoader label="Đang mở góc dạy học" />
     </div>
   );

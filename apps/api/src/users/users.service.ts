@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { normalizeSettings, settingsOf } from '@teacheros/shared';
 import { withSchoolName } from '../common/school-name';
 import { AuditService } from '../audit/audit.service';
 import { AuthService } from '../auth/auth.service';
@@ -8,7 +9,7 @@ import { paginate, skipTake } from '../common/dto/pagination.dto';
 import { AuthUser, isStudent, RequestMeta } from '../common/types/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../files/storage.service';
-import { ChangeEmailDto, CreateTeacherDto, DeleteUserDto, UpdateMyProfileDto, UpdateUserStatusDto, UsersQueryDto } from './dto/users.dto';
+import { ChangeEmailDto, CreateTeacherDto, DeleteUserDto, UpdateMyProfileDto, UpdateSettingsDto, UpdateUserStatusDto, UsersQueryDto } from './dto/users.dto';
 
 @Injectable()
 export class UsersService {
@@ -243,6 +244,26 @@ export class UsersService {
       await this.audit.log({ actorId: actor.id, action: 'user.change_email', entityType: 'user', entityId: actor.id, ip: meta.ip }, tx);
     });
     return this.auth.getSessionUser(actor.id);
+  }
+
+  async mySettings(actor: AuthUser) {
+    const p = await this.prisma.profile.findUnique({ where: { userId: actor.id }, select: { preferences: true, phone: true } });
+    return { settings: settingsOf(p?.preferences), phone: p?.phone ?? '' };
+  }
+
+  async updateMySettings(actor: AuthUser, { phone, ...dto }: UpdateSettingsDto) {
+    // Học sinh chỉ chỉnh được giờ yên lặng
+    const patch = actor.teacherId ? dto : { quiet: dto.quiet };
+    const given = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
+    const p = await this.prisma.profile.findUnique({ where: { userId: actor.id }, select: { preferences: true } });
+    if (!p) throw new NotFoundException('Không tìm thấy hồ sơ');
+    const prefs = (p.preferences ?? {}) as Prisma.JsonObject;
+    const settings = normalizeSettings({ ...settingsOf(prefs), ...given });
+    await this.prisma.profile.update({
+      where: { userId: actor.id },
+      data: { preferences: { ...prefs, settings } as unknown as Prisma.InputJsonValue, ...(phone !== undefined && actor.teacherId ? { phone: phone.trim() || null } : {}) },
+    });
+    return this.mySettings(actor);
   }
 
   async updateMyProfile(actor: AuthUser, dto: UpdateMyProfileDto) {

@@ -29,7 +29,7 @@ function AssignmentCard({ a }: { a: StudentAssignmentItem }) {
     <li>
       <Link href={`/student/assignments/${a.id}`} className="group flex h-full flex-col rounded-sm border border-ivory-300 bg-white p-4 transition-all hover:-translate-y-0.5 hover:shadow-paper">
         <div className="flex items-start gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-sky-100 text-sky-600">
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-navy-100 text-navy-700">
             <FileQuestion aria-hidden className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
@@ -78,9 +78,8 @@ export function StudentAssignmentsPage() {
   const done = (q.data ?? []).filter((a) => !todo.includes(a) && !later.includes(a));
   return (
     <div>
-      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-7 text-ivory-50 sm:px-8">
-        <div aria-hidden className="absolute -right-8 -top-10 size-40 rounded-full bg-sky-600/25" />
-        <p className="relative text-[12px] font-semibold uppercase tracking-[0.14em] text-sun-500">Học đi đôi với hành</p>
+      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-6 text-ivory-50 sm:px-8">
+        <p className="relative text-[13px] text-navy-300">Học đi đôi với hành</p>
         <h1 className="relative mt-2 font-serif text-[28px] font-semibold leading-9">Bài tập</h1>
         <p className="relative mt-1.5 max-w-xl text-[14.5px] text-ivory-50/80">
           Bài thầy cô giao để làm trên máy. Bài được tự động lưu khi em làm — mất mạng hay lỡ đóng trang vẫn làm tiếp được.
@@ -453,9 +452,8 @@ export function StudentGradesPage() {
 
   return (
     <div>
-      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-7 text-ivory-50 sm:px-8">
-        <div aria-hidden className="absolute -right-8 -top-10 size-40 rounded-full bg-sun-500/20" />
-        <p className="relative text-[12px] font-semibold uppercase tracking-[0.14em] text-sun-500">Kết quả học tập</p>
+      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-6 text-ivory-50 sm:px-8">
+        <p className="relative text-[13px] text-navy-300">Kết quả học tập</p>
         <h1 className="relative mt-2 font-serif text-[28px] font-semibold leading-9">Điểm của em</h1>
         <p className="relative mt-1.5 max-w-xl text-[14.5px] text-ivory-50/80">Điểm các bài kiểm tra, bài tập và bài thực hành sau khi thầy cô trả bài, kèm lời nhận xét.</p>
         {avg !== null && (

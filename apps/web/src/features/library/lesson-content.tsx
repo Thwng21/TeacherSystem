@@ -9,22 +9,11 @@ import { SectionRule } from '@/components/ui/page';
 import { cn } from '@/lib/cn';
 import { AlgoSimulator } from './algo-simulator';
 
-export const TOPIC_TINT: Record<LibTopic, string> = {
-  A: 'bg-sky-100 text-sky-600 border-sky-600/25',
-  B: 'bg-teal-100 text-teal-600 border-teal-600/25',
-  C: 'bg-amber-100 text-amber-600 border-amber-600/25',
-  D: 'bg-rose-100 text-rose-600 border-rose-600/25',
-  E: 'bg-grape-100 text-grape-600 border-grape-600/25',
-  F: 'bg-coral-100 text-coral-600 border-coral-600/25',
-  G: 'bg-leaf-100 text-leaf-600 border-leaf-600/25',
-};
-
-export const GRADE_TINT = ['bg-sun-500', 'bg-sky-600', 'bg-coral-600', 'bg-leaf-600', 'bg-grape-600', 'bg-teal-600', 'bg-rose-600', 'bg-amber-600', 'bg-navy-700', 'bg-chalk-700'];
-export const gradeTint = (g: number) => GRADE_TINT[(g - 3) % GRADE_TINT.length];
+export const GRADE_BG = 'bg-navy-700';
 
 export function TopicChip({ topic, full = false, className }: { topic: LibTopic; full?: boolean; className?: string }) {
   return (
-    <span title={LIB_TOPICS[topic]} className={cn('inline-flex max-w-full items-center gap-1 truncate rounded-xs border px-1.5 py-px text-[11.5px] font-semibold leading-5', TOPIC_TINT[topic], className)}>
+    <span title={LIB_TOPICS[topic]} className={cn('inline-flex max-w-full items-center gap-1 truncate rounded-xs border px-1.5 py-px text-[11.5px] font-semibold leading-5', 'border-ivory-300 bg-ivory-100 text-muted', className)}>
       Chủ đề {topic}
       {full && <span className="truncate font-normal">· {LIB_TOPICS[topic]}</span>}
     </span>
@@ -121,7 +110,7 @@ export function LessonContent({ lesson, linkBase, showRelated = true }: { lesson
             {related.map((l) => (
               <li key={l.slug}>
                 <Link href={`${linkBase}/${l.slug}`} className="flex min-w-0 items-center gap-3 rounded-sm border border-ivory-300 bg-white px-3 py-2 hover:border-navy-300">
-                  <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg text-[13px] font-bold text-white', gradeTint(l.grade))}>{l.grade}</span>
+                  <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg text-[13px] font-bold text-white', GRADE_BG)}>{l.grade}</span>
                   <span className="min-w-0">
                     <span className="block text-[12px] text-muted">{lessonLabel(l)} · HK{l.term}</span>
                     <span className="block truncate font-medium text-navy-900">{l.title}</span>

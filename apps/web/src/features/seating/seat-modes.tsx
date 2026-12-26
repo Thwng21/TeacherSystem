@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCheck, ClipboardCheck } from 'lucide-react';
 import { toast } from 'sonner';
-import { CONDUCT_PRESETS } from '@teacheros/shared';
+import { useReasons } from '@/features/settings/api';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/field';
@@ -97,7 +97,7 @@ export function AttendanceMode({
   const look = (s: SeatingStudent) => {
     const m = marks[s.id];
     const hand = hands?.get(s.id);
-    return m ? { className: STATUS_INFO[m].solid, label: STATUS_INFO[m].label, hand } : { label: 'chưa điểm danh', hand };
+    return m ? { className: m === 'PRESENT' ? 'border-leaf-600/40 bg-leaf-100 text-leaf-600' : STATUS_INFO[m].solid, label: STATUS_INFO[m].label, hand } : { label: 'chưa điểm danh', hand };
   };
   const count = (st: AttendanceStatus) => data.students.filter((s) => marks[s.id] === st).length;
   const left = data.students.filter((s) => !marks[s.id]).length;
@@ -180,6 +180,7 @@ export function AttendanceMode({
 export function PointsMode({ data, plan, flipped, onAdd, hands, date }: ModeProps & { /** Ghi cho ngày này; không truyền = hôm nay */ date?: string }) {
   const q = useConduct(data.class.id);
   const { give, pending } = useGivePoints(data.class.id);
+  const reasons = useReasons();
   const [who, setWho] = useState<SeatingStudent | null>(null);
   const students = useMemo(() => new Map(data.students.map((s) => [s.id, s])), [data.students]);
   const past = !!date && date !== todayYmd();
@@ -198,7 +199,7 @@ export function PointsMode({ data, plan, flipped, onAdd, hands, date }: ModeProp
       {outside.length > 0 && <StudentChips list={outside} onPick={setWho} />}
       <Dialog open={!!who} onClose={() => setWho(null)} title={who?.fullName ?? ''} description="Chọn lý do">
         <div className="flex flex-wrap gap-2">
-          {CONDUCT_PRESETS.map((p) => (
+          {reasons.map((p) => (
             <Button
               key={p.reason}
               variant="secondary"

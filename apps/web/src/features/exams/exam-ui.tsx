@@ -2,20 +2,21 @@ import { ClipboardList, GraduationCap, Languages, Sparkles, type LucideIcon } fr
 import type { ExamCategory, ExamTemplate } from '@teacheros/shared';
 import { cn } from '@/lib/cn';
 
-/** Màu theo token globals.css cho thẻ mẫu đề. */
+/** Mọi mẫu đề dùng chung một màu; phân biệt bằng nhãn và biểu tượng. */
+const NEUTRAL = { soft: 'bg-navy-100', solid: 'bg-navy-700', text: 'text-navy-700', ring: 'border-ivory-200' };
 export const TINT: Record<ExamTemplate['tint'], { soft: string; solid: string; text: string; ring: string }> = {
-  sun: { soft: 'bg-sun-100', solid: 'bg-sun-500', text: 'text-amber-600', ring: 'border-sun-500/50' },
-  sky: { soft: 'bg-sky-100', solid: 'bg-sky-600', text: 'text-sky-600', ring: 'border-sky-600/40' },
-  coral: { soft: 'bg-coral-100', solid: 'bg-coral-600', text: 'text-coral-600', ring: 'border-coral-600/40' },
-  leaf: { soft: 'bg-leaf-100', solid: 'bg-leaf-600', text: 'text-leaf-600', ring: 'border-leaf-600/40' },
-  grape: { soft: 'bg-grape-100', solid: 'bg-grape-600', text: 'text-grape-600', ring: 'border-grape-600/40' },
-  teal: { soft: 'bg-teal-100', solid: 'bg-teal-600', text: 'text-teal-600', ring: 'border-teal-600/40' },
-  rose: { soft: 'bg-rose-100', solid: 'bg-rose-600', text: 'text-rose-600', ring: 'border-rose-600/40' },
-  amber: { soft: 'bg-amber-100', solid: 'bg-amber-600', text: 'text-amber-600', ring: 'border-amber-600/40' },
+  sun: NEUTRAL,
+  sky: NEUTRAL,
+  coral: NEUTRAL,
+  leaf: NEUTRAL,
+  grape: NEUTRAL,
+  teal: NEUTRAL,
+  rose: NEUTRAL,
+  amber: NEUTRAL,
 };
 
 /** Màu từng phần trên thanh cấu trúc đề. */
-export const SEGMENT = ['bg-sky-600', 'bg-coral-600', 'bg-leaf-600', 'bg-grape-600', 'bg-amber-600', 'bg-teal-600', 'bg-rose-600', 'bg-sun-500'];
+export const SEGMENT = ['bg-navy-800', 'bg-navy-300', 'bg-sky-600', 'bg-navy-600', 'bg-teal-600', 'bg-navy-300', 'bg-navy-800', 'bg-sky-600'];
 
 export const CATEGORY_ICON: Record<ExamCategory, LucideIcon | string> = {
   THPT: GraduationCap,

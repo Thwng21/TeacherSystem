@@ -15,13 +15,13 @@ import { relativeTime } from '@/lib/format';
 import { useAnnounce, useDismiss, useMarkAllRead, useMarkRead, useNotifications, useUnreadCount, type NotificationItem, type NotificationType } from './api';
 
 const TYPE_STYLE: Record<NotificationType, { icon: LucideIcon; chip: string; label: string }> = {
-  LESSON_UPCOMING: { icon: CalendarClock, chip: 'bg-sky-100 text-sky-600', label: 'Lịch dạy' },
-  ASSIGNMENT_NEW: { icon: ClipboardList, chip: 'bg-coral-100 text-coral-600', label: 'Bài mới' },
-  ASSIGNMENT_DUE_SOON: { icon: Hourglass, chip: 'bg-amber-100 text-amber-600', label: 'Sắp hết hạn' },
-  SUBMISSION_NEW: { icon: BookOpenCheck, chip: 'bg-leaf-100 text-leaf-600', label: 'Bài nộp' },
-  GRADING_PENDING: { icon: BookOpenCheck, chip: 'bg-grape-100 text-grape-600', label: 'Chờ chấm' },
-  GRADE_PUBLISHED: { icon: Trophy, chip: 'bg-sun-100 text-amber-600', label: 'Có điểm' },
-  TEACHER_ANNOUNCEMENT: { icon: Megaphone, chip: 'bg-teal-100 text-teal-600', label: 'Thông báo' },
+  LESSON_UPCOMING: { icon: CalendarClock, chip: 'bg-ivory-100 text-navy-700', label: 'Lịch dạy' },
+  ASSIGNMENT_NEW: { icon: ClipboardList, chip: 'bg-ivory-100 text-navy-700', label: 'Bài mới' },
+  ASSIGNMENT_DUE_SOON: { icon: Hourglass, chip: 'bg-ivory-100 text-navy-700', label: 'Sắp hết hạn' },
+  SUBMISSION_NEW: { icon: BookOpenCheck, chip: 'bg-ivory-100 text-navy-700', label: 'Bài nộp' },
+  GRADING_PENDING: { icon: BookOpenCheck, chip: 'bg-ivory-100 text-navy-700', label: 'Chờ chấm' },
+  GRADE_PUBLISHED: { icon: Trophy, chip: 'bg-ivory-100 text-navy-700', label: 'Có điểm' },
+  TEACHER_ANNOUNCEMENT: { icon: Megaphone, chip: 'bg-ivory-100 text-navy-700', label: 'Thông báo' },
   SYSTEM: { icon: Bell, chip: 'bg-ivory-100 text-muted', label: 'Hệ thống' },
 };
 

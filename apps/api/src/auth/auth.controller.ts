@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Inject, Param, ParseUUIDPipe, Post, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthResponse, RegisterResult, RegistrationInfo } from '@teacheros/shared';
 import type { CookieOptions, Request, Response } from 'express';
@@ -133,6 +133,28 @@ export class AuthController {
   async logoutAll(@CurrentUser() user: AuthUser, @Res({ passthrough: true }) res: Response): Promise<void> {
     await this.auth.revokeAllSessions(user.id);
     res.clearCookie(REFRESH_COOKIE, this.cookieOptions());
+  }
+
+  @ApiBearerAuth()
+  @Get('sessions')
+  @ApiOperation({ summary: 'Các thiết bị đang đăng nhập tài khoản này' })
+  sessions(@CurrentUser() user: AuthUser, @Req() req: Request) {
+    return this.auth.listSessions(user.id, this.readCookie(req));
+  }
+
+  @ApiBearerAuth()
+  @Delete('sessions')
+  @ApiOperation({ summary: 'Đăng xuất mọi thiết bị khác, giữ máy đang dùng' })
+  revokeOthers(@CurrentUser() user: AuthUser, @Req() req: Request) {
+    return this.auth.revokeOtherSessions(user.id, this.readCookie(req));
+  }
+
+  @ApiBearerAuth()
+  @Delete('sessions/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Đăng xuất một thiết bị' })
+  revokeSession(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    return this.auth.revokeSession(user.id, id);
   }
 
   @ApiBearerAuth()

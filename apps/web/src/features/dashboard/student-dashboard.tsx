@@ -45,11 +45,10 @@ export function StudentDashboard() {
             const n = d?.todo.filter((t) => t.kind !== 'game').length ?? 0;
             return n ? `${n} bài chưa làm` : 'Làm bài, xem kết quả';
           })()}
-          tone="bg-coral-600"
         />
-        <QuickAction href="/student/library" icon={FolderOpen} label="Tài liệu" hint="Bài học, tài liệu thầy cô gửi" tone="bg-amber-600" />
-        <QuickAction href="/student/games" icon={Gamepad2} label="Trò chơi học tập" hint={todoGames.length ? `${todoGames.length} trò chơi chờ em` : 'Ôn bài qua trò chơi'} tone="bg-grape-600" />
-        <QuickAction href="/student/schedule" icon={CalendarRange} label="Lịch học" hint="Các tiết học trong tuần" tone="bg-sky-600" />
+        <QuickAction href="/student/library" icon={FolderOpen} label="Tài liệu" hint="Bài học, tài liệu thầy cô gửi" />
+        <QuickAction href="/student/games" icon={Gamepad2} label="Trò chơi học tập" hint={todoGames.length ? `${todoGames.length} trò chơi chờ em` : 'Ôn bài qua trò chơi'} />
+        <QuickAction href="/student/schedule" icon={CalendarRange} label="Lịch học" hint="Các tiết học trong tuần" />
       </nav>
 
       {q.isError && <ErrorState className="mt-6" error={q.error} onRetry={() => q.refetch()} />}

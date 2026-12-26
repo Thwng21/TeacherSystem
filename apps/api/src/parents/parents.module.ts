@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put } from '@nestjs/common';
+import { settingsOf } from '@teacheros/shared';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 import type { Prisma } from '@prisma/client';
@@ -177,7 +178,7 @@ export class ParentsService {
     const link = await this.prisma.parentLink.findUnique({
       where: { tokenHash: hash(token) },
       include: {
-        teacher: { select: { id: true, userId: true, deletedAt: true, user: { select: { status: true, profile: { select: { fullName: true, preferences: true } } } } } },
+        teacher: { select: { id: true, userId: true, deletedAt: true, user: { select: { status: true, profile: { select: { fullName: true, preferences: true, phone: true } } } } } },
         student: { select: { id: true, userId: true, deletedAt: true, user: { select: { profile: { select: { fullName: true } } } } } },
       },
     });
@@ -245,6 +246,8 @@ export class ParentsService {
       student: { fullName: link.student.user.profile?.fullName ?? '' },
       classes: members.map((x) => ({ name: x.class.name, year: x.class.academicYear.name })),
       teacher: link.teacher.user.profile?.fullName ?? '',
+      // Chỉ khi giáo viên tự bật trong Cài đặt
+      phone: settingsOf(link.teacher.user.profile?.preferences).phoneToParents ? (link.teacher.user.profile?.phone ?? '') : '',
       school: schoolNameOf(link.teacher.user.profile?.preferences, classIds),
       message: link.message,
       expiresAt: link.expiresAt,

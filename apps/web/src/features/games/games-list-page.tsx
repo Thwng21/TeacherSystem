@@ -17,7 +17,7 @@ import { relativeTime } from '@/lib/format';
 import type { GameListItem } from '@/types/teaching';
 import { useDeleteGame, useDuplicateGame, useGames } from './api';
 import { ImportExamDialog } from './import-exam-dialog';
-import { COLOR, TEMPLATE_ICON } from './templates';
+import { TEMPLATE_ICON } from './templates';
 
 export const GAME_STATUS: Record<GameListItem['status'], { label: string; tone: 'neutral' | 'positive' | 'critical' }> = {
   DRAFT: { label: 'Bản nháp', tone: 'neutral' },
@@ -31,16 +31,15 @@ export function TemplateGallery({ compact = false }: { compact?: boolean }) {
       {GAME_TEMPLATES.map((t) => {
         const info = GAME_TEMPLATE_INFO[t];
         const Icon = TEMPLATE_ICON[t];
-        const c = COLOR[info.color];
         return (
           <li key={t}>
             <Link
               href={`/teacher/games/new?template=${t}`}
-              className="group flex h-full flex-col rounded-sm border border-ivory-300 bg-white p-4 transition-all hover:-translate-y-0.5 hover:border-navy-300 hover:shadow-paper focus-visible:shadow-paper"
+              className="group flex h-full flex-col rounded-sm border border-ivory-300 bg-white p-4 transition-colors hover:border-navy-300"
             >
               <div className="flex items-start gap-3">
-                <span className={cn('grid size-11 shrink-0 place-items-center rounded-xl text-white shadow-sm', c.bg)}>
-                  <Icon aria-hidden className="size-6" />
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-navy-100 text-navy-700">
+                  <Icon aria-hidden className="size-5" />
                 </span>
                 <div className="min-w-0">
                   <p className="font-serif text-[17px] font-semibold leading-6 text-navy-900">{info.name}</p>
@@ -49,8 +48,8 @@ export function TemplateGallery({ compact = false }: { compact?: boolean }) {
               </div>
               {!compact && <p className="mt-3 flex-1 text-[13px] leading-5 text-muted">{info.description}</p>}
               <div className="mt-3 flex items-center justify-between gap-2">
-                <span className={cn('truncate rounded-full px-2 py-0.5 text-[11px] font-semibold', c.soft, c.text)}>{info.pedagogy}</span>
-                <span className={cn('inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium', c.text)}>
+                <span className="truncate text-[12px] text-subtle">{info.pedagogy}</span>
+                <span className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-navy-700">
                   Tạo <ArrowRight aria-hidden className="size-3.5 transition-transform group-hover:translate-x-0.5" />
                 </span>
               </div>
@@ -73,11 +72,9 @@ export function GamesListPage() {
   return (
     <div>
       {/* Băng tiêu đề kiểu bảng phấn */}
-      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-7 text-ivory-50 sm:px-8">
-        <div aria-hidden className="absolute -right-6 -top-8 hidden size-44 rounded-full bg-sun-500/15 sm:block" />
-        <div aria-hidden className="absolute bottom-0 right-24 hidden h-2 w-24 rounded-full bg-ivory-50/40 sm:block" />
+      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-6 text-ivory-50 sm:px-8">
         <div className="relative max-w-2xl">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-sun-500">Học mà chơi · Chơi mà học</p>
+          <p className="text-[13px] text-navy-300">Học mà chơi · Chơi mà học</p>
           <h1 className="mt-2 font-serif text-[28px] font-semibold leading-9 sm:text-[32px]">Trò chơi học tập</h1>
           <p className="mt-2 text-[14.5px] leading-6 text-ivory-50/80">
             Chọn một mẫu, soạn nội dung (hoặc dán nhanh từ Word), chơi thử rồi giao cho lớp. Học sinh chơi trên máy tính hoặc điện thoại, hệ thống tự chấm và
@@ -116,13 +113,11 @@ export function GamesListPage() {
             {games.data.map((g) => {
               const info = GAME_TEMPLATE_INFO[g.template];
               const Icon = TEMPLATE_ICON[g.template];
-              const c = COLOR[info.color];
               const st = GAME_STATUS[g.status];
               return (
                 <li key={g.id} className="flex min-w-0 items-stretch rounded-sm border border-ivory-300 bg-white transition-shadow hover:shadow-paper">
-                  <span className={cn('w-1.5 shrink-0 rounded-l-sm', c.bg)} aria-hidden />
                   <Link href={`/teacher/games/${g.id}`} className="flex min-w-0 flex-1 gap-3 p-4">
-                    <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg', c.soft, c.text)}>
+                    <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg bg-navy-100 text-navy-700')}>
                       <Icon aria-hidden className="size-5" />
                     </span>
                     <span className="min-w-0 flex-1">

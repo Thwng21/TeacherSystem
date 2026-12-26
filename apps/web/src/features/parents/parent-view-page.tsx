@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { AlertCircle, CalendarDays, CheckCircle2, ClipboardCheck, Clock, Link2Off, Megaphone, MessageSquareQuote, RotateCw, Star, Trophy } from 'lucide-react';
+import { AlertCircle, CalendarDays, CheckCircle2, ClipboardCheck, Clock, Link2Off, Megaphone, MessageSquareQuote, Phone, RotateCw, Star, Trophy } from 'lucide-react';
 import { Badge, type Tone } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { SectionRule } from '@/components/ui/page';
@@ -126,6 +126,16 @@ function Report({ d }: { d: ParentView }) {
         <p className="mt-1 text-[14.5px] text-ivory-50/85">
           Lớp {d.classes.map((c) => c.name).join(', ')} · Năm học {d.classes[0]?.year} · Giáo viên: {d.teacher}
         </p>
+        {d.phone && (
+          <p className="mt-3 flex flex-wrap gap-2 text-[14px] font-medium">
+            <a href={`tel:${d.phone.replace(/[^0-9+]/g, '')}`} className="inline-flex min-h-10 items-center gap-2 rounded-xs bg-ivory-50 px-4 text-navy-900 hover:bg-white">
+              <Phone aria-hidden className="size-4" /> {d.phone}
+            </a>
+            <a href={`https://zalo.me/${d.phone.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center rounded-xs border border-white/30 px-4 hover:bg-white/10">
+              Nhắn Zalo
+            </a>
+          </p>
+        )}
       </section>
 
       {d.message && (

@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api-client';
+import { deviceName } from '@/lib/device';
 import { relativeTime, shortDate } from '@/lib/format';
 
 interface PushInfo {
@@ -15,13 +16,6 @@ interface PushInfo {
 }
 
 type Support = 'checking' | 'ok' | 'denied' | 'ios' | 'none';
-
-function deviceName(): string {
-  const ua = navigator.userAgent;
-  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Điện thoại Android' : /Windows/.test(ua) ? 'Máy tính Windows' : /Mac/.test(ua) ? 'Máy Mac' : /Linux|CrOS/.test(ua) ? 'Máy tính' : 'Thiết bị';
-  const browser = /Edg\//.test(ua) ? 'Edge' : /coc_coc/i.test(ua) ? 'Cốc Cốc' : /OPR\//.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox/.test(ua) ? 'Firefox' : /Chrome/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'Trình duyệt';
-  return `${os}, ${browser}`;
-}
 
 function support(): Support {
   if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) return Notification.permission === 'denied' ? 'denied' : 'ok';
@@ -70,7 +64,7 @@ export function PushCard({ area }: { area: 'teacher' | 'student' }) {
       }
       sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
       const j = sub.toJSON();
-      await api('/push', { method: 'POST', body: { endpoint: sub.endpoint, p256dh: j.keys!.p256dh, auth: j.keys!.auth, device: deviceName() } });
+      await api('/push', { method: 'POST', body: { endpoint: sub.endpoint, p256dh: j.keys!.p256dh, auth: j.keys!.auth, device: deviceName(navigator.userAgent) } });
       setEndpoint(sub.endpoint);
     },
     onSuccess: async () => {

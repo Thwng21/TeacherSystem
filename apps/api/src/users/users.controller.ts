@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, ReqMeta, Roles } from '../common/decorators';
 import type { AuthUser, RequestMeta } from '../common/types/auth-user';
-import { ChangeEmailDto, CreateTeacherDto, DeleteUserDto, UpdateMyProfileDto, UpdateUserStatusDto, UsersQueryDto } from './dto/users.dto';
+import { ChangeEmailDto, CreateTeacherDto, DeleteUserDto, UpdateMyProfileDto, UpdateSettingsDto, UpdateUserStatusDto, UsersQueryDto } from './dto/users.dto';
 import { UsersService } from './users.service';
 
 @ApiTags('Users')
@@ -29,6 +29,17 @@ export class UsersController {
   @ApiOperation({ summary: 'Cập nhật hồ sơ của chính mình' })
   updateMyProfile(@CurrentUser() actor: AuthUser, @Body() dto: UpdateMyProfileDto) {
     return this.users.updateMyProfile(actor, dto);
+  }
+
+  @Get('me/settings')
+  @ApiOperation({ summary: 'Cài đặt cá nhân' })
+  mySettings(@CurrentUser() actor: AuthUser) {
+    return this.users.mySettings(actor);
+  }
+
+  @Patch('me/settings')
+  updateMySettings(@CurrentUser() actor: AuthUser, @Body() dto: UpdateSettingsDto) {
+    return this.users.updateMySettings(actor, dto);
   }
 
   @Patch('me/email')

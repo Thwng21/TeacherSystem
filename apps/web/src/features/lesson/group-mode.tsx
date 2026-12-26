@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Crown, Maximize2, Minus, Plus, Shuffle, Star, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { CONDUCT_PRESETS, GROUP_MAX, GROUP_MIN, makeGroups, moveToGroup, type ClassGroup, type GroupStrategy } from '@teacheros/shared';
+import { GROUP_MAX, GROUP_MIN, makeGroups, moveToGroup, type ClassGroup, type GroupStrategy } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { ErrorState, ListSkeleton } from '@/components/ui/states';
@@ -12,6 +12,7 @@ import { errMsg } from '@/features/assignments/shared-ui';
 import { useGivePoints } from '@/features/conduct/conduct-page';
 import { pointTone, signed } from '@/features/conduct/conduct-parts';
 import { cn } from '@/lib/cn';
+import { useReasons } from '@/features/settings/api';
 import { useGroups, useSaveGroups, type GroupMember } from './classroom-api';
 
 const WAYS: [GroupStrategy, string, string][] = [
@@ -19,10 +20,10 @@ const WAYS: [GroupStrategy, string, string][] = [
   ['RANDOM', 'Ngẫu nhiên', 'Bốc thăm, không xét điểm'],
   ['LEVEL', 'Cùng sức học', 'Để giao bài khó dễ khác nhau; nhóm 1 khá nhất'],
 ];
-const HEADS = ['bg-sky-600', 'bg-coral-600', 'bg-leaf-600', 'bg-grape-600', 'bg-amber-600', 'bg-teal-600', 'bg-rose-600', 'bg-chalk-700'];
+const HEADS = ['border-sky-600', 'border-coral-600', 'border-leaf-600', 'border-grape-600', 'border-amber-600', 'border-teal-600', 'border-rose-600', 'border-chalk-700'];
 const head = (i: number) => HEADS[i % HEADS.length];
 // Lý do hợp với việc nhóm đứng trước
-const REASONS = [...CONDUCT_PRESETS].sort((a, b) => Number(b.reason === 'Làm việc nhóm tốt') - Number(a.reason === 'Làm việc nhóm tốt'));
+const GROUP_REASON = 'Làm việc nhóm tốt';
 
 /** Màn chiếu: chữ lớn, chỉ có tên và nhóm trưởng, không có điểm. */
 function Projector({ groups, byId, title, onClose }: { groups: ClassGroup[]; byId: Map<string, GroupMember>; title: string; onClose: () => void }) {
@@ -55,7 +56,7 @@ function Projector({ groups, byId, title, onClose }: { groups: ClassGroup[]; byI
       <div className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
         {groups.map((g, i) => (
           <section key={i} className="overflow-hidden rounded-2xl bg-ivory-50">
-            <h3 className={cn('px-5 py-2 font-serif text-[26px] font-semibold text-white', head(i))}>Nhóm {i + 1}</h3>
+            <h3 className={cn('border-t-[6px] px-5 pb-1 pt-3 font-serif text-[26px] font-semibold text-navy-900', head(i))}>Nhóm {i + 1}</h3>
             <ul className="space-y-1 px-5 py-3 text-[20px] font-medium leading-8 sm:text-[23px]">
               {g.members
                 .map((id) => byId.get(id)!)
@@ -76,6 +77,7 @@ function Projector({ groups, byId, title, onClose }: { groups: ClassGroup[]; byI
 }
 
 export function GroupMode({ classId, className, entryId, date }: { classId: string; className: string; entryId: string; /** Có giá trị khi ghi cho ngày khác hôm nay */ date?: string }) {
+  const reasons = [...useReasons()].sort((a, b) => Number(b.reason === GROUP_REASON) - Number(a.reason === GROUP_REASON));
   const q = useGroups(classId, entryId);
   const save = useSaveGroups(classId, entryId);
   const { give, pending } = useGivePoints(classId);
@@ -201,11 +203,11 @@ export function GroupMode({ classId, className, entryId, date }: { classId: stri
           <ol className="grid gap-3 sm:grid-cols-2">
             {groups.map((g, i) => (
               <li key={i} className="flex min-w-0 flex-col overflow-hidden rounded-sm border border-ivory-300 bg-ivory-50">
-                <div className={cn('flex items-center justify-between gap-2 px-3 py-1.5 text-white', head(i))}>
+                <div className={cn('flex items-center justify-between gap-2 border-t-4 px-3 py-2 text-navy-900', head(i))}>
                   <span className="font-semibold">
                     Nhóm {i + 1} <span className="tabular text-[13px] font-normal opacity-85">· {g.members.filter((id) => !byId.get(id)?.absent).length} em</span>
                   </span>
-                  <button type="button" onClick={() => setScoring(i)} disabled={!g.members.length} className="inline-flex h-8 items-center gap-1 rounded-xs bg-white/20 px-2.5 text-[13px] font-medium hover:bg-white/30 disabled:opacity-50" aria-label={`Cộng điểm nhóm ${i + 1}`}>
+                  <button type="button" onClick={() => setScoring(i)} disabled={!g.members.length} className="inline-flex h-8 items-center gap-1 rounded-xs border border-ivory-300 bg-white px-2.5 text-[13px] font-medium hover:border-navy-300 disabled:opacity-50" aria-label={`Cộng điểm nhóm ${i + 1}`}>
                     <Star aria-hidden className="size-3.5" /> Cộng điểm
                   </button>
                 </div>
@@ -234,7 +236,7 @@ export function GroupMode({ classId, className, entryId, date }: { classId: stri
 
       <Dialog open={scoring !== null} onClose={() => setScoring(null)} title={`Nhóm ${(scoring ?? 0) + 1}`} description="Mỗi em có mặt trong nhóm được ghi điểm như nhau.">
         <div className="flex flex-wrap gap-2">
-          {REASONS.map((p) => (
+          {reasons.map((p) => (
             <Button
               key={p.reason}
               variant="secondary"

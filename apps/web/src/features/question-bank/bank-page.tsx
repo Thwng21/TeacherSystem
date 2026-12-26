@@ -272,7 +272,7 @@ export function QuestionBankPage() {
 
   return (
     <div>
-      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-7 text-ivory-50 sm:px-8">
+      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-6 text-ivory-50 sm:px-8">
         <div className="relative flex flex-wrap items-end gap-x-10 gap-y-6">
           <div className="min-w-0 flex-1 basis-80">
             <h1 className="font-serif text-[28px] font-semibold leading-9">Ngân hàng câu hỏi</h1>

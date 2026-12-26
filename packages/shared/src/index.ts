@@ -56,6 +56,9 @@ export interface SessionUser {
   title: string | null;
   /** Tên trường giáo viên tự đặt; rỗng = chưa đặt */
   schoolName: string;
+  /** Trang mở ra sau khi đăng nhập và các mục menu đã ẩn (giáo viên, đặt ở trang Cài đặt) */
+  startPage?: string;
+  hiddenNav?: string[];
   avatarUrl: string | null;
   teacherId: string | null;
   studentId: string | null;
@@ -137,3 +140,4 @@ export * from './student-search';
 export * from './conduct';
 export * from './seating';
 export * from './groups';
+export * from './user-settings';

@@ -4,7 +4,8 @@ import { AccessService } from '../common/access/access.service';
 import type { AuthUser, RequestMeta } from '../common/types/auth-user';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { PushService } from '../push/push.module';
+import { settingsOf, type NoticeKind } from '@teacheros/shared';
+import { PushService, quietNow } from '../push/push.module';
 import type { AnnounceDto, NotificationQueryDto } from './notifications.dto';
 
 export interface NotifyInput {
@@ -32,6 +33,15 @@ export function safeLink(link: string | null | undefined): string | null {
   const s = link.trim();
   if (!/^\/(?!\/)[\w\-./?=&%#~+,:@]*$/.test(s) || s.includes('\\')) return null;
   return s.slice(0, 255);
+}
+
+/** Loại thông báo giáo viên tắt được trong Cài đặt; null = luôn nhận. */
+export function noticeKind(type: NotificationType, key?: string): NoticeKind | null {
+  if (type === 'LESSON_UPCOMING') return 'LESSONS';
+  if (type === 'GRADING_PENDING') return 'GRADING';
+  if (type === 'SYSTEM' && key?.startsWith('ask:')) return 'QUESTIONS';
+  if (type === 'SYSTEM' && key?.startsWith('share:')) return 'SHARES';
+  return null;
 }
 
 @Injectable()
@@ -69,9 +79,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     try {
       const users = await this.prisma.user.findMany({
         where: { status: 'ACTIVE', deletedAt: null, pushSubscriptions: { some: {} } },
-        select: { id: true, teacher: { select: { id: true, deletedAt: true } }, student: { select: { id: true, deletedAt: true } } },
+        select: { id: true, profile: { select: { preferences: true } }, teacher: { select: { id: true, deletedAt: true } }, student: { select: { id: true, deletedAt: true } } },
       });
       for (const u of users) {
+        // Để dành tới khi hết giờ yên lặng, không thì nhắc việc đã tạo mà máy không báo
+        if (quietNow(u.profile?.preferences)) continue;
         await this.ensureReminders({ id: u.id, teacherId: u.teacher && !u.teacher.deletedAt ? u.teacher.id : null, studentId: u.student && !u.student.deletedAt ? u.student.id : null });
       }
     } catch (err) {
@@ -85,6 +97,12 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   async notify(input: NotifyInput): Promise<number> {
     try {
       let userIds = [...new Set(input.userIds)];
+      const kind = noticeKind(input.type, input.key);
+      if (kind && userIds.length) {
+        const profiles = await this.prisma.profile.findMany({ where: { userId: { in: userIds } }, select: { userId: true, preferences: true } });
+        const off = new Set(profiles.filter((p) => settingsOf(p.preferences).muted.includes(kind)).map((p) => p.userId));
+        userIds = userIds.filter((u) => !off.has(u));
+      }
       if (input.key && userIds.length) {
         const already = await this.prisma.notificationRecipient.findMany({
           where: { userId: { in: userIds }, notification: { data: { path: ['key'], equals: input.key } } },

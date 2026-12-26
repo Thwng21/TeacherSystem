@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
+import { Bell, PanelLeft, Presentation, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
@@ -10,12 +11,14 @@ import { ROLE_LABELS } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/field';
-import { PageHeader, SectionRule } from '@/components/ui/page';
+import { PageHeader } from '@/components/ui/page';
 import { authApi } from '@/features/auth/auth-api';
 import { ChangePasswordForm } from '@/features/auth/password-forms';
 import { useSession } from '@/features/auth/session-store';
 import { PushCard } from '@/features/push/push-card';
 import { ApiError } from '@/lib/api-client';
+import { cn } from '@/lib/cn';
+import { Box, MenuPanel, NoticePanel, ParentContact, SessionsList, TeachingPanel } from './sections';
 
 const teacherSchema = z.object({
   fullName: z.string().trim().min(2, 'Họ tên quá ngắn').max(120),
@@ -143,56 +146,112 @@ function StudentProfileForm() {
   );
 }
 
-export function AccountSettings({ area }: { area: 'teacher' | 'student' | 'admin' }) {
+type Area = 'teacher' | 'student' | 'admin';
+const TABS: { key: string; label: string; icon: LucideIcon; areas: Area[] }[] = [
+  { key: 'ho-so', label: 'Hồ sơ', icon: UserRound, areas: ['teacher', 'student', 'admin'] },
+  { key: 'day-hoc', label: 'Dạy học', icon: Presentation, areas: ['teacher'] },
+  { key: 'thong-bao', label: 'Thông báo', icon: Bell, areas: ['teacher', 'student'] },
+  { key: 'menu', label: 'Menu', icon: PanelLeft, areas: ['teacher'] },
+  { key: 'bao-mat', label: 'Đăng nhập, bảo mật', icon: ShieldCheck, areas: ['teacher', 'student', 'admin'] },
+];
+
+export function AccountSettings({ area }: { area: Area }) {
+  return (
+    <Suspense>
+      <Settings area={area} />
+    </Suspense>
+  );
+}
+
+function Settings({ area }: { area: Area }) {
   const user = useSession((s) => s.user);
-  const router = useRouter();
-  const [confirmAll, setConfirmAll] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const tabs = TABS.filter((t) => t.areas.includes(area));
+  const wanted = useSearchParams().get('muc');
+  const tab = tabs.find((t) => t.key === wanted)?.key ?? tabs[0].key;
+  // Mục đã mở được giữ nguyên khi chuyển qua lại, chữ đang gõ dở không mất
+  const [opened, setOpened] = useState<string[]>([]);
+  useEffect(() => setOpened((o) => (o.includes(tab) ? o : [...o, tab])), [tab]);
+
+  const panels: Record<string, React.ReactNode> = {
+    'ho-so': (
+      <>
+        <Box title={area === 'student' ? 'Thông tin của em' : 'Thông tin cá nhân'}>{area === 'student' ? <StudentProfileForm /> : <TeacherProfileForm />}</Box>
+        {area === 'teacher' && <ParentContact />}
+      </>
+    ),
+    'day-hoc': <TeachingPanel />,
+    'thong-bao': area !== 'admin' && (
+      <>
+        <NoticePanel area={area} />
+        <Box title="Báo ra màn hình điện thoại, máy tính">
+          <PushCard area={area} />
+        </Box>
+      </>
+    ),
+    menu: <MenuPanel />,
+    'bao-mat': <SecurityPanel area={area} />,
+  };
 
   return (
     <div>
-      <PageHeader
-        eyebrow="Cài đặt"
-        title="Tài khoản của tôi"
-        description={user && user.roles.map((r) => ROLE_LABELS[r]).join(' · ')}
-      />
-      <div className="mt-8 grid gap-12 lg:grid-cols-2">
-        <section aria-labelledby="s-profile">
-          <SectionRule id="s-profile" title="Hồ sơ" />
-          {area === 'student' ? <StudentProfileForm /> : <TeacherProfileForm />}
-          {area !== 'student' && (
-            <div className="mt-10">
-              <SectionRule title="Email đăng nhập" />
-              <EmailForm />
+      <PageHeader title="Cài đặt" description={user && [user.fullName, user.roles.map((r) => ROLE_LABELS[r]).join(', ')].join(' · ')} />
+      <div className="mt-6 grid gap-6 lg:grid-cols-[210px_minmax(0,1fr)] lg:gap-8">
+        <nav aria-label="Nhóm cài đặt" className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 md:mx-0 md:px-0 lg:sticky lg:top-24 lg:flex-col lg:self-start">
+          {tabs.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              aria-current={tab === t.key ? 'page' : undefined}
+              onClick={() => window.history.replaceState(null, '', `?muc=${t.key}`)}
+              className={cn(
+                'flex min-h-10 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-xs px-3 text-left text-[14px] transition-colors',
+                tab === t.key ? 'bg-navy-100 font-semibold text-navy-900' : 'text-muted hover:bg-ivory-100 hover:text-ink',
+              )}
+            >
+              <t.icon aria-hidden className="size-[18px]" /> {t.label}
+            </button>
+          ))}
+        </nav>
+        <div className="min-w-0">
+          {tabs.map((t) => (
+            <div key={t.key} hidden={tab !== t.key} className="space-y-5">
+              {(tab === t.key || opened.includes(t.key)) && panels[t.key]}
             </div>
-          )}
-        </section>
-        <section aria-labelledby="s-password">
-          <SectionRule id="s-password" title="Mật khẩu" />
-          <ChangePasswordForm />
-          {area !== 'admin' && (
-            <div className="mt-10">
-              <SectionRule title="Thông báo trên máy" />
-              <PushCard area={area} />
-            </div>
-          )}
-          <div className="mt-10">
-            <SectionRule title="Phiên đăng nhập" />
-            <p className="mb-3 max-w-md text-[13px] text-muted">
-              Dùng khi quên đăng xuất trên máy tính phòng máy hoặc máy dùng chung. Tất cả thiết bị, kể cả máy này, sẽ phải đăng nhập lại.
-            </p>
-            <Button variant="secondary" onClick={() => setConfirmAll(true)}>
-              Đăng xuất khỏi mọi thiết bị
-            </Button>
-          </div>
-        </section>
+          ))}
+        </div>
       </div>
+    </div>
+  );
+}
+
+function SecurityPanel({ area }: { area: Area }) {
+  const router = useRouter();
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <Box title="Thiết bị đang đăng nhập" description="Quên đăng xuất ở phòng máy thì đăng xuất máy đó tại đây. Máy bị đăng xuất sẽ thoát ra trong vòng 15 phút.">
+        <SessionsList />
+        <div className="mt-5 border-t border-ivory-200 pt-4">
+          <Button variant="ghost" className="-ml-3 text-critical" onClick={() => setConfirmAll(true)}>
+            Đăng xuất tất cả, kể cả máy này
+          </Button>
+        </div>
+      </Box>
+      <Box title="Đổi mật khẩu">
+        <ChangePasswordForm />
+      </Box>
+      {area !== 'student' && (
+        <Box title="Email đăng nhập">
+          <EmailForm />
+        </Box>
+      )}
       <ConfirmDialog
         open={confirmAll}
         onClose={() => setConfirmAll(false)}
         loading={busy}
         title="Đăng xuất khỏi mọi thiết bị?"
-        description="Mọi phiên đăng nhập của tài khoản này sẽ bị thu hồi."
+        description="Tất cả thiết bị, kể cả máy này, sẽ phải đăng nhập lại."
         confirmLabel="Đăng xuất tất cả"
         tone="danger"
         onConfirm={async () => {
@@ -206,6 +265,6 @@ export function AccountSettings({ area }: { area: 'teacher' | 'student' | 'admin
           }
         }}
       />
-    </div>
+    </>
   );
 }

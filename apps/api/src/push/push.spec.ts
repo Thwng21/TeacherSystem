@@ -3,13 +3,15 @@ import webpush from 'web-push';
 import type { PrismaService } from '../prisma/prisma.service';
 import { isPushEndpoint, PushService } from './push.module';
 
+type Prefs = { settings: { quiet: { on: boolean; from: string; to: string } } } | null;
+
 const device = (id: string) => {
   const e = createECDH('prime256v1');
   e.generateKeys();
   return { id, userId: 'u1', endpoint: `https://fcm.googleapis.com/fcm/send/${id}`, p256dh: e.getPublicKey().toString('base64url'), auth: randomBytes(16).toString('base64url') };
 };
 
-function fakePrisma(subs: ReturnType<typeof device>[]) {
+function fakePrisma(subs: ReturnType<typeof device>[], preferences: Prefs = null) {
   const settings = new Map<string, unknown>();
   const deleted: string[] = [];
   const touched: string[] = [];
@@ -19,7 +21,7 @@ function fakePrisma(subs: ReturnType<typeof device>[]) {
       createMany: async ({ data }: { data: { key: string; value: unknown }[] }) => data.forEach((d) => settings.has(d.key) || settings.set(d.key, d.value)),
     },
     pushSubscription: {
-      findMany: async () => subs,
+      findMany: async () => subs.map((s) => ({ ...s, user: { profile: { preferences } } })),
       deleteMany: async ({ where }: { where: { id: { in: string[] } } }) => deleted.push(...where.id.in),
       updateMany: async ({ where }: { where: { id: { in: string[] } } }) => touched.push(...where.id.in),
     },
@@ -62,6 +64,22 @@ describe('Thông báo đẩy', () => {
     const d = device('a');
     const r = webpush.generateRequestDetails({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } }, '{"title":"t"}', { vapidDetails: { subject: 'https://example.com', ...first } });
     expect(r.body?.length).toBeGreaterThan(50);
+  });
+
+  it('giờ yên lặng: không gửi, trừ khi người dùng tự bấm gửi thử; hết giờ lại gửi', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-27T15:30:00Z') }); // 22:30 giờ Việt Nam
+    try {
+      const f = fakePrisma([device('a')], { settings: { quiet: { on: true, from: '21:00', to: '06:00' } } });
+      const send = jest.spyOn(webpush, 'sendNotification').mockResolvedValue({ statusCode: 201, body: '', headers: {} });
+      const push = new PushService(f.prisma);
+      expect(await push.send(['u1'], { title: 't' })).toBe(0);
+      expect(send).not.toHaveBeenCalled();
+      expect(await push.send(['u1'], { title: 't' }, true)).toBe(1);
+      jest.setSystemTime(new Date('2026-12-27T23:00:00Z')); // 06:00
+      expect(await push.send(['u1'], { title: 't' })).toBe(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('không có máy nào thì không tạo khóa, không lỗi', async () => {

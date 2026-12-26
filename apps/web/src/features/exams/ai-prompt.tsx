@@ -92,7 +92,7 @@ export function NotesPicker({ className, compact, labels, hints }: { className?:
     <div className={cn('min-w-0', className)}>
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Chèn khung chú thích">
         <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-navy-800">
-          <MessageSquareText aria-hidden className="size-3.5 text-grape-600" /> Chèn khung chú thích:
+          <MessageSquareText aria-hidden className="size-3.5 text-navy-700" /> Chèn khung chú thích:
         </span>
         {(['section', 'question'] as Kind[]).map((k) => (
           <button
@@ -104,10 +104,10 @@ export function NotesPicker({ className, compact, labels, hints }: { className?:
             onClick={() => setNotes({ ...notes, [k]: !on(k) })}
             className={cn(
               'inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[12px] font-semibold transition-colors',
-              on(k) ? 'border-grape-600 bg-grape-600 text-white' : 'border-grape-600/30 bg-white text-grape-600 hover:bg-grape-100',
+              on(k) ? 'border-navy-700 bg-navy-700 text-white' : 'border-navy-700/30 bg-white text-navy-700 hover:bg-navy-100',
             )}
           >
-            <span aria-hidden className={cn('grid size-3.5 place-items-center rounded-[3px] border', on(k) ? 'border-white bg-white text-grape-600' : 'border-grape-600/50')}>
+            <span aria-hidden className={cn('grid size-3.5 place-items-center rounded-[3px] border', on(k) ? 'border-white bg-white text-navy-700' : 'border-navy-700/50')}>
               {on(k) && <Check className="size-3" strokeWidth={3} />}
             </span>
             {labels?.[k] ?? KIND[k].label}
@@ -118,7 +118,7 @@ export function NotesPicker({ className, compact, labels, hints }: { className?:
         .filter(on)
         .map((k) => (
           <label key={k} className="mt-1.5 flex items-center gap-2">
-            <span className="shrink-0 whitespace-nowrap text-[12px] font-medium text-grape-600">Khung {(labels?.[k] ?? KIND[k].label).toLowerCase()}:</span>
+            <span className="shrink-0 whitespace-nowrap text-[12px] font-medium text-navy-700">Khung {(labels?.[k] ?? KIND[k].label).toLowerCase()}:</span>
             <Input
               aria-label={`Nội dung khung chú thích ${(labels?.[k] ?? KIND[k].label).toLowerCase()}`}
               value={notes[KIND[k].what] ?? ''}
@@ -149,7 +149,7 @@ export function CopyPromptButton({ build, className, label = 'Prompt AI' }: { bu
         setTimeout(() => setDone(false), 1800);
       }}
       className={cn(
-        'inline-flex h-8 items-center gap-1.5 rounded-full border border-grape-600/30 bg-white px-2.5 text-[12.5px] font-semibold text-grape-600 shadow-sm transition-colors hover:bg-grape-100',
+        'inline-flex h-8 items-center gap-1.5 rounded-full border border-navy-700/30 bg-white px-2.5 text-[12.5px] font-semibold text-navy-700 shadow-sm transition-colors hover:bg-navy-100',
         className,
       )}
     >
@@ -168,9 +168,9 @@ export function AiPromptPanel({ build, title = 'Soạn đề bằng AI', note, c
   const [notes] = useNotesPref();
   const text = build(topic, notes);
   return (
-    <section className={cn('rounded-sm border border-grape-600/25 bg-grape-100/40 p-4', className)}>
+    <section className={cn('rounded-sm border border-navy-700/25 bg-navy-100/40 p-4', className)}>
       <div className="flex items-center gap-2">
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-grape-600 text-white">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-navy-100 text-navy-700">
           <Bot aria-hidden className="size-4" />
         </span>
         <h3 className="min-w-0 font-serif text-[15.5px] font-semibold text-navy-900">{title}</h3>

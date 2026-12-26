@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowUpDown, BookOpenText, Check, CircleCheckBig, Clock, Dices, Gamepad2, History, ListTodo, NotebookPen, Radio, Users, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import { arrangeSeats, CONDUCT_PRESETS, defaultSeating, GAME_TEMPLATE_INFO, isLiveTemplate } from '@teacheros/shared';
+import { arrangeSeats, CONDUCT_PRESETS, defaultSeating, GAME_TEMPLATE_INFO, isLiveTemplate, sameReason } from '@teacheros/shared';
 import { Button, buttonClass } from '@/components/ui/button';
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
+import { useReasons } from '@/features/settings/api';
 import { useGivePoints } from '@/features/conduct/conduct-page';
 import { useGames } from '@/features/games/api';
 import { LiveLaunchDialog } from '@/features/games/live-ui';
@@ -48,13 +49,11 @@ function useTicks(key: string) {
   return [ids, toggle] as const;
 }
 
-function Card({ id, title, icon: Icon, tint, aside, className, children }: { id: string; title: string; icon: LucideIcon; tint: string; aside?: ReactNode; className?: string; children: ReactNode }) {
+function Card({ id, title, icon: Icon, aside, className, children }: { id: string; title: string; icon: LucideIcon; aside?: ReactNode; className?: string; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-t`} className={cn('min-w-0 scroll-mt-32 rounded-sm border border-ivory-300 bg-white p-4', className)}>
+    <section id={id} aria-labelledby={`${id}-t`} className={cn('min-w-0 scroll-mt-32 rounded-sm border border-ivory-200 bg-white p-4', className)}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg text-white', tint)}>
-          <Icon aria-hidden className="size-4" />
-        </span>
+        <Icon aria-hidden className="size-5 shrink-0 text-navy-600" />
         <h2 id={`${id}-t`} className="font-serif text-[18px] font-semibold text-navy-900">
           {title}
         </h2>
@@ -128,7 +127,7 @@ function Header({ d, board, onFinish }: { d: JournalDetail; board?: LessonBoard;
 function Before({ d }: { d: JournalDetail }) {
   const p = d.previous;
   return (
-    <Card id="truoc" title="Tiết trước" icon={History} tint="bg-amber-600" className="order-1">
+    <Card id="truoc" title="Tiết trước" icon={History} className="order-1">
       {p ? (
         <div className="space-y-2 text-[14px]">
           <p>
@@ -170,14 +169,16 @@ function Before({ d }: { d: JournalDetail }) {
   );
 }
 
-const HOMEWORK = CONDUCT_PRESETS.find((p) => p.reason === 'Chưa làm bài tập')!;
+const NO_HOMEWORK = CONDUCT_PRESETS.find((p) => p.reason === 'Chưa làm bài tập')!;
 
 function Work({ d, work }: { d: JournalDetail; work: LessonBoard['work'] }) {
+  // Theo mức điểm thầy cô đặt trong Cài đặt
+  const HOMEWORK = useReasons().find((r) => sameReason(r.reason, NO_HOMEWORK.reason) && r.points < 0) ?? NO_HOMEWORK;
   const { give, pending } = useGivePoints(d.class.id);
   const [open, setOpen] = useState<string | null>(null);
   if (!work.length) return null;
   return (
-    <Card id="bai-tap" title="Bài đã giao" icon={ListTodo} tint="bg-sky-600" className="order-2">
+    <Card id="bai-tap" title="Bài đã giao" icon={ListTodo} className="order-2">
       <ul className="space-y-3">
         {work.map((w) => {
           const done = w.total - w.missing.length;
@@ -246,7 +247,6 @@ function ClassMap({ d, hands, onDirty }: { d: JournalDetail; hands: Map<string, 
       id="lop"
       title="Lớp học"
       icon={Users}
-      tint="bg-leaf-600"
       className="order-3"
       aside={
         plan &&
@@ -319,7 +319,7 @@ function Oral({ d, oral }: { d: JournalDetail; oral: LessonBoard['oral'] }) {
   const sp = new URLSearchParams({ classId: d.class.id, date: d.date, entry: d.id });
   if (d.topic) sp.set('lesson', d.topic);
   return (
-    <Card id="bai-cu" title="Kiểm tra bài cũ" icon={Dices} tint="bg-coral-600" className="order-4">
+    <Card id="bai-cu" title="Kiểm tra bài cũ" icon={Dices} className="order-4">
       {oral.length > 0 ? (
         <ul className="mb-3 flex flex-wrap gap-1.5">
           {oral.map((o) => (
@@ -347,7 +347,7 @@ function WarmUp({ d }: { d: JournalDetail }) {
     .map((g) => ({ g, mine: g.classes.some((c) => c.id === d.class.id) }))
     .sort((a, b) => Number(b.mine) - Number(a.mine) || b.g.updatedAt.localeCompare(a.g.updatedAt));
   return (
-    <Card id="khoi-dong" title="Trò chơi" icon={Gamepad2} tint="bg-grape-600" className="order-5">
+    <Card id="khoi-dong" title="Trò chơi" icon={Gamepad2} className="order-5">
       {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
       {q.isPending && <ListSkeleton rows={3} />}
       {q.isSuccess && !games.length && (
@@ -454,7 +454,6 @@ function Plan({ d, plan, done, toggle }: { d: JournalDetail; plan: ReturnType<ty
       id="giao-an"
       title="Bài dạy"
       icon={BookOpenText}
-      tint="bg-teal-600"
       className="order-6"
       aside={
         has && (

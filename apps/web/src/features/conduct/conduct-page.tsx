@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useMemo, useState, type FormEvent } from 'react';
 import { ArrowDownAZ, Check, ChevronLeft, ChevronRight, Download, History, Plus, Send, Sparkles, Undo2, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
-import { CONDUCT_MAX_POINTS, CONDUCT_PRESETS } from '@teacheros/shared';
+import { CONDUCT_MAX_POINTS, CONDUCT_PRESETS, sameReason } from '@teacheros/shared';
 import { Button, buttonClass } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
@@ -13,6 +13,7 @@ import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { errMsg } from '@/features/assignments/shared-ui';
 import { ClassGate, ClassSelect, useClassParam } from '@/features/class-tools/class-picker';
 import { addDays, dayMonth, dmy, dowShort, startOfWeek, todayYmd } from '@/features/schedule/week-utils';
+import { useReasons } from '@/features/settings/api';
 import { downloadFile } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { useAddConduct, useConduct, useConductWeek, useSendWeek, useStudentConduct, useUndoConduct, type AddConductInput, type ConductOverview, type ConductStudent } from './api';
@@ -135,7 +136,9 @@ function GiveTab({ d, classId }: { d: ConductOverview; classId: string }) {
   }, [d.students, sort]);
   const chosen = d.students.filter((s) => picked.has(s.id));
   const all = chosen.length === d.students.length;
-  const mine = d.reasons.filter((r) => !CONDUCT_PRESETS.some((p) => p.reason.toLowerCase() === r.reason.toLowerCase())).slice(0, 8);
+  const reasons = useReasons();
+  // Lý do ghi tay gần đây, chưa có trong danh sách ở Cài đặt
+  const mine = d.reasons.filter((r) => ![...reasons, ...CONDUCT_PRESETS].some((p) => sameReason(p.reason, r.reason))).slice(0, 8);
 
   const run = async (v: Omit<AddConductInput, 'studentIds'>) => {
     const who = all ? 'cả lớp' : chosen.length > 2 ? `${chosen.length} em` : chosen.map((s) => s.fullName).join(', ');
@@ -229,12 +232,15 @@ function GiveTab({ d, classId }: { d: ConductOverview; classId: string }) {
             {chosen.length <= 3 && <span className="text-muted">: {chosen.map((s) => s.fullName).join(', ')}</span>}
           </p>
           <div className="flex flex-wrap gap-1.5">
-            {[...CONDUCT_PRESETS.filter((p) => p.points > 0), ...mine.filter((p) => p.points > 0), ...CONDUCT_PRESETS.filter((p) => p.points < 0), ...mine.filter((p) => p.points < 0)].map((p) => (
+            {[...reasons.filter((p) => p.points > 0), ...mine.filter((p) => p.points > 0), ...reasons.filter((p) => p.points < 0), ...mine.filter((p) => p.points < 0)].map((p) => (
               <ReasonChip key={p.reason} reason={p.reason} points={p.points} disabled={pending} onClick={() => run({ points: p.points, reason: p.reason })} />
             ))}
             <Button variant="secondary" size="sm" className="h-9 rounded-full" aria-expanded={custom} onClick={() => setCustom(!custom)}>
               <Plus aria-hidden className="size-3.5" /> Lý do khác
             </Button>
+            <Link href="/teacher/settings?muc=day-hoc" className={buttonClass('ghost', 'sm', 'h-9')}>
+              Sửa danh sách
+            </Link>
           </div>
           {custom && (
             <div className="mt-3">

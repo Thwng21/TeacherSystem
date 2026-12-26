@@ -101,7 +101,7 @@ export function SeatGrid({
   const board = (
     <div className={cn('flex items-center gap-3', flipped ? 'mt-4' : 'mb-4')}>
       {deskSide === 'left' && <Desk />}
-      <div className="flex h-8 flex-1 items-center justify-center rounded-xs bg-chalk-800 text-[13px] font-medium text-ivory-50">Bảng</div>
+      <div className="flex h-8 flex-1 items-center justify-center rounded-xs bg-navy-800 text-[13px] font-medium text-ivory-50">Bảng</div>
       {deskSide !== 'left' && <Desk center={deskSide === 'center'} />}
     </div>
   );
@@ -190,5 +190,5 @@ export function SeatGrid({
 }
 
 function Desk({ center }: { center?: boolean }) {
-  return <div className={cn('flex h-8 w-28 shrink-0 items-center justify-center rounded-xs border border-amber-600/40 bg-amber-100 text-[12.5px] font-medium text-amber-600', center && 'order-first mx-auto')}>Bàn giáo viên</div>;
+  return <div className={cn('flex h-8 w-28 shrink-0 items-center justify-center rounded-xs border border-ivory-300 bg-ivory-100 text-[12.5px] font-medium text-muted', center && 'order-first mx-auto')}>Bàn giáo viên</div>;
 }

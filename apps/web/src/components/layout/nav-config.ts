@@ -35,20 +35,14 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-/** Màu nhấn của biểu tượng trong menu (khớp token trong globals.css). */
-export type NavTint = 'sun' | 'sky' | 'coral' | 'leaf' | 'grape' | 'teal' | 'rose' | 'amber' | 'ivory';
-
 export interface NavItem {
   label: string;
   href: string;
   icon: LucideIcon;
-  tint?: NavTint;
   /** Có giá trị = phân hệ chưa dùng được, hiển thị "Sắp có", không bấm được. */
   phase?: number;
   /** Khớp chính xác đường dẫn (cho trang tổng quan). */
   exact?: boolean;
-  /** Nhãn nhỏ nổi bật, ví dụ "Mới" */
-  badge?: string;
 }
 
 export interface NavGroup {
@@ -57,74 +51,74 @@ export interface NavGroup {
 }
 
 export const TEACHER_NAV: NavGroup[] = [
-  { items: [{ label: 'Tổng quan', href: '/teacher', icon: LayoutDashboard, exact: true, tint: 'sun' }] },
+  { items: [{ label: 'Tổng quan', href: '/teacher', icon: LayoutDashboard, exact: true }] },
   {
     label: 'Chuẩn bị bài dạy',
     items: [
-      { label: 'Thời khóa biểu', href: '/teacher/schedule', icon: CalendarDays, tint: 'sky' },
-      { label: 'Phân phối chương trình', href: '/teacher/curriculum', icon: BookMarked, tint: 'teal' },
-      { label: 'Giáo án', href: '/teacher/lesson-plans', icon: BookOpenText, tint: 'leaf' },
-      { label: 'Tạo đề', href: '/teacher/exams', icon: FilePenLine, tint: 'rose' },
-      { label: 'Ngân hàng câu hỏi', href: '/teacher/question-bank', icon: Library, tint: 'leaf' },
+      { label: 'Thời khóa biểu', href: '/teacher/schedule', icon: CalendarDays },
+      { label: 'Phân phối chương trình', href: '/teacher/curriculum', icon: BookMarked },
+      { label: 'Giáo án', href: '/teacher/lesson-plans', icon: BookOpenText },
+      { label: 'Tạo đề', href: '/teacher/exams', icon: FilePenLine },
+      { label: 'Ngân hàng câu hỏi', href: '/teacher/question-bank', icon: Library },
     ],
   },
   {
     label: 'Lớp học',
     items: [
-      { label: 'Vào tiết', href: '/teacher/lesson', icon: Presentation, tint: 'coral', badge: 'Mới' },
-      { label: 'Lớp học', href: '/teacher/classes', icon: GraduationCap, tint: 'amber' },
-      { label: 'Học sinh', href: '/teacher/students', icon: Users, tint: 'rose' },
-      { label: 'In giấy tờ', href: '/teacher/papers', icon: ScrollText, tint: 'teal', badge: 'Mới' },
-      { label: 'Bài tập và kiểm tra', href: '/teacher/assignments', icon: FileQuestion, tint: 'coral', badge: 'Mới' },
-      { label: 'Trò chơi học tập', href: '/teacher/games', icon: Gamepad2, tint: 'grape' },
-      { label: 'Điểm danh', href: '/teacher/attendance', icon: ClipboardCheck, tint: 'leaf' },
-      { label: 'Sơ đồ chỗ ngồi', href: '/teacher/seating', icon: Armchair, tint: 'amber' },
-      { label: 'Nề nếp, khen thưởng', href: '/teacher/conduct', icon: Star, tint: 'sun' },
-      { label: 'Nhật ký tiết dạy', href: '/teacher/journal', icon: NotebookPen, tint: 'sky' },
+      { label: 'Vào tiết', href: '/teacher/lesson', icon: Presentation },
+      { label: 'Lớp học', href: '/teacher/classes', icon: GraduationCap },
+      { label: 'Học sinh', href: '/teacher/students', icon: Users },
+      { label: 'In giấy tờ', href: '/teacher/papers', icon: ScrollText },
+      { label: 'Bài tập và kiểm tra', href: '/teacher/assignments', icon: FileQuestion },
+      { label: 'Trò chơi học tập', href: '/teacher/games', icon: Gamepad2 },
+      { label: 'Điểm danh', href: '/teacher/attendance', icon: ClipboardCheck },
+      { label: 'Sơ đồ chỗ ngồi', href: '/teacher/seating', icon: Armchair },
+      { label: 'Nề nếp, khen thưởng', href: '/teacher/conduct', icon: Star },
+      { label: 'Nhật ký tiết dạy', href: '/teacher/journal', icon: NotebookPen },
     ],
   },
   {
     label: 'Liên lạc',
     items: [
-      { label: 'Hỏi đáp', href: '/teacher/questions', icon: MessagesSquare, tint: 'coral' },
-      { label: 'Phụ huynh', href: '/teacher/parents', icon: HeartHandshake, tint: 'rose' },
-      { label: 'Chia sẻ đồng nghiệp', href: '/teacher/shared', icon: Share2, tint: 'grape' },
-      { label: 'Thông báo', href: '/teacher/notifications', icon: Bell, tint: 'teal' },
+      { label: 'Hỏi đáp', href: '/teacher/questions', icon: MessagesSquare },
+      { label: 'Phụ huynh', href: '/teacher/parents', icon: HeartHandshake },
+      { label: 'Chia sẻ đồng nghiệp', href: '/teacher/shared', icon: Share2 },
+      { label: 'Thông báo', href: '/teacher/notifications', icon: Bell },
     ],
   },
   {
     label: 'Học liệu',
     items: [
-      { label: 'Kho học liệu', href: '/teacher/library', icon: FolderOpen, tint: 'amber', badge: 'Mới' },
-      { label: 'Phòng thực hành', href: '/teacher/scratch', icon: Puzzle, tint: 'coral', badge: 'Mới' },
+      { label: 'Kho học liệu', href: '/teacher/library', icon: FolderOpen },
+      { label: 'Phòng thực hành', href: '/teacher/scratch', icon: Puzzle },
     ],
   },
   {
     label: 'Đánh giá',
     items: [
-      { label: 'Phân tích', href: '/teacher/analytics', icon: BarChart3, tint: 'sky', badge: 'Mới' },
-      { label: 'Trợ lý AI', href: '/teacher/ai', icon: Sparkles, tint: 'grape', badge: 'Mới' },
+      { label: 'Phân tích', href: '/teacher/analytics', icon: BarChart3 },
+      { label: 'Trợ lý AI', href: '/teacher/ai', icon: Sparkles },
     ],
   },
-  { items: [{ label: 'Cài đặt', href: '/teacher/settings', icon: Settings, tint: 'ivory' }] },
+  { items: [{ label: 'Cài đặt', href: '/teacher/settings', icon: Settings }] },
 ];
 
 export const STUDENT_NAV: NavGroup[] = [
   {
     items: [
-      { label: 'Tổng quan', href: '/student', icon: LayoutDashboard, exact: true, tint: 'sun' },
-      { label: 'Lịch học', href: '/student/schedule', icon: CalendarRange, tint: 'sky' },
-      { label: 'Bài tập', href: '/student/assignments', icon: FileQuestion, tint: 'coral' },
-      { label: 'Điểm của em', href: '/student/grades', icon: Trophy, tint: 'sun' },
-      { label: 'Khen thưởng', href: '/student/conduct', icon: Star, tint: 'sun' },
-      { label: 'Thực hành', href: '/student/scratch', icon: Puzzle, tint: 'teal' },
-      { label: 'Trò chơi học tập', href: '/student/games', icon: Gamepad2, tint: 'grape' },
-      { label: 'Điểm danh', href: '/student/attendance', icon: ClipboardCheck, tint: 'leaf' },
-      { label: 'Tài liệu', href: '/student/library', icon: FolderOpen, tint: 'amber' },
-      { label: 'Thông báo', href: '/student/notifications', icon: Bell, tint: 'teal' },
+      { label: 'Tổng quan', href: '/student', icon: LayoutDashboard, exact: true },
+      { label: 'Lịch học', href: '/student/schedule', icon: CalendarRange },
+      { label: 'Bài tập', href: '/student/assignments', icon: FileQuestion },
+      { label: 'Điểm của em', href: '/student/grades', icon: Trophy },
+      { label: 'Khen thưởng', href: '/student/conduct', icon: Star },
+      { label: 'Thực hành', href: '/student/scratch', icon: Puzzle },
+      { label: 'Trò chơi học tập', href: '/student/games', icon: Gamepad2 },
+      { label: 'Điểm danh', href: '/student/attendance', icon: ClipboardCheck },
+      { label: 'Tài liệu', href: '/student/library', icon: FolderOpen },
+      { label: 'Thông báo', href: '/student/notifications', icon: Bell },
     ],
   },
-  { items: [{ label: 'Tài khoản', href: '/student/settings', icon: Settings, tint: 'ivory' }] },
+  { items: [{ label: 'Tài khoản', href: '/student/settings', icon: Settings }] },
 ];
 
 export const OFFICE_NAV: NavGroup[] = [
@@ -159,13 +153,13 @@ export const OFFICE_NAV: NavGroup[] = [
 export const ADMIN_NAV: NavGroup[] = [
   {
     items: [
-      { label: 'Tài khoản', href: '/admin', icon: Users, exact: true, tint: 'rose' },
-      { label: 'Tổng quan & dung lượng', href: '/admin/overview', icon: LayoutDashboard, tint: 'teal' },
-      { label: 'Nội dung', href: '/admin/content', icon: FolderOpen, tint: 'grape' },
-      { label: 'Sao lưu & kho tệp', href: '/admin/backup', icon: DatabaseBackup, tint: 'leaf', badge: 'Mới' },
-      { label: 'Năm học & trường', href: '/admin/academic-years', icon: CalendarDays, tint: 'sky' },
-      { label: 'Nhật ký hoạt động', href: '/admin/audit', icon: ScrollText, tint: 'amber' },
+      { label: 'Tài khoản', href: '/admin', icon: Users, exact: true },
+      { label: 'Tổng quan & dung lượng', href: '/admin/overview', icon: LayoutDashboard },
+      { label: 'Nội dung', href: '/admin/content', icon: FolderOpen },
+      { label: 'Sao lưu & kho tệp', href: '/admin/backup', icon: DatabaseBackup },
+      { label: 'Năm học & trường', href: '/admin/academic-years', icon: CalendarDays },
+      { label: 'Nhật ký hoạt động', href: '/admin/audit', icon: ScrollText },
     ],
   },
-  { items: [{ label: 'Cài đặt', href: '/admin/settings', icon: Settings, tint: 'ivory' }] },
+  { items: [{ label: 'Cài đặt', href: '/admin/settings', icon: Settings }] },
 ];

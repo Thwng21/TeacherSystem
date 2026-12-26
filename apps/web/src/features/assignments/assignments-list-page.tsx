@@ -131,11 +131,9 @@ export function AssignmentsListPage() {
 
   return (
     <div>
-      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-7 text-ivory-50 sm:px-8">
-        <div aria-hidden className="absolute -right-6 -top-8 hidden size-44 rounded-full bg-coral-600/20 sm:block" />
-        <div aria-hidden className="absolute bottom-0 right-24 hidden h-2 w-24 rounded-full bg-ivory-50/40 sm:block" />
+      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-6 text-ivory-50 sm:px-8">
         <div className="relative max-w-2xl">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-sun-500">Đánh giá thường xuyên · định kỳ</p>
+          <p className="text-[13px] text-navy-300">Đánh giá thường xuyên · định kỳ</p>
           <h1 className="mt-2 font-serif text-[28px] font-semibold leading-9 sm:text-[32px]">Bài tập và kiểm tra</h1>
           <p className="mt-2 text-[14.5px] leading-6 text-ivory-50/80">
             Bài trên giấy: nhập điểm và trả bài để học sinh tự tra điểm bằng tài khoản. Bài trực tuyến: học sinh làm trên máy, hệ thống tự chấm và lưu bài. Mọi điểm gom về
@@ -156,7 +154,7 @@ export function AssignmentsListPage() {
             >
               <Laptop aria-hidden className="size-4" /> Bài làm trực tuyến
             </button>
-            <Link href="/teacher/oral-check" className="inline-flex items-center gap-2 rounded-sm bg-coral-600 px-4 py-2 text-[14px] font-semibold text-white shadow-sm hover:brightness-110">
+            <Link href="/teacher/oral-check" className="inline-flex items-center gap-2 rounded-sm border border-ivory-50/30 px-4 py-2 text-[14px] font-medium hover:bg-ivory-50/10">
               <Dices aria-hidden className="size-4" /> Kiểm tra bài cũ
             </Link>
             <Link href="/teacher/assignments/gradebook" className="inline-flex items-center gap-2 rounded-sm border border-ivory-50/30 px-4 py-2 text-[14px] font-medium hover:bg-ivory-50/10">
@@ -170,13 +168,13 @@ export function AssignmentsListPage() {
         <SectionRule id="how" title="Quy trình trả bài kiểm tra giấy" />
         <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {[
-            { n: 1, t: 'Tạo bài & giao lớp', d: 'Chọn lớp làm bài, loại đánh giá (TX/GK/CK).', c: 'bg-sky-100 text-sky-600' },
-            { n: 2, t: 'Nhập điểm', d: 'Gõ hoặc dán cả cột điểm từ Excel; đánh dấu vắng, ghi nhận xét.', c: 'bg-amber-100 text-amber-600' },
-            { n: 3, t: 'Trả bài', d: 'Bấm “Trả bài” để công bố. Có thể thu hồi để sửa.', c: 'bg-coral-100 text-coral-600' },
-            { n: 4, t: 'Học sinh tra điểm', d: 'Đăng nhập bằng mã học sinh + mật khẩu → mục “Điểm của em”.', c: 'bg-leaf-100 text-leaf-600' },
+            { n: 1, t: 'Tạo bài & giao lớp', d: 'Chọn lớp làm bài, loại đánh giá (TX/GK/CK).' },
+            { n: 2, t: 'Nhập điểm', d: 'Gõ hoặc dán cả cột điểm từ Excel; đánh dấu vắng, ghi nhận xét.' },
+            { n: 3, t: 'Trả bài', d: 'Bấm “Trả bài” để công bố. Có thể thu hồi để sửa.' },
+            { n: 4, t: 'Học sinh tra điểm', d: 'Đăng nhập bằng mã học sinh + mật khẩu → mục “Điểm của em”.' },
           ].map((s) => (
             <li key={s.n} className="flex gap-3 rounded-sm border border-ivory-300 bg-white p-4">
-              <span className={cn('grid size-9 shrink-0 place-items-center rounded-full font-serif text-[17px] font-bold', s.c)}>{s.n}</span>
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-navy-100 font-serif text-[17px] font-bold text-navy-700">{s.n}</span>
               <span className="min-w-0">
                 <span className="block font-medium text-ink">{s.t}</span>
                 <span className="block text-[12.5px] leading-5 text-muted">{s.d}</span>

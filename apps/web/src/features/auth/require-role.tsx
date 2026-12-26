@@ -27,7 +27,7 @@ export function RequireRole({ roles, children }: { roles: RoleCode[]; children: 
 
 export function FullPageLoader() {
   return (
-    <div className="grid min-h-dvh place-items-center bg-[radial-gradient(ellipse_at_center,#ffffff_0%,var(--color-ivory-50)_55%,var(--color-brand-100)_100%)]">
+    <div className="grid min-h-dvh place-items-center bg-ivory-50">
       <LogoLoader label="Đang mở góc dạy học" />
     </div>
   );

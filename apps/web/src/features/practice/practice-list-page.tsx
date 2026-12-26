@@ -77,10 +77,9 @@ export function PracticeListPage() {
 
   return (
     <div>
-      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-7 text-ivory-50 sm:px-8">
-        <div aria-hidden className="absolute -right-6 -top-8 hidden size-44 rounded-full bg-coral-600/20 sm:block" />
+      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-6 text-ivory-50 sm:px-8">
         <div className="relative max-w-2xl">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-sun-500">Word · Excel · PowerPoint · Scratch · Python</p>
+          <p className="text-[13px] text-navy-300">Word · Excel · PowerPoint · Scratch · Python</p>
           <h1 className="mt-2 font-serif text-[28px] font-semibold leading-9 sm:text-[32px]">Phòng thực hành</h1>
           <p className="mt-2 text-[14.5px] leading-6 text-ivory-50/80">
             Mỗi bài trong SGK đã có sẵn phiếu thực hành: nhiệm vụ từ dễ đến khó, từng bước làm, việc thầy cần chuẩn bị và rubric 10 điểm. Đến tiết, thầy chỉ cần bấm “Giao ngay” — học
@@ -110,7 +109,7 @@ export function PracticeListPage() {
               <li key={p.id} className="flex min-w-0 items-stretch rounded-sm border border-ivory-300 bg-white transition-shadow hover:shadow-paper">
                 <span className="w-1.5 shrink-0 rounded-l-sm bg-coral-600" aria-hidden />
                 <Link href={`/teacher/scratch/${p.id}`} className="flex min-w-0 flex-1 gap-3 p-4">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-coral-100 text-coral-600">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-navy-100 text-navy-700">
                     <Puzzle aria-hidden className="size-5" />
                   </span>
                   <span className="min-w-0 flex-1">

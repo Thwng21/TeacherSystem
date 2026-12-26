@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   ServiceUnavailableException,
@@ -12,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { RoleCode } from '@prisma/client';
-import type { AuthResponse, RegistrationInfo, SessionUser } from '@teacheros/shared';
+import { settingsOf, type AuthResponse, type RegistrationInfo, type SessionUser } from '@teacheros/shared';
 import { schoolNameOf } from '../common/school-name';
 import { AuditService } from '../audit/audit.service';
 import { RequestMeta } from '../common/types/auth-user';
@@ -344,6 +345,35 @@ export class AuthService {
     });
   }
 
+  /** Các thiết bị đang đăng nhập. Mỗi lần đăng nhập là một family; token còn hiệu lực là lần dùng gần nhất. */
+  async listSessions(userId: string, rawToken: string | undefined) {
+    const active = await this.prisma.refreshToken.findMany({
+      where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+      distinct: ['familyId'],
+      take: 50,
+      select: { familyId: true, tokenHash: true, userAgent: true, createdAt: true },
+    });
+    const hash = rawToken ? TokenService.hash(rawToken) : null;
+    return active
+      .map((s) => ({ id: s.familyId, current: s.tokenHash === hash, userAgent: s.userAgent, lastUsedAt: s.createdAt }))
+      .sort((a, b) => Number(b.current) - Number(a.current));
+  }
+
+  async revokeSession(userId: string, familyId: string): Promise<void> {
+    const r = await this.prisma.refreshToken.updateMany({ where: { userId, familyId, revokedAt: null }, data: { revokedAt: new Date() } });
+    if (!r.count) throw new NotFoundException('Thiết bị này đã đăng xuất rồi');
+  }
+
+  /** Đăng xuất mọi thiết bị trừ máy đang dùng. */
+  async revokeOtherSessions(userId: string, rawToken: string | undefined): Promise<{ count: number }> {
+    const mine = rawToken ? await this.prisma.refreshToken.findFirst({ where: { tokenHash: TokenService.hash(rawToken), userId }, select: { familyId: true } }) : null;
+    if (!mine) throw new BadRequestException('Không nhận ra máy đang dùng. Hãy tải lại trang rồi thử lại.');
+    const others = await this.prisma.refreshToken.findMany({ where: { userId, revokedAt: null, expiresAt: { gt: new Date() }, familyId: { not: mine.familyId } }, distinct: ['familyId'], select: { familyId: true } });
+    await this.prisma.refreshToken.updateMany({ where: { userId, revokedAt: null, familyId: { not: mine.familyId } }, data: { revokedAt: new Date() } });
+    return { count: others.length };
+  }
+
   async revokeAllSessions(userId: string): Promise<void> {
     await this.prisma.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
   }
@@ -431,6 +461,7 @@ export class AuthService {
     if (!user) throw new NotFoundException('Không tìm thấy tài khoản');
     const teacher = user.teacher && !user.teacher.deletedAt ? user.teacher : null;
     const student = user.student && !user.student.deletedAt ? user.student : null;
+    const settings = settingsOf(user.profile?.preferences);
     return {
       id: user.id,
       email: user.email,
@@ -441,6 +472,7 @@ export class AuthService {
       displayName: user.profile?.displayName ?? null,
       title: user.profile?.title ?? null,
       schoolName: teacher ? schoolNameOf(user.profile?.preferences) : '',
+      ...(teacher ? { startPage: settings.startPage, hiddenNav: settings.hiddenNav } : {}),
       avatarUrl: user.profile?.avatarUrl ?? null,
       teacherId: teacher?.id ?? null,
       studentId: student?.id ?? null,

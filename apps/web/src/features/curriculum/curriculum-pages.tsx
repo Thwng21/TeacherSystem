@@ -75,7 +75,7 @@ export function CurriculumListPage() {
           {q.data.map((c) => (
             <li key={c.id} className="flex flex-col rounded-sm border border-ivory-300 bg-white p-4 shadow-paper">
               <div className="flex items-start gap-3">
-                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-teal-600 font-serif text-[18px] font-bold text-white">{c.gradeLevel}</span>
+                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-navy-100 font-serif text-[18px] font-bold text-navy-700">{c.gradeLevel}</span>
                 <div className="min-w-0 flex-1">
                   <Link href={`/teacher/curriculum/${c.id}`} className="break-words font-serif text-[19px] font-semibold leading-6 text-navy-900 hover:underline">
                     {c.name}

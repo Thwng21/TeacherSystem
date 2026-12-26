@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, Global, HttpCode, Injectable, Logger, Module, Param, ParseUUIDPipe, Post, ServiceUnavailableException } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsOptional, IsString, IsUrl, Matches, MaxLength } from 'class-validator';
+import { inQuiet, settingsOf } from '@teacheros/shared';
 import webpush from 'web-push';
 import { CurrentUser } from '../common/decorators';
 import type { AuthUser } from '../common/types/auth-user';
@@ -41,6 +42,10 @@ export class SubscribeDto {
   @MaxLength(120)
   device?: string;
 }
+
+const vnTime = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+/** Người này đang trong giờ yên lặng tự đặt */
+export const quietNow = (preferences: unknown) => inQuiet(settingsOf(preferences).quiet, vnTime());
 
 export interface PushMessage {
   title: string;
@@ -99,15 +104,16 @@ export class PushService {
   }
 
   async test(user: AuthUser) {
-    const sent = await this.send([user.id], { title: 'Thông báo đã hoạt động', body: 'Từ giờ thầy cô và các em sẽ nhận thông báo ngay trên máy này.', link: '/', tag: 'test' });
+    const sent = await this.send([user.id], { title: 'Thông báo đã hoạt động', body: 'Từ giờ thầy cô và các em sẽ nhận thông báo ngay trên máy này.', link: '/', tag: 'test' }, true);
     if (!sent) throw new ServiceUnavailableException('Chưa gửi được tới máy nào. Hãy tắt rồi bật lại thông báo trên máy này.');
     return { sent };
   }
 
-  /** Gửi tới mọi máy đã bật của những người này. Không ném lỗi; máy đã gỡ được xóa khỏi danh sách. */
-  async send(userIds: string[], msg: PushMessage): Promise<number> {
+  /** Gửi tới mọi máy đã bật của những người này, trừ người đang trong giờ yên lặng. Không ném lỗi; máy đã gỡ được xóa khỏi danh sách. */
+  async send(userIds: string[], msg: PushMessage, evenQuiet = false): Promise<number> {
     try {
-      const subs = await this.prisma.pushSubscription.findMany({ where: { userId: { in: userIds } } });
+      const all = await this.prisma.pushSubscription.findMany({ where: { userId: { in: userIds } }, include: { user: { select: { profile: { select: { preferences: true } } } } } });
+      const subs = evenQuiet ? all : all.filter((s) => !quietNow(s.user.profile?.preferences));
       if (!subs.length) return 0;
       const keys = await this.vapid();
       const payload = JSON.stringify({ title: msg.title.slice(0, 120), body: msg.body?.slice(0, 300) ?? '', link: msg.link ?? '/', tag: msg.tag });

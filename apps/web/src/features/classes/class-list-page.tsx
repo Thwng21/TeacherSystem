@@ -90,7 +90,7 @@ export function ClassListPage() {
 
         {byGrade.map(([grade, list]) => (
           <section key={grade} aria-labelledby={`grade-${grade}`} className="mb-8 grid gap-x-8 md:grid-cols-[120px_1fr]">
-            <h2 id={`grade-${grade}`} className="mb-2 border-b border-navy-900 pb-1 font-serif text-[20px] font-semibold text-navy-900 md:mb-0 md:border-b-0 md:border-r md:pb-0 md:pr-4 md:text-right">
+            <h2 id={`grade-${grade}`} className="mb-2 border-b border-navy-900 pb-1 font-serif text-[20px] font-semibold text-navy-900 md:mb-0 md:border-b-0 md:pb-0 md:pt-3.5 md:pr-4 ">
               Khối {grade}
             </h2>
             <ul className="border-t border-ivory-300 md:border-t-0">
@@ -102,13 +102,13 @@ export function ClassListPage() {
                   >
                     <span className="min-w-0">
                       <span className="block break-words font-serif text-[20px] font-semibold leading-7 text-navy-900 group-hover:underline">{c.name}</span>
-                      <span className="mt-0.5 inline-block rounded-full bg-sky-100 px-2 text-[11px] font-semibold text-sky-600">{c.term?.name ?? 'Cả năm học'}</span>
+                      <span className="mt-0.5 inline-block rounded-full bg-ivory-200 px-2 text-[11.5px] font-medium text-muted">{c.term?.name ?? 'Cả năm học'}</span>
                     </span>
                     <span className="col-span-2 row-start-2 min-w-0 text-[13px] text-muted sm:col-span-1 sm:row-start-auto">
                       <span className="block truncate">{c.teachers.map((t) => t.name).join(', ') || 'Chưa phân công giáo viên'}</span>
                       {c.room && <span className="block truncate text-subtle">{c.room}</span>}
                     </span>
-                    <span className="tabular col-start-2 row-start-1 whitespace-nowrap text-right text-ink sm:col-start-auto">
+                    <span className="tabular col-start-2 row-start-1 whitespace-nowrap text-right text-ink sm:col-start-auto sm:row-start-auto">
                       {c.studentCount}
                       <span className="text-[13px] text-subtle"> học sinh</span>
                     </span>

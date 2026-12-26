@@ -2,7 +2,7 @@
 
 /*
  * TeacherOS Design Tokens — xem docs/DESIGN_SYSTEM.md
- * "Academic Editorial Workspace": navy học thuật, nền ngà ấm, đường kẻ mảnh thay cho hộp.
+ * Navy là màu chính trên nền xám rất nhạt. Màu khác chỉ dùng khi mang nghĩa (có mặt, vắng, cảnh báo, phân biệt lớp).
  */
 @theme {
   --color-navy-950: #0b1626;
@@ -13,14 +13,14 @@
   --color-navy-300: #9fb0cb;
   --color-navy-100: #e3e8f0;
 
-  --color-ivory-50: #fcfaf5;
-  --color-ivory-100: #f6f1e7;
-  --color-ivory-200: #ece4d3;
-  --color-ivory-300: #dcd0b8;
+  --color-ivory-50: #f8f9fb;
+  --color-ivory-100: #f1f3f6;
+  --color-ivory-200: #e5e8ed;
+  --color-ivory-300: #d1d6de;
 
   --color-ink: #1c2433;
   --color-muted: #4d5869;
-  --color-subtle: #6b7586;
+  --color-subtle: #626c7c;
 
   --color-positive: #25685f;
   --color-positive-soft: #e5f0ee;
@@ -29,11 +29,11 @@
   --color-critical: #a23a33;
   --color-critical-soft: #f8e5e2;
 
-  /* Màu sư phạm — dùng làm điểm nhấn (lớp học, mẫu trò chơi, biểu tượng), không làm nền lớn */
-  --color-chalk-900: #1f3d34; /* bảng đen xanh */
-  --color-chalk-800: #285046;
-  --color-chalk-700: #2f6153;
-  --color-chalk-100: #e3efe9;
+  /* Màu phân biệt, đã giảm độ gắt. Bản tươi cho trò chơi nằm trong .vivid */
+  --color-chalk-900: #24433b; /* bảng đen xanh */
+  --color-chalk-800: #33524a;
+  --color-chalk-700: #446459;
+  --color-chalk-100: #edf1ef;
   /* Màu thương hiệu lấy từ logo Thầy Thương */
   --color-brand-900: #0f2470;
   --color-brand-700: #1a37a8;
@@ -41,7 +41,39 @@
   --color-brand-100: #e4e9fb;
   --color-cyan-500: #0fb3d3;
   --color-cyan-100: #dcf5fa;
-  --color-sun-500: #f2b632; /* phấn vàng */
+  --color-sun-500: #e6b142; /* phấn vàng */
+  --color-sun-100: #faf5e6;
+  --color-sky-600: #3b6ea3;
+  --color-sky-100: #ebf1f7;
+  --color-coral-600: #b5543f;
+  --color-coral-100: #f8edea;
+  --color-leaf-600: #3f7a55;
+  --color-leaf-100: #ebf3ee;
+  --color-grape-600: #625f93;
+  --color-grape-100: #f0f0f6;
+  --color-teal-600: #3b7379;
+  --color-teal-100: #ebf2f3;
+  --color-rose-600: #95566c;
+  --color-rose-100: #f6eef1;
+  --color-amber-600: #8f6420;
+  --color-amber-100: #f7f1e5;
+
+  --font-sans: var(--font-be-vietnam), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), 'Georgia', serif;
+
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+
+  --shadow-paper: 0 1px 2px rgb(18 33 58 / 0.05), 0 8px 24px -12px rgb(18 33 58 / 0.16);
+}
+
+/* Trò chơi, thi đấu, quay tên: giữ màu tươi để học sinh dễ phân biệt */
+.vivid {
+  --color-chalk-900: #1f3d34;
+  --color-chalk-800: #285046;
+  --color-chalk-700: #2f6153;
+  --color-chalk-100: #e3efe9;
+  --color-sun-500: #f2b632;
   --color-sun-100: #fdf3d7;
   --color-sky-600: #2f74b5;
   --color-sky-100: #e2eef9;
@@ -57,14 +89,6 @@
   --color-rose-100: #f9e3ea;
   --color-amber-600: #b7791f;
   --color-amber-100: #fbefd9;
-
-  --font-sans: var(--font-be-vietnam), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-source-serif), 'Georgia', serif;
-
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-
-  --shadow-paper: 0 1px 0 #ece4d3, 0 8px 24px -12px rgb(18 33 58 / 0.18);
 }
 
 @layer base {
@@ -132,18 +156,16 @@
   );
 }
 
-/* Nền bảng phấn: lưới chấm mảnh như bảng ô ly */
+/* Khối đầu trang: một màu navy, không họa tiết */
 @utility chalkboard {
-  background-color: var(--color-chalk-900);
-  background-image: radial-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px);
-  background-size: 18px 18px;
+  background-color: var(--color-navy-900);
 }
 
 /* Giấy ô ly cho vùng làm việc */
 @utility grid-paper {
   background-image:
-    linear-gradient(to right, rgb(220 208 184 / 0.35) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(220 208 184 / 0.35) 1px, transparent 1px);
+    linear-gradient(to right, rgb(209 214 222 / 0.4) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(209 214 222 / 0.4) 1px, transparent 1px);
   background-size: 24px 24px;
 }
 

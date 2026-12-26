@@ -14,7 +14,7 @@ export function StudentConductPage() {
   const next = d.badges.filter((b) => !b.earned && b.value > 0).sort((a, b) => b.value / b.goal - a.value / a.goal)[0];
   return (
     <div>
-      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-7 text-ivory-50 sm:px-8">
+      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-6 text-ivory-50 sm:px-8">
         <h1 className="font-serif text-[28px] font-semibold leading-9">Khen thưởng của em</h1>
         <div className="mt-4 flex flex-wrap items-end gap-x-8 gap-y-4">
           <p>

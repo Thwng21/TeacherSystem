@@ -1,8 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsEmail, IsEnum, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsEnum, IsIn, IsObject, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
 import { RoleCode, UserStatus } from '@prisma/client';
-import { PASSWORD_PATTERN, PASSWORD_RULE_MESSAGE } from '@teacheros/shared';
+import { PASSWORD_PATTERN, PASSWORD_RULE_MESSAGE, REASONS_MAX } from '@teacheros/shared';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 
 const trimName = ({ value }: { value: unknown }) =>
@@ -72,6 +72,46 @@ export class UpdateUserStatusDto {
   @ApiProperty({ enum: ['ACTIVE', 'INACTIVE'] })
   @IsIn(['ACTIVE', 'INACTIVE'])
   status: 'ACTIVE' | 'INACTIVE';
+}
+
+/** Chỉ các mục được gửi mới thay đổi; giá trị được làm sạch bằng normalizeSettings. */
+export class UpdateSettingsDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  startPage?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(40)
+  hiddenNav?: unknown[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(REASONS_MAX)
+  reasons?: unknown[];
+
+  @IsOptional()
+  @IsBoolean()
+  helpOpen?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  muted?: unknown[];
+
+  @IsOptional()
+  @IsObject()
+  quiet?: Record<string, unknown>;
+
+  @IsOptional()
+  @IsBoolean()
+  phoneToParents?: boolean;
+
+  @ApiPropertyOptional({ description: 'Số điện thoại; chuỗi rỗng = xóa' })
+  @IsOptional()
+  @Matches(/^([0-9 +().-]{8,20})?$/, { message: 'Số điện thoại không hợp lệ' })
+  phone?: string;
 }
 
 export class UpdateMyProfileDto {

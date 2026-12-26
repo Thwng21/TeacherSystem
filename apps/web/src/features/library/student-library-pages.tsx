@@ -12,16 +12,15 @@ import { downloadFile } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { dateTime } from '@/lib/format';
 import { useStudentLibItem, useStudentLibrary, type StudentLibAttachment } from './api';
-import { gradeTint, LessonContent, lessonLabel, TopicChip } from './lesson-content';
+import { GRADE_BG, LessonContent, lessonLabel, TopicChip } from './lesson-content';
 import { fmtSize, ResourceIcon } from './resource-ui';
 
 export function StudentLibraryPage() {
   const q = useStudentLibrary();
   return (
     <div>
-      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-7 text-ivory-50 sm:px-8">
-        <div aria-hidden className="absolute -right-8 -top-10 size-40 rounded-full bg-sun-500/25" />
-        <p className="relative text-[12px] font-semibold uppercase tracking-[0.14em] text-sun-500">Học liệu</p>
+      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-6 text-ivory-50 sm:px-8">
+        <p className="relative text-[13px] text-navy-300">Học liệu</p>
         <h1 className="relative mt-2 font-serif text-[28px] font-semibold leading-9">Tài liệu</h1>
         <p className="relative mt-1.5 max-w-xl text-[14.5px] text-ivory-50/80">Bài học, mô phỏng thuật toán và tài liệu thầy cô giao cho lớp em. Bấm vào để xem và làm nhiệm vụ.</p>
       </section>
@@ -36,7 +35,7 @@ export function StudentLibraryPage() {
               <li key={r.id} className="min-w-0">
                 <Link href={`/student/library/${r.id}`} className="flex h-full min-w-0 flex-col rounded-sm border border-ivory-300 bg-white p-4 transition-all hover:-translate-y-0.5 hover:shadow-paper">
                   <div className="flex min-w-0 items-start gap-3">
-                    {r.type === 'LESSON' && lesson ? <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg font-bold text-white', gradeTint(lesson.grade))}>{lesson.grade}</span> : <ResourceIcon type={r.type} file={r.file} />}
+                    {r.type === 'LESSON' && lesson ? <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg font-bold text-white', GRADE_BG)}>{lesson.grade}</span> : <ResourceIcon type={r.type} file={r.file} />}
                     <div className="min-w-0">
                       <p className="line-clamp-2 break-words font-serif text-[16.5px] font-semibold leading-6 text-navy-900">{r.type === 'LESSON' && lesson ? lesson.title : r.title}</p>
                       <p className="truncate text-[12.5px] text-muted">
@@ -95,7 +94,7 @@ export function StudentLibraryItemPage({ id }: { id: string }) {
       </Link>
       <header className="mt-3 flex min-w-0 items-start gap-4 border-b border-ivory-200 pb-5">
         {lesson ? (
-          <span className={cn('grid size-14 shrink-0 place-items-center rounded-2xl text-white', gradeTint(lesson.grade))}>
+          <span className={cn('grid size-14 shrink-0 place-items-center rounded-2xl text-white', GRADE_BG)}>
             <span className="text-[11px] leading-3">Lớp</span>
             <span className="font-serif text-[24px] font-bold leading-7">{lesson.grade}</span>
           </span>

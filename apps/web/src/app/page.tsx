@@ -85,7 +85,6 @@ export default function Home() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd()).replace(/</g, '\\u003c') }} />
 
       <div className="min-h-dvh bg-ivory-50 text-ink">
-        <div aria-hidden className="h-1.5 bg-gradient-to-r from-brand-700 via-cyan-500 to-sun-500" />
         <header className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
           <Link href="/" aria-label="TeacherOS – trang chủ">
             <Wordmark />

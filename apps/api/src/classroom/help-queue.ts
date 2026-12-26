@@ -54,8 +54,9 @@ export class HelpQueue {
     if (!open) r.hands.clear();
   }
 
-  isOpen(entryId: string): boolean {
-    return this.rooms.get(entryId)?.open ?? true;
+  /** Tiết chưa bật tắt lần nào thì theo cài đặt chung của giáo viên */
+  isOpen(entryId: string, byDefault = true): boolean {
+    return this.rooms.get(entryId)?.open ?? byDefault;
   }
 
   list(entryId: string, now = Date.now()): { studentId: string; note: string; waited: number }[] {

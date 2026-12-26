@@ -9,7 +9,7 @@ import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { SectionRule } from '@/components/ui/page';
 import { cn } from '@/lib/cn';
 import { useLibResources, type LibResource } from './api';
-import { gradeTint, lessonLabel, TopicChip } from './lesson-content';
+import { GRADE_BG, lessonLabel, TopicChip } from './lesson-content';
 import { ResourceForm, ResourceRow } from './resource-ui';
 
 const TABS = [
@@ -32,7 +32,7 @@ function LessonCard({ l, shared }: { l: LibLesson; shared?: LibResource }) {
   return (
     <Link href={`/teacher/library/${l.slug}`} className="group flex h-full min-w-0 flex-col rounded-sm border border-ivory-300 bg-white p-3.5 transition-all hover:-translate-y-0.5 hover:border-navy-300 hover:shadow-paper">
       <div className="flex min-w-0 items-start gap-2.5">
-        <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg text-white', gradeTint(l.grade))}>
+        <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg text-white', GRADE_BG)}>
           <span className="text-[10px] leading-3">Bài</span>
           <span className="-mt-1 text-[14px] font-bold leading-4">{l.no || '•'}</span>
         </span>
@@ -47,7 +47,7 @@ function LessonCard({ l, shared }: { l: LibLesson; shared?: LibResource }) {
       <p className="mt-2 line-clamp-2 text-[13px] text-muted">{l.summary}</p>
       <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-2.5 text-[12px]">
         {l.sims.length > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-coral-100 px-2 py-0.5 font-semibold text-coral-600">
+          <span className="inline-flex items-center gap-1 rounded-full bg-navy-100 px-2 py-0.5 font-semibold text-navy-700">
             <Cpu aria-hidden className="size-3.5" /> {l.sims.length} mô phỏng
           </span>
         )}
@@ -116,23 +116,21 @@ export function LibraryPage() {
 
   return (
     <div>
-      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-7 text-ivory-50 sm:px-8">
-        <div aria-hidden className="absolute -right-10 -top-12 size-44 rounded-full bg-sun-500/20" />
-        <div aria-hidden className="absolute -bottom-16 right-24 size-36 rounded-full bg-coral-600/25" />
-        <p className="relative text-[12px] font-semibold uppercase tracking-[0.14em] text-sun-500">Học liệu Tin học lớp 3 → 12</p>
+      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-6 text-ivory-50 sm:px-8">
+        <p className="relative text-[13px] text-navy-300">Học liệu Tin học lớp 3 → 12</p>
         <h1 className="relative mt-2 font-serif text-[28px] font-semibold leading-9">Kho học liệu</h1>
         <p className="relative mt-1.5 max-w-2xl text-[14.5px] text-ivory-50/80">
           {LIB_LESSONS.length} bài theo chương trình GDPT 2018 (bộ Kết nối tri thức), xếp theo khối – lớp – học kỳ – chủ đề. Mỗi bài có nhiệm vụ giao học sinh; bài thuật toán, lập trình có mô phỏng chạy từng bước với code Python mẫu.
         </p>
         <div className="relative mt-4 flex flex-wrap gap-2 text-[12.5px]">
           <span className="rounded-full bg-white/10 px-3 py-1">
-            <b className="text-sun-500">{LIB_LESSONS.filter((l) => l.sims.length).length}</b> bài có mô phỏng
+            <b>{LIB_LESSONS.filter((l) => l.sims.length).length}</b> bài có mô phỏng
           </span>
           <span className="rounded-full bg-white/10 px-3 py-1">
-            <b className="text-sun-500">{ALGO_SIMS.length}</b> thuật toán / chương trình mẫu
+            <b>{ALGO_SIMS.length}</b> thuật toán / chương trình mẫu
           </span>
           <span className="rounded-full bg-white/10 px-3 py-1">
-            <b className="text-sun-500">{myFiles.length}</b> tài liệu của thầy cô
+            <b>{myFiles.length}</b> tài liệu của thầy cô
           </span>
         </div>
       </section>
@@ -193,8 +191,8 @@ export function LibraryPage() {
               <Pill on={term === 2} onClick={() => set({ hk: '2' })}>
                 Học kỳ II
               </Pill>
-              <label className="ml-auto inline-flex items-center gap-2 rounded-full border border-coral-600/30 bg-coral-100 px-3 py-1 text-[13px] font-medium text-coral-600">
-                <input type="checkbox" className="size-4 accent-coral-600" checked={onlySim} onChange={(e) => set({ mophong: e.target.checked ? '1' : null })} /> Chỉ bài có mô phỏng
+              <label className="ml-auto inline-flex items-center gap-2 rounded-full border border-ivory-300 bg-white px-3 py-1 text-[13px] font-medium">
+                <input type="checkbox" className="size-4 accent-navy-700" checked={onlySim} onChange={(e) => set({ mophong: e.target.checked ? '1' : null })} /> Chỉ bài có mô phỏng
               </label>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -220,7 +218,7 @@ export function LibraryPage() {
             groups.map((g) => (
               <section key={`${g.grade}-${g.term}`} className="mt-7">
                 <div className="mb-3 flex items-center gap-3">
-                  <span className={cn('grid size-11 shrink-0 place-items-center rounded-xl font-serif text-[20px] font-bold text-white shadow-sm', gradeTint(g.grade))}>{g.grade}</span>
+                  <span className={cn('grid size-11 shrink-0 place-items-center rounded-xl font-serif text-[20px] font-bold text-white shadow-sm', GRADE_BG)}>{g.grade}</span>
                   <div className="min-w-0">
                     <h2 className="font-serif text-[19px] font-semibold text-navy-900">
                       Tin học {g.grade} · Học kỳ {g.term === 1 ? 'I' : 'II'}
@@ -253,7 +251,7 @@ export function LibraryPage() {
               return (
                 <li key={s.id} className="flex min-w-0 flex-col rounded-sm border border-ivory-300 bg-white p-4">
                   <div className="flex items-start gap-3">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-coral-100 text-coral-600">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-navy-100 text-navy-700">
                       <Cpu aria-hidden className="size-5" />
                     </span>
                     <div className="min-w-0">
@@ -267,7 +265,7 @@ export function LibraryPage() {
                     {where.map((l) => (
                       <li key={l.slug}>
                         <Link href={`/teacher/library/${l.slug}`} title={l.title} className="inline-flex items-center gap-1.5 rounded-full border border-ivory-300 py-0.5 pl-0.5 pr-2.5 text-[12.5px] hover:border-navy-300">
-                          <span className={cn('grid size-5 place-items-center rounded-full text-[11px] font-bold text-white', gradeTint(l.grade))}>{l.grade}</span>
+                          <span className={cn('grid size-5 place-items-center rounded-full text-[11px] font-bold text-white', GRADE_BG)}>{l.grade}</span>
                           {l.no ? `Bài ${l.no}` : l.title} · {LIB_LEVELS.find((x) => x.id === l.level)?.name}
                         </Link>
                       </li>
@@ -324,7 +322,7 @@ export function LibraryPage() {
                       const l = LIB_LESSONS.find((x) => x.slug === r.lessonKey);
                       return (
                         <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                          <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg font-bold text-white', gradeTint(l?.grade ?? 3))}>{l?.grade}</span>
+                          <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg font-bold text-white', GRADE_BG)}>{l?.grade}</span>
                           <div className="min-w-0 flex-1 basis-56">
                             <Link href={`/teacher/library/${r.lessonKey}`} className="block truncate font-medium text-navy-900 hover:underline">
                               {l ? `${lessonLabel(l)}: ${l.title}` : r.title}

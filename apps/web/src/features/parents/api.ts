@@ -44,6 +44,8 @@ export interface ParentView {
   student: { fullName: string };
   classes: { name: string; year: string }[];
   teacher: string;
+  /** Có khi giáo viên cho hiện; máy chủ bản cũ không gửi */
+  phone?: string;
   school: string;
   message: string | null;
   expiresAt: string;

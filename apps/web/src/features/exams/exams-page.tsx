@@ -149,11 +149,9 @@ export function ExamsPage() {
 
   return (
     <div>
-      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-7 text-ivory-50 sm:px-8">
-        <div aria-hidden className="absolute -right-8 -top-10 hidden size-48 rounded-full bg-rose-600/25 sm:block" />
-        <div aria-hidden className="absolute -bottom-12 right-32 hidden size-28 rounded-full bg-sun-500/20 sm:block" />
+      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-6 text-ivory-50 sm:px-8">
         <div className="relative max-w-2xl">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-sun-500">Ngân hàng mẫu đề chuẩn</p>
+          <p className="text-[13px] text-navy-300">Ngân hàng mẫu đề chuẩn</p>
           <h1 className="mt-2 font-serif text-[28px] font-semibold leading-9 sm:text-[32px]">Tạo đề theo mẫu</h1>
           <p className="mt-2 text-[14.5px] leading-6 text-ivory-50/80">
             Chọn mẫu: thi tốt nghiệp THPT, kiểm tra định kỳ, IELTS, TOEIC, HSK, VSTEP… Hệ thống dựng sẵn khung đề đúng số phần, số câu, điểm và lời dẫn chuẩn. Thầy cô soạn hoặc dán

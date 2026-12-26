@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { Download, FileUp, KeyRound, MailPlus, Pencil, Search, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import type { StudentCredential } from '@teacheros/shared';
-import { Badge } from '@/components/ui/badge';
 import { Button, buttonClass } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/field';
@@ -246,9 +245,6 @@ export function ClassDetailPage({ id }: { id: string }) {
               <p className="whitespace-pre-line text-[13px] text-muted">{k.description}</p>
             </section>
           )}
-          <p className="text-[12px] text-subtle">
-            <Badge>P2–P3</Badge> Thời khóa biểu, điểm danh và bài tập của lớp sẽ hiển thị tại đây ở các phase tiếp theo.
-          </p>
         </aside>
       </div>
 

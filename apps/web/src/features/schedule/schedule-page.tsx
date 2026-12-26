@@ -485,7 +485,7 @@ export function SchedulePage() {
           role="status"
           className="sticky top-2 z-20 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-sm border border-grape-600/30 bg-grape-100 px-3 py-2 text-[13px] shadow-paper print:hidden"
         >
-          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-grape-600 text-white">
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-navy-100 text-navy-700">
             <Copy aria-hidden className="size-4" />
           </span>
           <div className="min-w-0 flex-1">
@@ -743,7 +743,7 @@ export function SchedulePage() {
 
             {blocks.map((b) => ({ ...b, hidden: hiddenSessions.has(b.index) })).map((block) => (
               <Fragment key={`${block.index}-${block.label}`}>
-                <div className="border-b border-r border-ivory-300 bg-chalk-900 py-0.5 text-center">
+                <div className="border-b border-r border-ivory-300 bg-navy-900 py-0.5 text-center">
                   <block.icon aria-hidden className="mx-auto size-3 text-sun-500 md:size-3.5" />
                 </div>
                 <button

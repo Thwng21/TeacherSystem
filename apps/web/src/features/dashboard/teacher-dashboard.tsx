@@ -4,13 +4,11 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, ArrowUpRight, CalendarClock, CalendarDays, Check, CircleDot, Gamepad2, GraduationCap, Presentation, Users } from 'lucide-react';
 import { toast } from 'sonner';
-import { GAME_TEMPLATE_INFO } from '@teacheros/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonClass } from '@/components/ui/button';
 import { useGames } from '@/features/games/api';
-import { COLOR, TEMPLATE_ICON } from '@/features/games/templates';
+import { TEMPLATE_ICON } from '@/features/games/templates';
 import { useUpdateLesson } from '@/features/schedule/api';
-import { classColor } from '@/features/schedule/week-utils';
 import { Hero, QuickAction } from './hero';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states';
 import { Figure, SectionRule } from '@/components/ui/page';
@@ -51,10 +49,9 @@ function salutation(displayName: string | null | undefined, fullName: string | u
 function LessonRow({ lesson }: { lesson: LessonSummary }) {
   const st = LESSON_STATUS[lesson.status];
   const update = useUpdateLesson();
-  const color = classColor(lesson.class.id);
   return (
     <li className="grid grid-cols-[52px_minmax(0,1fr)] items-start gap-x-4 gap-y-2 border-b border-ivory-200 py-4 last:border-0 sm:grid-cols-[56px_minmax(0,1fr)_auto]">
-      <div className={cn('rounded-sm border-l-4 py-1 text-center', color.bg, color.border)}>
+      <div className="rounded-xs bg-ivory-100 py-1 text-center">
         <div className="eyebrow !text-[10px]">Tiết</div>
         <div className="tabular font-serif text-[26px] font-semibold leading-8 text-navy-900">{lesson.period}</div>
       </div>
@@ -123,15 +120,11 @@ function OpenGames() {
       ) : (
         <ul className="space-y-2">
           {open.map((g) => {
-            const info = GAME_TEMPLATE_INFO[g.template];
             const Icon = TEMPLATE_ICON[g.template];
-            const c = COLOR[info.color];
             return (
               <li key={g.id}>
-                <Link href={`/teacher/games/${g.id}`} className="flex items-center gap-3 rounded-sm border border-ivory-300 bg-white p-2.5 hover:shadow-paper">
-                  <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg text-white', c.bg)}>
-                    <Icon aria-hidden className="size-4" />
-                  </span>
+                <Link href={`/teacher/games/${g.id}`} className="flex items-center gap-3 rounded-sm border border-ivory-200 bg-white px-3 py-2.5 hover:border-navy-300">
+                  <Icon aria-hidden className="size-5 shrink-0 text-navy-600" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13.5px] font-medium">{g.title}</span>
                     <span className="block truncate text-[12px] text-muted">
@@ -172,7 +165,7 @@ export function TeacherDashboard() {
           d ? (
             d.totals.lessonsToday > 0 ? (
               <>
-                Hôm nay thầy có <b className="text-sun-500">{d.totals.lessonsToday} tiết</b> dạy
+                Hôm nay thầy có <b>{d.totals.lessonsToday} tiết</b> dạy
                 {d.nextLesson && d.nextLesson.date?.slice(0, 10) === d.today ? ` — tiết tới: lớp ${d.nextLesson.class.name} lúc ${d.nextLesson.startTime}.` : '.'}
               </>
             ) : (
@@ -185,10 +178,10 @@ export function TeacherDashboard() {
       />
 
       <nav aria-label="Thao tác nhanh" className="mt-5 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-4">
-        <QuickAction href="/teacher/schedule" icon={CalendarDays} label="Thời khóa biểu" hint="Xếp tiết, đổi tiết, dạy bù" tone="bg-sky-600" />
-        <QuickAction href="/teacher/games/new" icon={Gamepad2} label="Tạo trò chơi" hint="8 mẫu: đố vui, ghép đôi…" tone="bg-grape-600" />
-        <QuickAction href="/teacher/classes" icon={GraduationCap} label="Lớp học" hint="Tạo lớp, nhập danh sách" tone="bg-amber-600" />
-        <QuickAction href="/teacher/students" icon={Users} label="Học sinh" hint="Tìm, cấp lại mật khẩu" tone="bg-rose-600" />
+        <QuickAction href="/teacher/schedule" icon={CalendarDays} label="Thời khóa biểu" hint="Xếp tiết, đổi tiết, dạy bù" />
+        <QuickAction href="/teacher/games/new" icon={Gamepad2} label="Tạo trò chơi" hint="8 mẫu: đố vui, ghép đôi…" />
+        <QuickAction href="/teacher/classes" icon={GraduationCap} label="Lớp học" hint="Tạo lớp, nhập danh sách" />
+        <QuickAction href="/teacher/students" icon={Users} label="Học sinh" hint="Tìm, cấp lại mật khẩu" />
       </nav>
 
       {q.isError && <ErrorState className="mt-6" error={q.error} onRetry={() => q.refetch()} />}
@@ -299,27 +292,27 @@ export function TeacherDashboard() {
         <aside className="flex flex-col gap-9 lg:col-span-4">
           <OpenGames />
 
-          <section aria-labelledby="next" className="rounded-sm bg-navy-900 px-5 py-5 text-ivory-50">
-            <h2 id="next" className="eyebrow !text-navy-300">
+          <section aria-labelledby="next" className="rounded-sm border border-ivory-200 bg-white px-5 py-5">
+            <h2 id="next" className="eyebrow">
               Tiết tiếp theo
             </h2>
             {q.isPending ? (
-              <Skeleton className="mt-3 h-12 !bg-navy-800" />
+              <Skeleton className="mt-3 h-12" />
             ) : d?.nextLesson ? (
               <div className="mt-2">
-                <div className="font-serif text-[24px] font-semibold">Lớp {d.nextLesson.class.name}</div>
-                <div className="tabular text-[13px] text-navy-100/80">
+                <div className="font-serif text-[24px] font-semibold text-navy-900">Lớp {d.nextLesson.class.name}</div>
+                <div className="tabular text-[13px] text-muted">
                   {d.nextLesson.date && d.nextLesson.date.slice(0, 10) !== d.today ? `${longDate(d.nextLesson.date.slice(0, 10))} · ` : ''}
                   Tiết {d.nextLesson.period} · {d.nextLesson.startTime}–{d.nextLesson.endTime}
                   {d.nextLesson.room ? ` · ${d.nextLesson.room}` : ''}
                 </div>
                 {d.nextLesson.curriculumLesson && <div className="mt-2 text-[14px]">{d.nextLesson.curriculumLesson.title}</div>}
-                <Link href={`/teacher/lesson/${d.nextLesson.id}`} className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-xs bg-sun-500 px-3.5 text-[13.5px] font-semibold text-navy-950 hover:bg-sun-500/90">
+                <Link href={`/teacher/lesson/${d.nextLesson.id}`} className={buttonClass('primary', 'md', 'mt-4')}>
                   <Presentation aria-hidden className="size-4" /> {d.nextLesson.date && d.nextLesson.date.slice(0, 10) !== d.today ? 'Xem trước tiết' : 'Vào tiết'}
                 </Link>
               </div>
             ) : (
-              <p className="mt-2 text-[13px] leading-5 text-navy-100/75">Chưa có tiết nào được lên lịch.</p>
+              <p className="mt-2 text-[13px] leading-5 text-muted">Chưa có tiết nào được lên lịch.</p>
             )}
           </section>
 

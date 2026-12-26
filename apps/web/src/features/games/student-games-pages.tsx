@@ -112,9 +112,8 @@ export function StudentGamesPage() {
   const done = (q.data ?? []).filter((g) => g.attempts > 0 || g.closed);
   return (
     <div>
-      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-7 text-ivory-50 sm:px-8">
-        <div aria-hidden className="absolute -right-8 -top-10 size-40 rounded-full bg-sun-500/15" />
-        <p className="relative text-[12px] font-semibold uppercase tracking-[0.14em] text-sun-500">Học mà chơi</p>
+      <section className="chalkboard relative overflow-hidden rounded-sm px-5 py-6 text-ivory-50 sm:px-8">
+        <p className="relative text-[13px] text-navy-300">Học mà chơi</p>
         <h1 className="relative mt-2 font-serif text-[28px] font-semibold leading-9">Trò chơi học tập</h1>
         <p className="relative mt-1.5 max-w-xl text-[14.5px] text-ivory-50/80">Thầy cô giao các trò chơi ôn bài ở đây. Chơi nhiều lần để đạt điểm cao nhất nhé!</p>
       </section>

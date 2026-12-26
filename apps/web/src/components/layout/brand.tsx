@@ -39,20 +39,13 @@ export function Wordmark({ inverted = false, compact = false, className }: { inv
 }
 
 /**
- * Logo động: logo bật lên, bay nhẹ, có vệt sáng quét qua nét chữ, quầng sáng và
- * vòng quỹ đạo màu thương hiệu; bên dưới là thanh tải. Dùng cho màn hình chờ.
+ * Logo động: logo bật lên, bay nhẹ, có vệt sáng quét qua nét chữ;
+ * bên dưới là thanh tải. Dùng cho màn hình chờ.
  */
 export function LogoLoader({ label = 'Đang tải', className }: { label?: string; className?: string }) {
   return (
     <div role="status" aria-live="polite" className={cn('flex flex-col items-center', className)}>
       <div className="relative grid size-44 place-items-center sm:size-52">
-        {/* quầng sáng */}
-        <div aria-hidden className="animate-logo-glow absolute inset-3 rounded-full bg-[radial-gradient(circle,rgb(15_179_211/0.35),rgb(26_55_168/0.12)_55%,transparent_72%)]" />
-        {/* vòng quỹ đạo với hai "chấm mạch điện" như trong logo */}
-        <div aria-hidden className="animate-logo-orbit absolute inset-0 rounded-full border border-dashed border-brand-700/20">
-          <span className="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rounded-full bg-cyan-500 shadow-[0_0_12px_2px_rgb(15_179_211/0.6)]" />
-          <span className="absolute -bottom-1 left-1/2 size-2 -translate-x-1/2 rounded-full bg-sun-500 shadow-[0_0_10px_2px_rgb(242_182_50/0.6)]" />
-        </div>
         <div className="animate-logo-in relative size-32 sm:size-36">
           <div className="animate-logo-float relative size-full">
             <img src={LOGO_SRC} alt="Thầy Thương" width={256} height={256} draggable={false} fetchPriority="high" className="size-full object-contain drop-shadow-[0_8px_18px_rgb(26_55_168/0.25)]" />
@@ -61,7 +54,7 @@ export function LogoLoader({ label = 'Đang tải', className }: { label?: strin
         </div>
       </div>
       <div aria-hidden className="mt-3 h-1.5 w-40 overflow-hidden rounded-full bg-brand-100">
-        <div className="animate-load-bar h-full w-2/5 rounded-full bg-gradient-to-r from-brand-700 via-cyan-500 to-sun-500" />
+        <div className="animate-load-bar h-full w-2/5 rounded-full bg-brand-700" />
       </div>
       <p className="mt-3 text-[13px] font-medium tracking-wide text-brand-900/70">
         {label}

@@ -6,11 +6,18 @@ import { X } from 'lucide-react';
 import type { NavGroup } from './nav-config';
 import { Sidebar, SidebarContent } from './sidebar';
 import { Topbar } from './topbar';
+import { cn } from '@/lib/cn';
+import { useSession } from '@/features/auth/session-store';
 import { useUi } from './ui-store';
 
-export function AppShell({ nav, area, children }: { nav: NavGroup[]; area: 'teacher' | 'student' | 'admin' | 'office'; children: ReactNode }) {
+/** Màn hình chơi, thi đấu, quay tên: dùng bảng màu tươi */
+const VIVID = /^\/(student\/games\/.|teacher\/games\/(live|.+\/play)|teacher\/oral-check)/;
+
+export function AppShell({ nav: all, area, children }: { nav: NavGroup[]; area: 'teacher' | 'student' | 'admin' | 'office'; children: ReactNode }) {
   const { mobileNavOpen, setMobileNav } = useUi();
   const pathname = usePathname();
+  const hidden = useSession((s) => s.user?.hiddenNav);
+  const nav = area === 'teacher' && hidden?.length ? all.map((g) => ({ ...g, items: g.items.filter((i) => !hidden.includes(i.href)) })).filter((g) => g.items.length) : all;
 
   useEffect(() => setMobileNav(false), [pathname, setMobileNav]);
 
@@ -41,7 +48,7 @@ export function AppShell({ nav, area, children }: { nav: NavGroup[]; area: 'teac
 
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar area={area} />
-        <main id="main" className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 md:px-8 md:py-8">
+        <main id="main" className={cn('mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 md:px-8 md:py-8', VIVID.test(pathname) && 'vivid')}>
           {children}
         </main>
       </div>

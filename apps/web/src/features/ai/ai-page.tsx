@@ -50,12 +50,12 @@ const TOOL_ICON: Record<string, LucideIcon> = {
 };
 
 const TINT: Record<AiTool['tint'], string> = {
-  sun: 'bg-sun-100 text-amber-600',
-  sky: 'bg-sky-100 text-sky-600',
-  coral: 'bg-coral-100 text-coral-600',
-  leaf: 'bg-leaf-100 text-leaf-600',
-  grape: 'bg-grape-100 text-grape-600',
-  teal: 'bg-teal-100 text-teal-600',
+  sun: 'bg-navy-100 text-navy-700',
+  sky: 'bg-navy-100 text-navy-700',
+  coral: 'bg-navy-100 text-navy-700',
+  leaf: 'bg-navy-100 text-navy-700',
+  grape: 'bg-navy-100 text-navy-700',
+  teal: 'bg-navy-100 text-navy-700',
 };
 
 interface UiMessage {
@@ -200,7 +200,7 @@ export function AiAssistantPage() {
         eyebrow="Đánh giá"
         title={
           <span className="inline-flex items-center gap-2">
-            <Sparkles aria-hidden className="size-6 text-grape-600" /> Trợ lý AI
+            <Sparkles aria-hidden className="size-6 text-navy-700" /> Trợ lý AI
           </span>
         }
         description="Soạn câu hỏi, gợi ý giáo án, giải thích bài khó, viết lời nhận xét… Mọi kết quả là bản nháp — thầy/cô đọc lại trước khi dùng."
@@ -226,14 +226,14 @@ export function AiAssistantPage() {
         <aside className="min-w-0">
           <details className="group rounded-sm border border-ivory-300 bg-white lg:open:border-ivory-300" open>
             <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-[13px] font-semibold text-navy-800 lg:cursor-default">
-              <MessagesSquare aria-hidden className="size-4 text-grape-600" /> Đã trò chuyện
+              <MessagesSquare aria-hidden className="size-4 text-navy-700" /> Đã trò chuyện
               <span className="ml-auto text-[12px] font-normal text-subtle">{convs.data?.length ?? 0}</span>
             </summary>
             <ul className="max-h-[50vh] overflow-y-auto border-t border-ivory-200 lg:max-h-[calc(100vh-280px)]">
               {convs.isPending && <li className="px-3 py-3 text-[13px] text-subtle">Đang tải…</li>}
               {convs.data?.length === 0 && <li className="px-3 py-3 text-[13px] text-subtle">Chưa có cuộc trò chuyện nào.</li>}
               {convs.data?.map((c) => (
-                <li key={c.id} className={cn('group/item flex items-center border-b border-ivory-100 last:border-0', c.id === convId && 'bg-grape-100/50')}>
+                <li key={c.id} className={cn('group/item flex items-center border-b border-ivory-100 last:border-0', c.id === convId && 'bg-navy-100/50')}>
                   <button type="button" className="min-w-0 flex-1 px-3 py-2 text-left" onClick={() => !streaming && go(c.id)} disabled={streaming}>
                     <span className="line-clamp-2 break-words text-[13px] leading-[18px] text-ink">{c.title}</span>
                     <span className="text-[11px] text-subtle" suppressHydrationWarning>
@@ -528,12 +528,12 @@ function Bubble({ m, names, prev, title, onAnnounce }: { m: UiMessage; names: Re
 
   return (
     <div className="flex gap-3">
-      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-grape-100 text-grape-600">
+      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-navy-100 text-navy-700">
         <Sparkles aria-hidden className="size-4" />
       </span>
       <div className="min-w-0 flex-1">
         {m.content ? <Markdown text={content} /> : m.streaming ? <TypingDots /> : null}
-        {m.streaming && m.content && <span aria-hidden className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-grape-600 align-middle" />}
+        {m.streaming && m.content && <span aria-hidden className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-navy-700 align-middle" />}
         {m.error && (
           <p role="alert" className="mt-2 flex items-start gap-1.5 rounded-xs bg-critical-soft px-3 py-2 text-[13px] text-critical">
             <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" /> {m.error}
@@ -581,7 +581,7 @@ function TypingDots() {
   return (
     <span className="inline-flex items-center gap-1 py-2" aria-label="Đang soạn câu trả lời">
       {[0, 1, 2].map((i) => (
-        <span key={i} className="size-2 animate-bounce rounded-full bg-grape-600/70" style={{ animationDelay: `${i * 120}ms` }} />
+        <span key={i} className="size-2 animate-bounce rounded-full bg-navy-700/70" style={{ animationDelay: `${i * 120}ms` }} />
       ))}
     </span>
   );

@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/ui/states';
 import { cn } from '@/lib/cn';
 import { useLibResources } from './api';
 import { AlgoSimulator } from './algo-simulator';
-import { gradeTint, LessonContent, lessonLabel, TopicChip } from './lesson-content';
+import { GRADE_BG, LessonContent, lessonLabel, TopicChip } from './lesson-content';
 import { ResourceForm, ResourceRow } from './resource-ui';
 import { ShareDialog } from './share-dialog';
 
@@ -50,7 +50,7 @@ export function LessonDetailPage({ slug }: { slug: string }) {
 
       <header className="mt-3 flex flex-col gap-4 border-b border-ivory-200 pb-5 md:flex-row md:items-end">
         <div className="flex min-w-0 flex-1 items-start gap-4">
-          <span className={cn('grid size-14 shrink-0 place-items-center rounded-2xl text-white shadow-sm', gradeTint(lesson.grade))}>
+          <span className={cn('grid size-14 shrink-0 place-items-center rounded-2xl text-white shadow-sm', GRADE_BG)}>
             <span className="text-[11px] leading-3">Lớp</span>
             <span className="font-serif text-[24px] font-bold leading-7">{lesson.grade}</span>
           </span>
@@ -137,7 +137,7 @@ export function SimPage({ id }: { id: string }) {
       <div className="mt-2 flex flex-wrap gap-1.5">
         {where.map((l) => (
           <Link key={l.slug} href={`/teacher/library/${l.slug}`} title={LIB_TOPICS[l.topic]} className="inline-flex items-center gap-1.5 rounded-full border border-ivory-300 bg-white py-0.5 pl-0.5 pr-2.5 text-[12.5px] hover:border-navy-300">
-            <span className={cn('grid size-5 place-items-center rounded-full text-[11px] font-bold text-white', gradeTint(l.grade))}>{l.grade}</span>
+            <span className={cn('grid size-5 place-items-center rounded-full text-[11px] font-bold text-white', GRADE_BG)}>{l.grade}</span>
             {l.no ? `Bài ${l.no}` : ''} {l.title}
           </Link>
         ))}

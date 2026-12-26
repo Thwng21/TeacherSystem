@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get,
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Prisma } from '@prisma/client';
 import { ArrayMaxSize, IsArray, IsBoolean, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
-import { GROUP_MAX, normalizeGroups } from '@teacheros/shared';
+import { GROUP_MAX, normalizeGroups, settingsOf } from '@teacheros/shared';
 import { AssignmentsModule } from '../assignments/assignments.module';
 import { AssignmentsService } from '../assignments/assignments.service';
 import { AccessService } from '../common/access/access.service';
@@ -94,19 +94,19 @@ export class ClassroomService {
 
   private async teacherEntry(user: AuthUser, id: string) {
     if (!user.teacherId) throw new ForbiddenException('Chỉ giáo viên của tiết này mới xem được');
-    const e = await this.prisma.timetableEntry.findFirst({ where: { id, teacherId: user.teacherId }, select: { id: true, date: true, startTime: true, endTime: true } });
+    const e = await this.prisma.timetableEntry.findFirst({ where: { id, teacherId: user.teacherId }, select: { id: true, date: true, startTime: true, endTime: true, teacher: { select: { user: { select: { profile: { select: { preferences: true } } } } } } } });
     if (!e) throw new NotFoundException('Không tìm thấy tiết dạy');
-    return lessonWindow(e);
+    return { ...lessonWindow(e), helpOpen: settingsOf(e.teacher.user.profile?.preferences).helpOpen };
   }
 
   async help(user: AuthUser, entryId: string) {
-    await this.teacherEntry(user, entryId);
+    const e = await this.teacherEntry(user, entryId);
     const list = this.queue.list(entryId);
     const names = list.length
       ? await this.prisma.student.findMany({ where: { id: { in: list.map((h) => h.studentId) } }, select: { id: true, studentCode: true, user: { select: { profile: { select: { fullName: true } } } } } })
       : [];
     const nameOf = new Map(names.map((s) => [s.id, s.user.profile?.fullName ?? s.studentCode]));
-    return { open: this.queue.isOpen(entryId), hands: list.map((h) => ({ ...h, fullName: nameOf.get(h.studentId) ?? 'Học sinh' })) };
+    return { open: this.queue.isOpen(entryId, e.helpOpen), hands: list.map((h) => ({ ...h, fullName: nameOf.get(h.studentId) ?? 'Học sinh' })) };
   }
 
   async helped(user: AuthUser, entryId: string, studentId: string) {
@@ -130,14 +130,14 @@ export class ClassroomService {
         status: { in: [...RUNNING] },
         class: { deletedAt: null, members: { some: { studentId: user.studentId, status: 'ACTIVE' } } },
       },
-      select: { id: true, date: true, startTime: true, endTime: true, subject: true },
+      select: { id: true, date: true, startTime: true, endTime: true, subject: true, teacher: { select: { user: { select: { profile: { select: { preferences: true } } } } } } },
     });
-    return activeLesson(rows.map((r) => ({ ...lessonWindow(r), subject: r.subject })), Date.now());
+    return activeLesson(rows.map((r) => ({ ...lessonWindow(r), subject: r.subject, helpOpen: settingsOf(r.teacher.user.profile?.preferences).helpOpen })), Date.now());
   }
 
   async myHelp(user: AuthUser) {
     const lesson = await this.currentLesson(user);
-    if (!lesson || !this.queue.isOpen(lesson.id)) return { lesson: null, hand: null };
+    if (!lesson || !this.queue.isOpen(lesson.id, lesson.helpOpen)) return { lesson: null, hand: null };
     const list = this.queue.list(lesson.id);
     const i = list.findIndex((h) => h.studentId === user.studentId);
     return { lesson: { id: lesson.id, subject: lesson.subject }, hand: i < 0 ? null : { position: i + 1, note: list[i].note, waited: list[i].waited } };
@@ -146,7 +146,7 @@ export class ClassroomService {
   async raise(user: AuthUser, note: string) {
     const lesson = await this.currentLesson(user);
     if (!lesson) throw new BadRequestException('Em chỉ gọi giúp được trong giờ học');
-    if (!this.queue.raise(lesson, user.studentId!, note.trim())) throw new BadRequestException('Thầy cô đang tạm tắt nút gọi giúp');
+    if (!this.queue.isOpen(lesson.id, lesson.helpOpen) || !this.queue.raise(lesson, user.studentId!, note.trim())) throw new BadRequestException('Thầy cô đang tạm tắt nút gọi giúp');
     return this.myHelp(user);
   }
 

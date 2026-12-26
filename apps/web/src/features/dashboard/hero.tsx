@@ -56,12 +56,10 @@ export function ClassroomIllustration({ className }: { className?: string }) {
   );
 }
 
-export function QuickAction({ href, icon: Icon, label, hint, tone }: { href: string; icon: LucideIcon; label: string; hint: string; tone: string }) {
+export function QuickAction({ href, icon: Icon, label, hint }: { href: string; icon: LucideIcon; label: string; hint: string }) {
   return (
-    <Link href={href} className="group flex min-w-0 items-center gap-3 rounded-sm border border-ivory-300 bg-white p-3 transition-all hover:-translate-y-0.5 hover:shadow-paper">
-      <span className={cn('grid size-10 shrink-0 place-items-center rounded-xl text-white shadow-sm', tone)}>
-        <Icon aria-hidden className="size-5" />
-      </span>
+    <Link href={href} className="group flex min-w-0 items-center gap-3 rounded-sm border border-ivory-200 bg-white px-4 py-3 transition-colors hover:border-navy-300">
+      <Icon aria-hidden className="size-5 shrink-0 text-navy-600" />
       <span className="min-w-0">
         <span className="block truncate text-[14px] font-semibold text-ink group-hover:text-navy-700">{label}</span>
         <span className="block truncate text-[12px] text-muted">{hint}</span>
@@ -74,18 +72,17 @@ export function Hero({ eyebrow, title, subtitle, children }: { eyebrow: ReactNod
   const q = quoteOfDay();
   return (
     <section className="chalkboard relative overflow-hidden rounded-sm text-ivory-50">
-      <div aria-hidden className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-sun-500 via-coral-600 to-sky-600" />
-      <div className="grid items-center gap-6 px-5 py-7 sm:px-8 md:grid-cols-[minmax(0,1fr)_220px] lg:grid-cols-[minmax(0,1fr)_260px]">
+      <div className="px-5 py-6 sm:px-8 sm:py-7">
         <div className="min-w-0">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-sun-500" suppressHydrationWarning>
+          <p className="text-[13px] text-navy-300" suppressHydrationWarning>
             {eyebrow}
           </p>
-          <h1 className="mt-2 break-words font-serif text-[28px] font-semibold leading-9 sm:text-[34px] sm:leading-10" suppressHydrationWarning>
+          <h1 className="mt-2 break-words font-serif text-[28px] font-semibold leading-9 sm:text-[30px]" suppressHydrationWarning>
             {title}
           </h1>
           {subtitle && <div className="mt-2 text-[15px] text-ivory-50/85">{subtitle}</div>}
-          <figure className="mt-5 max-w-xl border-l-2 border-sun-500/70 pl-3">
-            <blockquote className="font-serif text-[15px] italic leading-6 text-ivory-50/90" suppressHydrationWarning>
+          <figure className="mt-4 max-w-2xl border-t border-white/10 pt-3">
+            <blockquote className="font-serif text-[14px] italic leading-6 text-ivory-50/75" suppressHydrationWarning>
               “{q.text}”
             </blockquote>
             <figcaption className="mt-1 text-[12px] text-ivory-50/60" suppressHydrationWarning>
@@ -94,7 +91,6 @@ export function Hero({ eyebrow, title, subtitle, children }: { eyebrow: ReactNod
           </figure>
           {children}
         </div>
-        <ClassroomIllustration className="hidden max-w-[260px] justify-self-end md:block" />
       </div>
     </section>
   );
