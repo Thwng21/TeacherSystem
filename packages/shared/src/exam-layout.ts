@@ -186,6 +186,50 @@ export interface PaperLayout {
   /** Số trang: không in / kiểu ghi; đánh lại từ 1 ở mỗi mã đề, phiếu trả lời, trang đáp án */
   pageNumber: PageNumberStyle;
   pageNumberPos: PageNumberPos;
+  /** Căn lề của mọi câu (lời câu, đoạn dẫn, khung chú thích, các ý); định dạng riêng của từng chỗ vẫn đè lên */
+  questionAlign: EditAlign;
+  /** Căn lề của mọi phương án A B C D */
+  optionAlign: EditAlign;
+  /** Giãn dòng (1 – 2); 0 = theo kiểu trình bày */
+  lineSpacing: number;
+  /** Khoảng cách trước mỗi câu, pt */
+  questionGap: number;
+  /** Phương án thụt vào so với lề, pt */
+  optionIndent: number;
+  /** Số phương án trên một hàng; 0 = tự xếp theo độ dài */
+  optionCols: number;
+}
+
+// ───────── Định dạng chung cho mọi câu ─────────
+
+export const LINE_SPACINGS = [0, 1, 1.15, 1.35, 1.5] as const;
+export const OPTION_COLS = [0, 1, 2, 4] as const;
+
+export const QUESTION_FORMAT_DEFAULTS = {
+  questionAlign: 'left',
+  optionAlign: 'left',
+  lineSpacing: 0,
+  questionGap: 5,
+  optionIndent: 12,
+  optionCols: 0,
+} satisfies Pick<PaperLayout, 'questionAlign' | 'optionAlign' | 'lineSpacing' | 'questionGap' | 'optionIndent' | 'optionCols'>;
+
+/** Kiểu trình bày chuẩn của đề kiểm tra: lời câu căn đều hai bên, phương án căn trái và thụt đều */
+export const QUESTION_FORMAT_STANDARD = { ...QUESTION_FORMAT_DEFAULTS, questionAlign: 'justify' } as const;
+
+/** Bỏ một số thuộc tính riêng ở mọi câu (vd căn lề từng câu) để định dạng chung có tác dụng; màu, viền… giữ nguyên. */
+export function clearQuestionStyles(styles: Record<string, EditStyle>, fields: (keyof EditStyle)[]): Record<string, EditStyle> {
+  const out: Record<string, EditStyle> = {};
+  for (const [k, s] of Object.entries(styles)) {
+    if (!k.startsWith('Q:')) {
+      out[k] = s;
+      continue;
+    }
+    const left = { ...s };
+    fields.forEach((f) => delete left[f]);
+    if (Object.keys(left).length) out[k] = left;
+  }
+  return out;
 }
 
 // ───────── Đầu trang, chân trang, số trang ─────────
@@ -605,6 +649,7 @@ export function defaultPaperLayout(ctx: { school?: string | null; schoolYear?: s
     pageFormat: 'a4p1',
     columnRule: true,
     ...PAGE_BAND_DEFAULTS,
+    ...QUESTION_FORMAT_DEFAULTS,
   };
 }
 
@@ -656,6 +701,11 @@ export function normalizePaperLayout(saved: unknown, defaults: PaperLayout): Pap
   for (const k of ['headerAlign', 'footerAlign'] as const) if (!BAND_ALIGNS.includes(out[k])) out[k] = defaults[k];
   if (!PAGE_NUMBER_STYLES.includes(out.pageNumber)) out.pageNumber = defaults.pageNumber;
   if (!PAGE_NUMBER_POSITIONS.includes(out.pageNumberPos)) out.pageNumberPos = defaults.pageNumberPos;
+  for (const k of ['questionAlign', 'optionAlign'] as const) if (!EDIT_ALIGNS.includes(out[k])) out[k] = defaults[k];
+  out.lineSpacing = out.lineSpacing ? Math.min(2, Math.max(1, out.lineSpacing)) : 0;
+  out.questionGap = Math.min(30, Math.max(0, Math.round(out.questionGap)));
+  out.optionIndent = Math.min(40, Math.max(0, Math.round(out.optionIndent)));
+  if (!(OPTION_COLS as readonly number[]).includes(out.optionCols)) out.optionCols = 0;
   out.subtitle = out.subtitle.slice(0, 200);
   out.styles = normalizeEditStyles(s.styles);
   out.noteRuns = normalizeNoteRuns(s.noteRuns, normalizeEditStyle);

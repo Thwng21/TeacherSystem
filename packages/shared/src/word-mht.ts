@@ -104,7 +104,8 @@ function bandLine(cls: string, cells: string[], width: number, extra = ''): stri
 }
 
 /** Trả về nội dung file .doc (MHTML). `sections` (nếu có) thay cho `bodyHtml`. `bodyHtml` là HTML tờ đề đã bỏ khung xem trước. */
-export function buildWordMht(opts: { title: string; bodyHtml: string; images: MhtImage[]; overlay?: WordOverlay | null; page?: WordPage; sections?: WordSection[] }): string {
+export function buildWordMht(opts: { title: string; bodyHtml: string; images: MhtImage[]; overlay?: WordOverlay | null; page?: WordPage; sections?: WordSection[]; /** Giãn dòng, mặc định 1.35 */ lineHeight?: number }): string {
+  const lh = Math.round((opts.lineHeight || 1.35) * 100);
   const pg = opts.page;
   const size = pg ? { w: Math.round(pg.w * MM * 10) / 10, h: Math.round(pg.h * MM * 10) / 10 } : A4_PT;
   const side = pg ? { left: pg.left * MM, right: pg.right * MM } : MARGIN;
@@ -160,9 +161,9 @@ div.Section${n} {page:Section${n};}`;
 
   const title = xml(opts.title);
   const main = `<html ${NS}><head><meta http-equiv=Content-Type content="text/html; charset=utf-8">${WORD_META}<title>${title}</title>${SHAPE_DEFAULTS}
-<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]-->
+<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/><w:Compatibility><w:DoNotExpandShiftReturn/></w:Compatibility></w:WordDocument></xml><![endif]-->
 <style>v\\:* {behavior:url(#default#VML);} o\\:* {behavior:url(#default#VML);} w\\:* {behavior:url(#default#VML);}
-${pageRules} body {font-family:"Times New Roman";} table {border-collapse:collapse;} p {margin:0 0 3pt 0; line-height:135%;} td {line-height:135%;}</style></head>
+${pageRules} body {font-family:"Times New Roman";} table {border-collapse:collapse;} p {margin:0 0 3pt 0; line-height:${lh}%;} td {line-height:${lh}%;}</style></head>
 <body lang=VI>${body}</body></html>`;
 
   return `MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary="${BOUNDARY}"; type="text/html"\r\n\r\nThis is a multi-part message in MIME format.\r\n\r\n${part(MAIN, 'text/html', utf8(main), true)}${parts.join('')}--${BOUNDARY}--\r\n`;

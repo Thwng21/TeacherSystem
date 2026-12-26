@@ -18,6 +18,7 @@ import {
   questionImageUrl,
   questionNumbers,
   textWidthEm,
+  QUESTION_FORMAT_DEFAULTS,
   type AssessmentQuestion,
   type EditStyle,
   type ExamGroup,
@@ -77,6 +78,10 @@ function useSx() {
     return inline && editStyleBoxed(s) ? { padding: '1pt 3pt', ...css } : css;
   };
 }
+
+/** Căn lề chung của mọi câu; căn trái thì không ghi gì (như tờ đề trước nay) */
+const AlignCtx = createContext<CSSProperties>({});
+const alignCss = (a: PaperLayout['questionAlign']): CSSProperties => (a === 'left' ? {} : { textAlign: a });
 
 /** Bề rộng một cột chữ (mm) của khổ giấy đang chọn; A4 dọc một cột = 178. */
 const colWidth = (layout: PaperLayout) => paperGeometry(layout).colW;
@@ -163,11 +168,11 @@ function Header({ layout, code, totalPoints }: { layout: PaperLayout; code: numb
       left={
         <>
             {layout.agency && (
-              <p data-edit="L:agency" style={{ ...S.p, textTransform: 'uppercase', ...sx('L:agency') }}>
+              <p data-edit="L:agency" style={{ ...S.p, textTransform: 'uppercase', textWrap: 'balance', ...sx('L:agency') }}>
                 {layout.agency}
               </p>
             )}
-            <p data-edit="L:school" style={{ ...S.p, fontWeight: 'bold', textTransform: 'uppercase', ...sx('L:school') }}>
+            <p data-edit="L:school" style={{ ...S.p, fontWeight: 'bold', textTransform: 'uppercase', textWrap: 'balance', ...sx('L:school') }}>
               {layout.school || '…………………………'}
             </p>
             {/* Gạch ngang ngắn dưới tên trường: viền trên của một ô bảng — Word và trình duyệt vẽ giống nhau */}
@@ -191,7 +196,7 @@ function Header({ layout, code, totalPoints }: { layout: PaperLayout; code: numb
       }
       right={
         <>
-            <p data-edit="L:examName" style={{ ...S.p, fontWeight: 'bold', textTransform: 'uppercase', ...sx('L:examName') }}>
+            <p data-edit="L:examName" style={{ ...S.p, fontWeight: 'bold', textTransform: 'uppercase', textWrap: 'balance', ...sx('L:examName') }}>
               {layout.examName}
             </p>
             <p style={{ ...S.p, fontWeight: 'bold' }}>
@@ -573,6 +578,7 @@ function NoteText({ q, index, text, styleKey }: { q: AssessmentQuestion; index: 
 function NoteBox({ q, at, start }: { q: AssessmentQuestion; at: 'above' | 'middle' | 'below'; start: boolean }) {
   const sx = useSx();
   const runs = useContext(RunsCtx)[q.id];
+  const align = useContext(AlignCtx);
   // Khung của phần luôn ở trên câu; khung riêng của câu theo vị trí đã chọn (trên / giữa câu hỏi và trả lời / dưới)
   const parts = noteParts(q, start);
   const pos = q.notePos ?? 'above';
@@ -589,7 +595,7 @@ function NoteBox({ q, at, start }: { q: AssessmentQuestion; at: 'above' | 'middl
         <table key={i} style={at === 'below' ? { ...S.table, margin: '3pt 0 6pt' } : at === 'middle' ? { ...S.table, margin: i ? '0 0 3pt' : '3pt 0 3pt', pageBreakAfter: 'avoid' } : { ...S.table, margin: i ? '0 0 3pt' : '6pt 0 3pt', pageBreakAfter: 'avoid' }}>
           <tbody>
             <tr>
-              <td data-edit={`Q:${q.id}:note`} data-text={q.note} data-box={first + i} style={{ border: '1px solid #000', padding: '4pt 7pt', whiteSpace: 'pre-wrap', verticalAlign: 'top', ...sx(styleKey), ...(runs ? { textDecoration: 'none' } : null) }}>
+              <td data-edit={`Q:${q.id}:note`} data-text={q.note} data-box={first + i} style={{ border: '1px solid #000', padding: '4pt 7pt', whiteSpace: 'pre-wrap', verticalAlign: 'top', ...align, ...sx(styleKey), ...(runs ? { textDecoration: 'none' } : null) }}>
                 <NoteText q={q} index={first + i} text={text} styleKey={styleKey} />
               </td>
             </tr>
@@ -603,6 +609,8 @@ function NoteBox({ q, at, start }: { q: AssessmentQuestion; at: 'above' | 'middl
 
 function QuestionBlock({ q, no, layout, start = false }: { q: AssessmentQuestion; no: number; layout: PaperLayout; start?: boolean }) {
   const sx = useSx();
+  const common = useContext(AlignCtx);
+  const indent = layout.optionIndent;
   const img = q.image;
   const align = img?.align ?? 'left';
   const beside = !!img && !!img.wrap && align !== 'center';
@@ -611,7 +619,7 @@ function QuestionBlock({ q, no, layout, start = false }: { q: AssessmentQuestion
       {/* Ảnh cạnh chữ: đặt trước đoạn văn, thả trôi trái/phải để chữ và phương án chạy bên cạnh */}
       {beside && <PrintImg id={img.id} pct={Math.min(img.width ?? 40, 60)} float={align === 'right' ? 'right' : 'left'} />}
       {/* Q:<id>:head = cả dòng câu hỏi (số câu + lời câu) — định dạng nhiều câu cùng lúc */}
-      <p style={{ ...S.p, marginTop: '5pt', whiteSpace: 'pre-wrap', ...sx(`Q:${q.id}:head`) }}>
+      <p style={{ ...S.p, marginTop: `${layout.questionGap}pt`, whiteSpace: 'pre-wrap', ...common, ...sx(`Q:${q.id}:head`) }}>
         <b>{qLabel(layout, no)}</b>
         {layout.showPoints && (q.type === 'ESSAY' || q.type === 'TRUE_FALSE') ? <b> ({pt(q.points)} điểm)</b> : null}. <span data-edit={`Q:${q.id}:prompt`} style={sx(`Q:${q.id}:prompt`, true)}>{q.type === 'FILL_BLANK' ? q.prompt || 'Điền vào chỗ trống:' : q.prompt}</span>
         {q.type === 'MULTIPLE_CHOICE' && <i> (Có thể có nhiều đáp án đúng)</i>}
@@ -634,10 +642,10 @@ function QuestionBlock({ q, no, layout, start = false }: { q: AssessmentQuestion
         return (
           <div style={{ pageBreakInside: 'avoid' }}>
             {head}
-            <p style={{ ...S.p, paddingLeft: '12pt', letterSpacing: '1pt' }}>{q.options.map((_, k) => `(${L(k)})`).join('    ')}</p>
+            <p style={{ ...S.p, paddingLeft: `${indent}pt`, letterSpacing: '1pt', ...alignCss(layout.optionAlign) }}>{q.options.map((_, k) => `(${L(k)})`).join('    ')}</p>
           </div>
         );
-      const cols = optionColumns(q.options, !!q.optionImages?.some(Boolean), layout.fontSize, linePt(layout));
+      const cols = layout.optionCols || optionColumns(q.options, !!q.optionImages?.some(Boolean), layout.fontSize, linePt(layout));
       const rows: number[][] = [];
       for (let i = 0; i < q.options.length; i += cols) rows.push(Array.from({ length: Math.min(cols, q.options.length - i) }, (_, k) => i + k));
       return (
@@ -648,7 +656,7 @@ function QuestionBlock({ q, no, layout, start = false }: { q: AssessmentQuestion
               {rows.map((r, i) => (
                 <tr key={i}>
                   {r.map((k) => (
-                    <td key={k} style={{ ...S.cell, width: `${100 / cols}%`, paddingLeft: '12pt' }}>
+                    <td key={k} style={{ ...S.cell, width: `${100 / cols}%`, paddingLeft: `${indent}pt`, ...alignCss(layout.optionAlign) }}>
                       {/* Dấu cách không ngắt: chữ "A." luôn dính với nội dung phương án */}
                       <b>{L(k)}.</b>
                       {' '}
@@ -683,7 +691,7 @@ function QuestionBlock({ q, no, layout, start = false }: { q: AssessmentQuestion
               {q.statements.map((s, i) => (
                 <tr key={i}>
                   <td style={{ ...S.bordered, ...S.center }}>{String.fromCharCode(97 + i)})</td>
-                  <td data-edit={`Q:${q.id}:stmt:${i}`} data-text={s.text} style={{ ...S.bordered, ...sx(`Q:${q.id}:stmt:${i}`) }}>
+                  <td data-edit={`Q:${q.id}:stmt:${i}`} data-text={s.text} style={{ ...S.bordered, ...common, ...sx(`Q:${q.id}:stmt:${i}`) }}>
                     {s.text}
                   </td>
                   <td style={S.bordered} />
@@ -698,7 +706,7 @@ function QuestionBlock({ q, no, layout, start = false }: { q: AssessmentQuestion
       return (
         <div style={{ pageBreakInside: 'avoid' }}>
           {head}
-          <p data-edit={`Q:${q.id}:text`} style={{ ...S.p, paddingLeft: '12pt', whiteSpace: 'pre-wrap', ...sx(`Q:${q.id}:text`) }}>
+          <p data-edit={`Q:${q.id}:text`} style={{ ...S.p, paddingLeft: `${indent}pt`, whiteSpace: 'pre-wrap', ...common, ...sx(`Q:${q.id}:text`) }}>
             {blankText(q.text)}
           </p>
         </div>
@@ -716,8 +724,8 @@ function QuestionBlock({ q, no, layout, start = false }: { q: AssessmentQuestion
           {head}
           {layout.answerLinesShort && !(layout.answerSheet !== 'none' && layout.sheetAllParts) && (
             <>
-              <p style={{ ...S.p, paddingLeft: '12pt', whiteSpace: 'nowrap', overflow: 'hidden' }}>Trả lời: {DOT.repeat(dotsToFill(layout, 'Trả lời: ', 12))}</p>
-              {layout.shortLines > 1 && <DotLines n={layout.shortLines - 1} dots={dotsToFill(layout, '', 12)} indent="12pt" />}
+              <p style={{ ...S.p, paddingLeft: `${indent}pt`, whiteSpace: 'nowrap', overflow: 'hidden' }}>Trả lời: {DOT.repeat(dotsToFill(layout, 'Trả lời: ', indent))}</p>
+              {layout.shortLines > 1 && <DotLines n={layout.shortLines - 1} dots={dotsToFill(layout, '', indent)} indent={`${indent}pt`} />}
             </>
           )}
         </div>
@@ -734,6 +742,7 @@ function QuestionBlock({ q, no, layout, start = false }: { q: AssessmentQuestion
 
 function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQuestion[]; layout: PaperLayout; totalPoints: number }) {
   const sx = useSx();
+  const common = useContext(AlignCtx);
   const groups = examGroups(questions);
   const starts = noteStarts(questions);
   const nums = questionNumbers(questions, layout.restartNumbering, layout.startNumber);
@@ -783,7 +792,7 @@ function ExamBody({ questions, layout, totalPoints }: { questions: AssessmentQue
                 <SignAnchor at={`q:${q.id}`} />
                 <NoteBox q={q} at="above" start={starts.has(q.id)} />
                 {q.intro?.trim() && (
-                  <p data-edit={`Q:${q.id}:intro`} style={{ ...S.p, marginTop: '6pt', whiteSpace: 'pre-wrap', ...sx(`Q:${q.id}:intro`) }}>
+                  <p data-edit={`Q:${q.id}:intro`} style={{ ...S.p, marginTop: '6pt', whiteSpace: 'pre-wrap', ...common, ...sx(`Q:${q.id}:intro`) }}>
                     {q.intro.trim()}
                   </p>
                 )}
@@ -1036,13 +1045,14 @@ function WorksheetBar({ title, count, i, edit }: { title: string; count: number;
 /** Lời dẫn của phần trong phiếu bài tập: khung nền nhạt, viền trái cam; chữ trước dấu ":" in đậm */
 function WorksheetIntro({ text, edit }: { text: string; edit?: string }) {
   const sx = useSx();
+  const common = useContext(AlignCtx);
   const m = /^([^:\n]{2,40}):\s*([\s\S]*)$/.exec(text);
   return (
     <table style={{ ...S.table, margin: '2pt 0 8pt' }}>
       <tbody>
         <tr>
           <td style={{ width: '4px', background: WS_ORANGE, padding: 0 }} />
-          <td data-edit={edit} style={{ background: '#f1f5f9', padding: '8pt 12pt', whiteSpace: 'pre-wrap', ...sx(edit) }}>
+          <td data-edit={edit} style={{ background: '#f1f5f9', padding: '8pt 12pt', whiteSpace: 'pre-wrap', ...common, ...sx(edit) }}>
             {m ? (
               <>
                 <b>{m[1]}:</b> {m[2]}
@@ -1162,7 +1172,9 @@ function SheetHeader({ layout, code }: { layout: PaperLayout; code: number | nul
 }
 
 /** Toàn bộ nội dung in: các mã đề (mỗi mã bắt đầu trang mới) + trang đáp án. */
-export function ExamSheet({ seed, title, questions, layout, totalPoints, pageWrap, selectedSign }: { seed: string; title: string; questions: AssessmentQuestion[]; layout: PaperLayout; totalPoints: number; /** `wide`: tờ này không chia cột (phiếu tô HSK) */ pageWrap?: (node: ReactNode, key: string, wide?: boolean, code?: number | null) => ReactNode; selectedSign?: string }) {
+export function ExamSheet({ seed, title, questions, layout: saved, totalPoints, pageWrap, selectedSign }: { seed: string; title: string; questions: AssessmentQuestion[]; layout: PaperLayout; totalPoints: number; /** `wide`: tờ này không chia cột (phiếu tô HSK) */ pageWrap?: (node: ReactNode, key: string, wide?: boolean, code?: number | null) => ReactNode; selectedSign?: string }) {
+  // API bản cũ trả bố cục thiếu định dạng chung → dùng mặc định
+  const layout = { ...QUESTION_FORMAT_DEFAULTS, ...saved };
   // Mã đề đã lưu (theo lựa chọn in) hoặc trộn tự động: từ 2 mã trở lên luôn in ô mã đề
   const versions = printVersions(questions, layout, seed);
   const wrap = pageWrap ?? ((n: ReactNode) => n);
@@ -1180,7 +1192,8 @@ export function ExamSheet({ seed, title, questions, layout, totalPoints, pageWra
     <RunsCtx.Provider value={layout.noteRuns ?? NO_RUNS}>
     <StylesCtx.Provider value={layout.styles ?? NO_STYLES}>
     <ColCtx.Provider value={colWidth(layout)}>
-    <div style={page}>
+    <AlignCtx.Provider value={alignCss(layout.questionAlign)}>
+    <div style={layout.lineSpacing ? { ...page, lineHeight: layout.lineSpacing } : page}>
       {versions.map((v, i) => (
         <Fragment key={i}>
           {wrap(
@@ -1226,6 +1239,7 @@ export function ExamSheet({ seed, title, questions, layout, totalPoints, pageWra
       ))}
       {!ws && layout.includeKey && questions.length > 0 && wrap(<SignCtx.Provider value={{ list: signs, selected: selectedSign }}><KeyPage versions={versions} layout={layout} totalPoints={totalPoints} title={title} /></SignCtx.Provider>, 'key')}
     </div>
+    </AlignCtx.Provider>
     </ColCtx.Provider>
     </StylesCtx.Provider>
     </RunsCtx.Provider>

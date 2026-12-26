@@ -70,7 +70,7 @@ function countPages(node: Element, layout: PaperLayout, wide: boolean): number {
   const cols = wide ? 1 : g.cols;
   const w = wide ? g.w - g.left - g.right : g.colW;
   const box = document.createElement('div');
-  box.setAttribute('style', `position:absolute;left:-30000px;top:0;visibility:hidden;width:${w}mm;height:${g.contentH}mm;column-width:${w}mm;column-gap:0;column-fill:auto;font:${layout.fontSize}pt/1.45 "Times New Roman",serif`);
+  box.setAttribute('style', `position:absolute;left:-30000px;top:0;visibility:hidden;width:${w}mm;height:${g.contentH}mm;column-width:${w}mm;column-gap:0;column-fill:auto;font:${layout.fontSize}pt/${layout.lineSpacing || 1.35} "Times New Roman",serif`);
   box.append(...Array.from(node.childNodes, (n) => n.cloneNode(true)));
   document.body.append(box);
   const n = Math.round(box.scrollWidth / box.clientWidth);

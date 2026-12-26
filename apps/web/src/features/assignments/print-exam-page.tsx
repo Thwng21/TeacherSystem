@@ -3,6 +3,10 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import {
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
   ArrowLeft,
   Check,
   ChevronDown,
@@ -52,6 +56,13 @@ import {
   BAND_EDGE,
   BAND_H,
   BAND_TEXT_MAX,
+  clearQuestionStyles,
+  EDIT_ALIGNS,
+  LINE_SPACINGS,
+  OPTION_COLS,
+  QUESTION_FORMAT_DEFAULTS,
+  QUESTION_FORMAT_STANDARD,
+  type EditAlign,
   PAGE_BAND_DEFAULTS,
   PAGE_NUMBER_POSITIONS,
   PAGE_NUMBER_STYLES,
@@ -371,7 +382,7 @@ export async function buildExamWord(clone: HTMLElement, layout: PaperLayout, tit
       })
     : undefined;
   const [images, overlay] = await Promise.all([collectImages(clone), renderOverlay(layout).catch(() => null)]);
-  return buildWordMht({ page: { ...paperGeometry(layout), rule: layout.columnRule }, title, bodyHtml: clone.innerHTML, sections, images: [...images, ...signs], overlay: overlay ? { bytes: overlay } : null });
+  return buildWordMht({ page: { ...paperGeometry(layout), rule: layout.columnRule }, title, bodyHtml: clone.innerHTML, sections, lineHeight: layout.lineSpacing || undefined, images: [...images, ...signs], overlay: overlay ? { bytes: overlay } : null });
 }
 
 /** In trong một khung ẩn chỉ chứa tờ đề, đợi ảnh (logo, ảnh câu hỏi) tải xong rồi mới mở hộp thoại in. */
@@ -583,6 +594,84 @@ function BandsFields({ layout, set, code }: { layout: PaperLayout; set: <K exten
   );
 }
 
+const ALIGNS: Record<EditAlign, { name: string; icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }> }> = {
+  justify: { name: 'Đều hai bên', icon: AlignJustify },
+  left: { name: 'Trái', icon: AlignLeft },
+  center: { name: 'Giữa', icon: AlignCenter },
+  right: { name: 'Phải', icon: AlignRight },
+};
+const ALIGN_ORDER = (['justify', 'left', 'center', 'right'] as const).filter((a) => EDIT_ALIGNS.includes(a));
+
+function AlignPicker({ label, value, onChange }: { label: string; value: EditAlign; onChange: (v: EditAlign) => void }) {
+  return (
+    <div>
+      <p className="mb-1.5 text-[12.5px] font-medium text-muted">{label}</p>
+      <div role="radiogroup" aria-label={label} className="grid grid-cols-4 overflow-hidden rounded-sm border border-ivory-300">
+        {ALIGN_ORDER.map((a) => {
+          const { name, icon: Icon } = ALIGNS[a];
+          const on = value === a;
+          return (
+            <button key={a} type="button" role="radio" aria-checked={on} onClick={() => onChange(a)} className={cn('flex flex-col items-center gap-1 border-l border-ivory-300 px-1 py-2 text-[11.5px] first:border-l-0', on ? 'bg-navy-700 font-medium text-white' : 'bg-white text-ink hover:bg-ivory-50')}>
+              <Icon aria-hidden className="size-4" />
+              {name}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Định dạng chung cho mọi câu trong đề. Định dạng riêng của từng câu vẫn đè lên, có nút bỏ để cả đề đều nhau. */
+function QuestionFormatFields({ layout, patch }: { layout: PaperLayout; patch: (p: Partial<PaperLayout>) => void }) {
+  const own = Object.entries(layout.styles).filter(([k, s]) => k.startsWith('Q:') && s.align).length;
+  const standardize = () => {
+    const before = { ...Object.fromEntries(Object.keys(QUESTION_FORMAT_DEFAULTS).map((k) => [k, layout[k as keyof PaperLayout]])), styles: layout.styles } as Partial<PaperLayout>;
+    patch({ ...QUESTION_FORMAT_STANDARD, styles: clearQuestionStyles(layout.styles, ['align', 'font', 'size']) });
+    toast.success('Đã chuẩn hoá cả đề', { description: 'Mọi câu cùng phông, cỡ chữ và căn lề. Màu chữ, tô nền, viền khung giữ nguyên.', duration: 8000, action: { label: 'Hoàn tác', onClick: () => patch(before) } });
+  };
+  return (
+    <>
+      <Button size="sm" variant="secondary" className="w-full" onClick={standardize}>
+        <AlignJustify aria-hidden className="size-4" /> Chuẩn hoá cả đề
+      </Button>
+      <p className="text-[12.5px] leading-snug text-muted">Lời câu căn đều hai bên, phương án thụt đều, mọi câu cùng phông và cỡ chữ.</p>
+      <AlignPicker label="Căn lề câu hỏi" value={layout.questionAlign} onChange={(v) => patch({ questionAlign: v })} />
+      <AlignPicker label="Căn lề phương án A, B, C, D" value={layout.optionAlign} onChange={(v) => patch({ optionAlign: v })} />
+      {own > 0 && (
+        <p className="text-[12.5px] leading-snug text-warning">
+          Có {own} chỗ đã căn lề riêng nên không theo lựa chọn chung.{' '}
+          <button type="button" onClick={() => patch({ styles: clearQuestionStyles(layout.styles, ['align']) })} className="font-medium text-sky-700 underline-offset-2 hover:underline">
+            Cho theo cả đề
+          </button>
+        </p>
+      )}
+      <OptGroup label="Giãn dòng">
+        {LINE_SPACINGS.map((n) => (
+          <Chip key={n} radio on={layout.lineSpacing === n} onClick={() => patch({ lineSpacing: n })}>
+            {n ? String(n).replace('.', ',') : 'Mặc định'}
+          </Chip>
+        ))}
+      </OptGroup>
+      <OptGroup label="Số phương án trên một hàng">
+        {OPTION_COLS.map((n) => (
+          <Chip key={n} radio on={layout.optionCols === n} onClick={() => patch({ optionCols: n })} title={n ? undefined : 'Phương án ngắn xếp 4 trên một hàng, dài thì 2 hoặc 1'}>
+            {n || 'Tự xếp'}
+          </Chip>
+        ))}
+      </OptGroup>
+      <label className="block text-[12.5px] text-muted">
+        Khoảng cách giữa các câu: <b className="tabular text-ink">{layout.questionGap} pt</b>
+        <input type="range" min={0} max={24} value={layout.questionGap} onChange={(e) => patch({ questionGap: Number(e.target.value) })} className="mt-1 block w-full accent-navy-700" />
+      </label>
+      <label className="block text-[12.5px] text-muted">
+        Phương án thụt vào: <b className="tabular text-ink">{layout.optionIndent} pt</b>
+        <input type="range" min={0} max={36} step={2} value={layout.optionIndent} onChange={(e) => patch({ optionIndent: Number(e.target.value) })} className="mt-1 block w-full accent-navy-700" />
+      </label>
+    </>
+  );
+}
+
 const ESSAY_LINE_CHOICES = [5, 10, 15, 20, 30];
 const SCORE_STYLE_SHORT: Record<ScoreStyle, string> = {
   none: 'Không có',
@@ -750,7 +839,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
   useEffect(() => {
     if (!q.data || layout) return;
     // API bản cũ (chưa deploy xong) trả bố cục thiếu `styles` → coi như chưa có định dạng riêng
-    const l = { ...PAGE_BAND_DEFAULTS, ...q.data.paperLayout, styles: q.data.paperLayout.styles ?? {}, noteRuns: q.data.paperLayout.noteRuns ?? {} };
+    const l = { ...PAGE_BAND_DEFAULTS, ...QUESTION_FORMAT_DEFAULTS, ...q.data.paperLayout, styles: q.data.paperLayout.styles ?? {}, noteRuns: q.data.paperLayout.noteRuns ?? {} };
     // Bố cục đang chỉnh dở chưa lưu (lỡ tải lại trang / mất mạng) → khôi phục
     const d = readDraft<PaperLayout>(`exam-layout:${id}`);
     const restore = d && d.data && typeof d.data === 'object' && JSON.stringify(d.data) !== JSON.stringify(l);
@@ -1087,6 +1176,23 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
 
             <Panel id="bands" open={panel === 'bands'} onToggle={togglePanel} icon={PanelTop} title="Số trang, đầu trang & chân trang" summary={bandsSummary}>
               <BandsFields layout={layout} set={set} code={firstCode} />
+            </Panel>
+
+            <Panel
+              id="qformat"
+              open={panel === 'qformat'}
+              onToggle={togglePanel}
+              icon={AlignJustify}
+              title="Định dạng toàn bộ câu hỏi"
+              summary={`Căn ${ALIGNS[layout.questionAlign].name.toLowerCase()} · giãn dòng ${layout.lineSpacing ? String(layout.lineSpacing).replace('.', ',') : 'mặc định'}`}
+            >
+              <QuestionFormatFields
+                layout={layout}
+                patch={(p) => {
+                  setLayout((l) => l && { ...l, ...p });
+                  setDirty(true);
+                }}
+              />
             </Panel>
 
             <Panel id="header" open={panel === 'header'} onToggle={togglePanel} icon={Heading} title="Tiêu đề đề kiểm tra" summary={[layout.school, layout.examName].filter(Boolean).join(' · ') || 'Chưa điền tên trường, tên đề'}>
@@ -1465,7 +1571,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
                 size="sm"
                 onClick={() => {
                   // Mã đề đã lưu và chữ ký không thuộc phần trình bày — giữ nguyên
-                  setLayout({ ...PAGE_BAND_DEFAULTS, ...a.layoutDefaults, styles: {}, noteRuns: {}, codes: layout.codes, printCodes: layout.printCodes, signatures: layout.signatures ?? [] });
+                  setLayout({ ...PAGE_BAND_DEFAULTS, ...QUESTION_FORMAT_DEFAULTS, ...a.layoutDefaults, styles: {}, noteRuns: {}, codes: layout.codes, printCodes: layout.printCodes, signatures: layout.signatures ?? [] });
                   setDirty(true);
                 }}
               >
