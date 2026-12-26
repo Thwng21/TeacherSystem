@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Plus, Search } from 'lucide-react';
+import { KeyRound, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { PASSWORD_PATTERN, PASSWORD_RULE_MESSAGE, ROLE_LABELS } from '@teacheros/shared';
 import { Badge } from '@/components/ui/badge';
@@ -20,6 +20,9 @@ import { relativeTime } from '@/lib/format';
 import type { AdminUser } from '@/types/api';
 import { useAdminUsers, useCreateTeacher, useSchools, useSetUserStatus } from './api';
 import { DeleteUserDialog } from './delete-user-dialog';
+import { ResetPasswordsDialog, useResetTargets, type ResetTarget } from './reset-passwords';
+
+const targetOf = (u: AdminUser): ResetTarget => ({ id: u.id, fullName: u.fullName ?? '', login: u.email ?? u.username ?? '', roles: u.roles });
 
 const teacherSchema = z.object({
   fullName: z.string().trim().min(2, 'Họ tên quá ngắn').max(120),
@@ -134,6 +137,9 @@ export function UsersPage() {
     user: AdminUser;
     approve: boolean;
   } | null>(null);
+  const [picked, setPicked] = useState<Map<string, ResetTarget>>(new Map());
+  const [resetting, setResetting] = useState<ResetTarget[] | null>(null);
+  const targets = useResetTargets();
   const setUserStatus = useSetUserStatus();
   const waiting = useAdminUsers({ page: 1, status: 'PENDING' }).data?.meta.total ?? 0;
 
@@ -151,6 +157,25 @@ export function UsersPage() {
     status: status || undefined,
     search: search || undefined,
   });
+
+  const canReset = (u: AdminUser) => u.id !== me?.id && u.status === 'ACTIVE';
+  const onPage = (q.data?.items ?? []).filter(canReset);
+  const pageDone = onPage.length > 0 && onPage.every((u) => picked.has(u.id));
+  const pick = (users: AdminUser[], on: boolean) =>
+    setPicked((prev) => {
+      const next = new Map(prev);
+      for (const u of users) if (on) next.set(u.id, targetOf(u));
+      else next.delete(u.id);
+      return next;
+    });
+  const pickAll = async () => {
+    try {
+      const rows = await targets.mutateAsync({ role: role || undefined, search: search || undefined });
+      setPicked(new Map(rows.map((r) => [r.id, r])));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Không lấy được danh sách tài khoản');
+    }
+  };
 
   return (
     <div>
@@ -199,6 +224,26 @@ export function UsersPage() {
           <option value="INACTIVE">Ngừng kích hoạt</option>
         </Select>
       </div>
+      {(!status || status === 'ACTIVE') && (
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <span className="text-muted" aria-live="polite">
+            {picked.size ? `Đã chọn ${picked.size} tài khoản` : 'Đánh dấu tài khoản để cấp lại mật khẩu cho nhiều người.'}
+          </span>
+          <Button variant="link" size="sm" onClick={pickAll} loading={targets.isPending}>
+            {role || search ? 'Chọn tất cả theo bộ lọc' : 'Chọn tất cả tài khoản'}
+          </Button>
+          {picked.size > 0 && (
+            <>
+              <Button variant="link" size="sm" onClick={() => setPicked(new Map())}>
+                Bỏ chọn
+              </Button>
+              <Button size="sm" onClick={() => setResetting([...picked.values()])}>
+                <KeyRound aria-hidden className="size-4" /> Cấp lại mật khẩu
+              </Button>
+            </>
+          )}
+        </div>
+      )}
       <div className="mt-6">
         {q.isPending && <ListSkeleton rows={8} />}
         {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
@@ -208,6 +253,9 @@ export function UsersPage() {
             <Table>
               <thead>
                 <tr>
+                  <Th className="w-10">
+                    <input type="checkbox" aria-label="Chọn cả trang" className="size-4 accent-navy-900" checked={pageDone} disabled={!onPage.length} onChange={(e) => pick(onPage, e.target.checked)} />
+                  </Th>
                   <Th>Họ và tên</Th>
                   <Th>Đăng nhập bằng</Th>
                   <Th>Vai trò</Th>
@@ -221,6 +269,11 @@ export function UsersPage() {
               <tbody>
                 {q.data.items.map((u) => (
                   <tr key={u.id}>
+                    <Td>
+                      {canReset(u) && (
+                        <input type="checkbox" aria-label={`Chọn ${u.fullName ?? u.email ?? u.username}`} className="size-4 accent-navy-900" checked={picked.has(u.id)} onChange={(e) => pick([u], e.target.checked)} />
+                      )}
+                    </Td>
                     <Td className="font-medium">{u.fullName ?? '—'}</Td>
                     <Td className="font-mono text-[12.5px] text-muted">{u.email ?? u.username}</Td>
                     <Td>
@@ -260,6 +313,11 @@ export function UsersPage() {
                             </Button>
                           </span>
                         )}
+                        {canReset(u) && (
+                          <Button variant="link" size="sm" onClick={() => setResetting([targetOf(u)])}>
+                            Cấp lại mật khẩu
+                          </Button>
+                        )}
                         {u.id !== me?.id && u.status !== 'PENDING' && (
                           <Button variant="link" size="sm" onClick={() => setToggle(u)}>
                             {u.status === 'ACTIVE' ? 'Ngừng kích hoạt' : 'Kích hoạt'}
@@ -281,6 +339,14 @@ export function UsersPage() {
         )}
       </div>
       <CreateAccountDialog open={creating} onClose={() => setCreating(false)} />
+      <ResetPasswordsDialog
+        targets={resetting}
+        onClose={() => setResetting(null)}
+        onDone={() => {
+          setResetting(null);
+          setPicked(new Map());
+        }}
+      />
       <DeleteUserDialog user={removing} onClose={() => setRemoving(null)} />
       <ConfirmDialog
         open={!!review}
