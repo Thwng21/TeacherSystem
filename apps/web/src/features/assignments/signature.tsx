@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { ImagePlus, PenLine, Plus, Trash2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { MAX_SIGNATURES, PAPER_CONTENT_MM, questionImageUrl, SIGNATURE_W, type PaperLayout, type PaperSignature } from '@teacheros/shared';
+import { MAX_SIGNATURES, paperGeometry, questionImageUrl, SIGNATURE_W, type PaperLayout, type PaperSignature } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/field';
@@ -323,17 +323,18 @@ function SignatureForm({ onClose, onSave }: { onClose: () => void; onSave: (s: N
 
 const signerSlots = (l: PaperLayout) => l.showSignatures && l.includeKey && l.paperStyle !== 'worksheet';
 /** Đặt giữa cột ký duyệt thứ i, ngay dưới dòng "(Ký, ghi rõ họ tên)" */
-const slotPos = (i: number, w: number) => ({ at: 'ks', x: Math.max(0, Math.min(PAPER_CONTENT_MM - w, (PAPER_CONTENT_MM / 3) * (i + 0.5) - w / 2)), y: 13 });
-const endPos = (w: number) => ({ at: 'end', x: PAPER_CONTENT_MM - w - 10, y: 4 });
-const slotOf = (s: PaperSignature) => (s.at === 'ks' ? Math.min(2, Math.floor((s.x + s.w / 2) / (PAPER_CONTENT_MM / 3))) : -1);
+const slotPos = (i: number, w: number, col: number) => ({ at: 'ks', x: Math.max(0, Math.min(col - w, (col / 3) * (i + 0.5) - w / 2)), y: 13 });
+const endPos = (w: number, col: number) => ({ at: 'end', x: Math.max(0, col - w - 10), y: 4 });
+const slotOf = (s: PaperSignature, col: number) => (s.at === 'ks' ? Math.min(2, Math.floor((s.x + s.w / 2) / (col / 3))) : -1);
 
 /** Tạo chữ ký mới ở chỗ hợp lý: ô ký duyệt còn trống đầu tiên, hết ô thì cuối đề. */
 export function placeSignature(layout: PaperLayout, s: NewSignature): PaperSignature {
   // Chữ ký dọc / vuông: thu bề rộng để không cao quá 25 mm
   const w = Math.round(Math.max(SIGNATURE_W.min, Math.min(SIGNATURE_W.initial, 25 / s.ratio)));
-  const taken = new Set((layout.signatures ?? []).map(slotOf));
+  const col = paperGeometry(layout).colW;
+  const taken = new Set((layout.signatures ?? []).map((x) => slotOf(x, col)));
   const free = signerSlots(layout) ? [0, 1, 2].find((i) => !taken.has(i)) : undefined;
-  return { id: Math.random().toString(36).slice(2, 10), ...s, w, ...(free === undefined ? endPos(w) : slotPos(free, w)) };
+  return { id: Math.random().toString(36).slice(2, 10), ...s, w, ...(free === undefined ? endPos(w, col) : slotPos(free, w, col)) };
 }
 
 /** Khung công cụ "Chữ ký" ở cột trái trang in đề. */
@@ -351,6 +352,7 @@ export function SignaturePanel({
   onAdd: () => void;
 }) {
   const list = layout.signatures ?? [];
+  const col = paperGeometry(layout).colW;
   const put = (id: string, p: Partial<PaperSignature>) => onChange(list.map((s) => (s.id === id ? { ...s, ...p } : s)));
   return (
     <div className="space-y-3">
@@ -381,11 +383,11 @@ export function SignaturePanel({
                   <input
                     type="range"
                     min={SIGNATURE_W.min}
-                    max={SIGNATURE_W.max}
+                    max={Math.min(SIGNATURE_W.max, Math.floor(col))}
                     value={s.w}
                     onChange={(e) => {
                       const w = Number(e.target.value);
-                      put(s.id, { w, x: Math.min(s.x, PAPER_CONTENT_MM - w) });
+                      put(s.id, { w, x: Math.max(0, Math.min(s.x, col - w)) });
                     }}
                     className="mt-1 block w-full accent-navy-700"
                   />
@@ -395,11 +397,11 @@ export function SignaturePanel({
                   <div className="flex flex-wrap gap-1.5">
                     {signerSlots(layout) &&
                       layout.signers.map((t, k) => (
-                        <Button key={k} variant="secondary" size="sm" className={cn(slotOf(s) === k && '!border-navy-700 !bg-navy-100')} onClick={() => put(s.id, slotPos(k, s.w))}>
+                        <Button key={k} variant="secondary" size="sm" className={cn(slotOf(s, col) === k && '!border-navy-700 !bg-navy-100')} onClick={() => put(s.id, slotPos(k, s.w, col))}>
                           {t || `Ô ký ${k + 1}`}
                         </Button>
                       ))}
-                    <Button variant="secondary" size="sm" className={cn(s.at === 'end' && '!border-navy-700 !bg-navy-100')} onClick={() => put(s.id, endPos(s.w))}>
+                    <Button variant="secondary" size="sm" className={cn(s.at === 'end' && '!border-navy-700 !bg-navy-100')} onClick={() => put(s.id, endPos(s.w, col))}>
                       Cuối đề
                     </Button>
                   </div>
@@ -435,9 +437,12 @@ export function useSignatureDrag({
   enabled,
   containerRef,
   signatures,
+  colW,
   onChange,
   onSelect,
 }: {
+  /** Bề rộng một cột chữ trên tờ đề, mm */
+  colW: number;
   enabled: boolean;
   containerRef: RefObject<HTMLElement | null>;
   signatures: PaperSignature[];
@@ -461,7 +466,9 @@ export function useSignatureDrag({
         return;
       }
       if (e.button !== 0 || stop) return;
-      const s = latest.current.signatures.find((x) => x.id === el.dataset.sig);
+      const saved = latest.current.signatures.find((x) => x.id === el.dataset.sig);
+      // Cột hẹp hơn lúc đặt chữ ký: vị trí đang thấy đã được kéo vào trong cột
+      const s = saved && { ...saved, x: Math.max(0, Math.min(saved.x, colW - saved.w)) };
       const anchor = el.parentElement;
       if (!s || !anchor) return;
       e.preventDefault();
@@ -469,10 +476,10 @@ export function useSignatureDrag({
       latest.current.onSelect(s.id);
       const sizing = !!target?.closest('[data-sig-handle]');
       // Mốc rộng đúng bằng vùng chữ → biết một mm bằng bao nhiêu điểm ảnh, kể cả khi trang xem trước đang thu nhỏ
-      const k = anchor.getBoundingClientRect().width / PAPER_CONTENT_MM;
+      const k = anchor.getBoundingClientRect().width / colW;
       const from = { x: e.clientX, y: e.clientY, sx: window.scrollX, sy: window.scrollY };
       const img = el.querySelector('img');
-      const widthAt = (ev: PointerEvent) => Math.min(SIGNATURE_W.max, PAPER_CONTENT_MM - s.x, Math.max(SIGNATURE_W.min, s.w + (ev.clientX - from.x) / k));
+      const widthAt = (ev: PointerEvent) => Math.min(SIGNATURE_W.max, Math.max(SIGNATURE_W.min, colW - s.x), Math.max(SIGNATURE_W.min, s.w + (ev.clientX - from.x) / k));
       let last = e;
       let moved = false;
       const move = (ev: PointerEvent) => {
@@ -515,7 +522,19 @@ export function useSignatureDrag({
           const r = p.getBoundingClientRect();
           return cy >= r.top && cy <= r.bottom;
         });
-        const marks = paper ? Array.from(paper.querySelectorAll<HTMLElement>('[data-sig-at]')) : [];
+        let marks = paper ? Array.from(paper.querySelectorAll<HTMLElement>('[data-sig-at]')) : [];
+        // Khổ nhiều cột: chỉ xét các mốc cùng trang giấy, cùng cột với chữ ký
+        const inside = (r: DOMRect, x: number, y: number) => x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2;
+        const cx = (now.left + now.right) / 2;
+        const sheets = paper ? Array.from(paper.querySelectorAll('.sheet-back')).map((b) => b.getBoundingClientRect()) : [];
+        if (sheets.length && marks.length) {
+          const sheet = sheets.find((r) => inside(r, cx, cy));
+          marks = marks.filter((m) => {
+            const r = m.getBoundingClientRect();
+            return !!sheet && cx >= r.left - 8 && cx <= r.right + 8 && inside(sheet, r.left, r.top);
+          });
+          if (!marks.length) return void toast.info('Hãy thả chữ ký vào cột có câu hỏi');
+        }
         if (!marks.length) return void toast.info('Chỉ đặt được chữ ký trên tờ đề và trang đáp án');
         const above = marks.filter((m) => m.getBoundingClientRect().top <= now.top + 1);
         const mark = above[above.length - 1] ?? marks[0];
@@ -523,7 +542,7 @@ export function useSignatureDrag({
         const round = (v: number) => Math.round(v * 10) / 10;
         put({
           at: mark.dataset.sigAt!,
-          x: round(Math.min(PAPER_CONTENT_MM - s.w, Math.max(0, (now.left - r.left) / k))),
+          x: round(Math.max(0, Math.min(colW - s.w, (now.left - r.left) / k))),
           y: round(Math.min(280, Math.max(0, (now.top - r.top) / k))),
         });
       };
@@ -542,5 +561,5 @@ export function useSignatureDrag({
       document.removeEventListener('pointerdown', down, true);
       stop?.();
     };
-  }, [enabled, containerRef]);
+  }, [enabled, containerRef, colW]);
 }

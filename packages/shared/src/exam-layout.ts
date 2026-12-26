@@ -169,11 +169,51 @@ export interface PaperLayout {
   sheetStyle: SheetStyle;
   /**
    * Định dạng riêng từng chỗ trên tờ đề (sửa trực tiếp): khoá = mã chỗ sửa `data-edit`
-   * (L:school, S:<id câu>, Q:<id>:note, Q:<id>:prompt, Q:<id>:opt:1…).
+   * (L:school, S:<id câu>, Q:<id>:note, Q:<id>:snote = khung chú thích của phần, Q:<id>:prompt, Q:<id>:opt:1…).
    */
   styles: Record<string, EditStyle>;
   /** Định dạng riêng từng chữ trong khung chú thích, theo mã câu */
   noteRuns: Record<string, NoteRuns>;
+  /** Khổ giấy và số cột (PAPER_FORMATS) */
+  pageFormat: PaperFormatKey;
+  /** Kẻ đường dọc giữa các cột (khổ nhiều cột) */
+  columnRule: boolean;
+}
+
+// ───────── Khổ giấy & số cột ─────────
+
+export const PAPER_FORMAT_KEYS = ['a4p1', 'a4p2', 'a4l2', 'a4l3', 'a3l2', 'a3l3'] as const;
+export type PaperFormatKey = (typeof PAPER_FORMAT_KEYS)[number];
+/** Lề trên / dưới của mọi khổ giấy (mm) */
+export const PAPER_MARGIN_Y = 14;
+
+export interface PaperFormat {
+  key: PaperFormatKey;
+  name: string;
+  desc: string;
+  size: 'A4' | 'A3';
+  /** Bề rộng, bề cao tờ giấy; lề trái, lề phải; khoảng cách giữa hai cột (mm) */
+  w: number;
+  h: number;
+  left: number;
+  right: number;
+  cols: number;
+  gap: number;
+}
+export const PAPER_FORMATS: PaperFormat[] = [
+  { key: 'a4p1', name: 'A4 dọc', desc: '1 cột — đề thông thường', size: 'A4', w: 210, h: 297, left: 18, right: 14, cols: 1, gap: 0 },
+  { key: 'a4p2', name: 'A4 dọc · 2 cột', desc: 'Tiết kiệm giấy, hợp đề trắc nghiệm câu ngắn', size: 'A4', w: 210, h: 297, left: 14, right: 12, cols: 2, gap: 8 },
+  { key: 'a4l2', name: 'A4 ngang · 2 cột', desc: 'Hai cột rộng như hai trang sách', size: 'A4', w: 297, h: 210, left: 14, right: 14, cols: 2, gap: 12 },
+  { key: 'a4l3', name: 'A4 ngang · 3 cột', desc: 'Gọn nhất, hợp câu ngắn, cỡ chữ 11–12', size: 'A4', w: 297, h: 210, left: 12, right: 12, cols: 3, gap: 9 },
+  { key: 'a3l2', name: 'A3 ngang · 2 cột', desc: 'Gấp đôi thành tờ đề, mỗi nửa bằng một trang A4', size: 'A3', w: 420, h: 297, left: 18, right: 18, cols: 2, gap: 28 },
+  { key: 'a3l3', name: 'A3 ngang · 3 cột', desc: 'Đề dài nhiều câu trên một tờ lớn', size: 'A3', w: 420, h: 297, left: 14, right: 14, cols: 3, gap: 12 },
+];
+
+export type PaperGeometry = PaperFormat & { colW: number; contentH: number };
+/** Số đo khổ giấy đang chọn (bố cục cũ chưa có → A4 dọc 1 cột): `colW` = bề rộng một cột chữ, `contentH` = bề cao vùng chữ, mm. */
+export function paperGeometry(layout: { pageFormat?: string }): PaperGeometry {
+  const f = PAPER_FORMATS.find((x) => x.key === layout.pageFormat) ?? PAPER_FORMATS[0];
+  return { ...f, colW: (f.w - f.left - f.right - (f.cols - 1) * f.gap) / f.cols, contentH: f.h - 2 * PAPER_MARGIN_Y };
 }
 
 // ───────── Chữ ký trên tờ đề ─────────
@@ -500,6 +540,8 @@ export function defaultPaperLayout(ctx: { school?: string | null; schoolYear?: s
     sheetStyle: 'standard',
     styles: {},
     noteRuns: {},
+    pageFormat: 'a4p1',
+    columnRule: true,
   };
 }
 
@@ -546,6 +588,7 @@ export function normalizePaperLayout(saved: unknown, defaults: PaperLayout): Pap
   // Đề HSK tạo trước khi có phiếu 答题卡: mặc định dùng phiếu HSK
   if (s.sheetStyle === undefined && /^hsk\d$/.test(out.examTemplate)) out.sheetStyle = 'hsk';
   if (!SHEET_STYLES.includes(out.sheetStyle)) out.sheetStyle = defaults.sheetStyle;
+  if (!PAPER_FORMAT_KEYS.includes(out.pageFormat)) out.pageFormat = 'a4p1';
   out.subtitle = out.subtitle.slice(0, 200);
   out.styles = normalizeEditStyles(s.styles);
   out.noteRuns = normalizeNoteRuns(s.noteRuns, normalizeEditStyle);
@@ -746,12 +789,12 @@ export function textWidthEm(text: string): number {
  * Cách xếp phương án: 4 cột nếu mọi phương án vừa 1/4 dòng, 2 cột nếu vừa nửa dòng, còn lại 1 cột.
  * Tính theo độ rộng thật (chữ in hoa, số, ký hiệu rộng hơn chữ thường) và cỡ chữ của đề,
  * để công thức như "=AVERAGE(F2:F40)" không bị đẩy xuống dòng dưới chữ "A.".
- * Vùng chữ A4 ≈ 178 mm ≈ 504 pt; mỗi ô trừ 15 pt lề và ~1,3 em cho "A. ".
+ * Vùng chữ A4 ≈ 178 mm ≈ 504 pt (`widthPt`, nhỏ hơn khi in nhiều cột); mỗi ô trừ 15 pt lề và ~1,3 em cho "A. ".
  */
-export function optionColumns(options: string[], hasImages = false, fontSize = 13): 1 | 2 | 4 {
-  if (hasImages) return options.length > 2 ? 4 : 2;
+export function optionColumns(options: string[], hasImages = false, fontSize = 13, widthPt = 504): 1 | 2 | 4 {
+  if (hasImages) return options.length > 2 && widthPt >= 330 ? 4 : 2;
   const fits = (cols: number) => {
-    const budget = (504 / cols - 15) / fontSize - 1.3; // em còn lại cho nội dung
+    const budget = (widthPt / cols - 15) / fontSize - 1.3; // em còn lại cho nội dung
     return options.every((o) => !o.includes('\n') && textWidthEm(o.trim()) <= budget * 0.95);
   };
   if (fits(4)) return 4;

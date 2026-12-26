@@ -19,6 +19,18 @@ export interface WordOverlay {
   bytes: Uint8Array;
 }
 
+/** Khổ giấy và số cột (mm); bỏ trống = A4 dọc một cột. */
+export interface WordPage {
+  w: number;
+  h: number;
+  left: number;
+  right: number;
+  cols: number;
+  gap: number;
+  /** kẻ đường dọc giữa các cột */
+  rule: boolean;
+}
+
 const BASE = 'file:///C:/TeacherOS/';
 const MAIN = `${BASE}de-kiem-tra.htm`;
 const FILES = `${BASE}de-kiem-tra_files/`;
@@ -70,7 +82,18 @@ function part(location: string, mime: string, body: Uint8Array, charset = false)
 }
 
 /** Trả về nội dung file .doc (MHTML). `bodyHtml` là HTML tờ đề đã bỏ khung xem trước. */
-export function buildWordMht(opts: { title: string; bodyHtml: string; images: MhtImage[]; overlay?: WordOverlay | null }): string {
+export function buildWordMht(opts: { title: string; bodyHtml: string; images: MhtImage[]; overlay?: WordOverlay | null; page?: WordPage }): string {
+  const pg = opts.page;
+  const size = pg ? { w: Math.round(pg.w * MM * 10) / 10, h: Math.round(pg.h * MM * 10) / 10 } : A4_PT;
+  const side = pg ? { left: pg.left * MM, right: pg.right * MM } : MARGIN;
+  // Word chia cột bằng thuộc tính của section; "even" = các cột rộng bằng nhau
+  const flow = [
+    pg && pg.w > pg.h && 'mso-page-orientation:landscape; ',
+    pg && pg.cols > 1 && `mso-columns:${pg.cols} even ${pt(pg.gap * MM)}; `,
+    pg && pg.cols > 1 && pg.rule && 'mso-column-separator:solid; ',
+  ]
+    .filter(Boolean)
+    .join('');
   let body = opts.bodyHtml;
   const parts: string[] = [];
   opts.images.forEach((img, i) => {
@@ -83,7 +106,7 @@ export function buildWordMht(opts: { title: string; bodyHtml: string; images: Mh
   if (opts.overlay) {
     const loc = `${FILES}chu-chim.png`;
     parts.push(part(loc, 'image/png', opts.overlay.bytes));
-    const shape = `<v:shape id="TeacherOSWatermark" o:spid="_x0000_s2049" type="#_x0000_t75" style='position:absolute;margin-left:0;margin-top:0;width:${pt(A4_PT.w)};height:${pt(A4_PT.h)};z-index:-251655168;mso-position-horizontal-relative:page;mso-position-vertical-relative:page' o:allowincell="f"><v:imagedata src="${loc}" o:title="chu-chim"/><w:wrap anchorx="page" anchory="page"/></v:shape>`;
+    const shape = `<v:shape id="TeacherOSWatermark" o:spid="_x0000_s2049" type="#_x0000_t75" style='position:absolute;margin-left:0;margin-top:0;width:${pt(size.w)};height:${pt(size.h)};z-index:-251655168;mso-position-horizontal-relative:page;mso-position-vertical-relative:page' o:allowincell="f"><v:imagedata src="${loc}" o:title="chu-chim"/><w:wrap anchorx="page" anchory="page"/></v:shape>`;
     const headerHtml = `<html ${NS}><head><meta http-equiv=Content-Type content="text/html; charset=utf-8">${WORD_META}<link id=Main-File rel=Main-File href="../de-kiem-tra.htm">${SHAPE_DEFAULTS}</head><body lang=VI><div style='mso-element:header' id=h1><p class=MsoHeader><span style='mso-no-proof:yes'><!--[if gte vml 1]>${SHAPETYPE_PICTURE}${shape}<![endif]--></span></p></div></body></html>`;
     parts.push(part(`${FILES}header.htm`, 'text/html', utf8(headerHtml), true));
     header = `mso-header:url("${FILES}header.htm") h1;`;
@@ -93,7 +116,7 @@ export function buildWordMht(opts: { title: string; bodyHtml: string; images: Mh
   const main = `<html ${NS}><head><meta http-equiv=Content-Type content="text/html; charset=utf-8">${WORD_META}<title>${title}</title>${SHAPE_DEFAULTS}
 <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]-->
 <style>v\\:* {behavior:url(#default#VML);} o\\:* {behavior:url(#default#VML);} w\\:* {behavior:url(#default#VML);}
-@page Section1 {size:${A4_PT.w}pt ${A4_PT.h}pt; margin:${pt(MARGIN.top)} ${pt(MARGIN.right)} ${pt(MARGIN.bottom)} ${pt(MARGIN.left)}; mso-header-margin:20pt; mso-footer-margin:20pt; ${header} mso-paper-source:0;}
+@page Section1 {size:${size.w}pt ${size.h}pt; ${flow}margin:${pt(MARGIN.top)} ${pt(side.right)} ${pt(MARGIN.bottom)} ${pt(side.left)}; mso-header-margin:20pt; mso-footer-margin:20pt; ${header} mso-paper-source:0;}
 div.Section1 {page:Section1;} body {font-family:"Times New Roman";} table {border-collapse:collapse;} p {margin:0 0 3pt 0; line-height:135%;} td {line-height:135%;}</style></head>
 <body lang=VI><div class=Section1>${body}</div></body></html>`;
 

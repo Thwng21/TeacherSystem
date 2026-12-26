@@ -4,7 +4,7 @@
  */
 import { isSectioned, QUESTION_TYPE_INFO, type AssessmentQuestion, type AssessmentQuestionType } from './assessment';
 import { hasFixedOptions, sampleLang, sectionExample, sectionRuns, type SampleLang } from './exam-fill';
-import { lettersOnly, partOf, questionNumbers } from './exam-layout';
+import { examGroups, lettersOnly, partOf, questionNumbers, type EditStyle } from './exam-layout';
 
 export interface ExamPromptInfo {
   /** Tên mẫu đề, ví dụ "Toán – tốt nghiệp THPT" */
@@ -91,6 +91,58 @@ export function noteParts(q: { note?: string; noteSection?: number }, start: boo
   const boxes = noteBoxes(q.note);
   const n = Math.min(boxes.length, Math.max(0, q.noteSection ?? (start && boxes.length >= 2 ? 1 : 0)));
   return { section: boxes.slice(0, n), question: boxes.slice(n) };
+}
+
+/** Một loại khung chú thích của câu: khung của phần / dạng (`snote`) hoặc khung riêng của câu (`note`). */
+export interface NoteFrame {
+  /** Khoá định dạng trong layout.styles */
+  key: string;
+  ofSection: boolean;
+  /** Mã phần (dạng) chứa câu */
+  group: string;
+}
+
+/** Mọi khung chú thích có trong đề, để định dạng hàng loạt theo dạng hoặc theo câu. */
+export function noteFrames(qs: AssessmentQuestion[]): NoteFrame[] {
+  const starts = noteStarts(qs);
+  return examGroups(qs).flatMap((g) =>
+    g.questions.flatMap((q) => {
+      const p = noteParts(q, starts.has(q.id));
+      return [
+        ...(p.section.length ? [{ key: `Q:${q.id}:snote`, ofSection: true, group: g.id }] : []),
+        ...(p.question.length ? [{ key: `Q:${q.id}:note`, ofSection: false, group: g.id }] : []),
+      ];
+    }),
+  );
+}
+
+const noteKeyOf = (key: string) => key.replace(/:snote$/, ':note');
+
+/** Định dạng của một chỗ; khung của phần chưa có định dạng riêng thì theo khung của câu (đề lưu trước khi tách hai loại). */
+export function styleAt(styles: Record<string, EditStyle>, key: string): EditStyle | undefined {
+  return styles[key] ?? (key.endsWith(':snote') ? styles[noteKeyOf(key)] : undefined);
+}
+
+/**
+ * Ghi định dạng cho nhiều chỗ (`next` trả null = bỏ định dạng). Câu có cả khung của phần lẫn khung của câu:
+ * hai khung được tách riêng, sửa khung này không kéo theo khung kia.
+ */
+export function putStyles(styles: Record<string, EditStyle>, keys: string[], qs: AssessmentQuestion[], next: (cur: EditStyle | undefined) => EditStyle | null): Record<string, EditStyle> {
+  const out = { ...styles };
+  const sections = new Set(noteFrames(qs).filter((f) => f.ofSection).map((f) => f.key));
+  for (const key of keys) {
+    // Khung của phần đang "đi theo" khung của câu → chốt lại định dạng hiện tại trước khi khung của câu đổi
+    const sectionKey = key.replace(/:note$/, ':snote');
+    if (sectionKey !== key && sections.has(sectionKey) && !out[sectionKey]) out[sectionKey] = styles[key] ?? { border: 'thin' };
+  }
+  for (const key of keys) {
+    const v = next(styleAt(styles, key));
+    if (v && Object.keys(v).length) out[key] = v;
+    else delete out[key];
+  }
+  // Bỏ định dạng khung của phần mà khung của câu vẫn có định dạng: ghi rõ kiểu mặc định để không "đi theo" trở lại
+  for (const key of keys) if (key.endsWith(':snote') && !out[key] && out[noteKeyOf(key)]) out[key] = { border: 'thin' };
+  return out;
 }
 
 const what = (s?: string) => s?.trim().replace(/\s+/g, ' ').slice(0, 160) || '';

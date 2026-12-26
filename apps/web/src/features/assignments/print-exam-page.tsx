@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
+  Columns3,
   FileDown,
   Hash,
   Heading,
@@ -46,7 +47,10 @@ import {
   ESSAY_STYLES,
   LOGO_POS_LABELS,
   LOGO_POSITIONS,
+  PAPER_FORMATS,
+  PAPER_MARGIN_Y,
   PAPER_TEMPLATES,
+  paperGeometry,
   QUESTION_IMAGE_EXTENSIONS,
   QUESTION_IMAGE_MAX_MB,
   questionImageUrl,
@@ -56,6 +60,7 @@ import {
   type AnswerSheetPlace,
   type LogoPos,
   type MhtImage,
+  type PaperFormat,
   type PaperLayout,
   type ScoreStyle,
 } from '@teacheros/shared';
@@ -129,10 +134,102 @@ html, body { margin: 0; padding: 0; background: #fff; }
 .exam-logo { padding: 14mm 14mm 14mm 18mm; }
 `;
 
+/** Khoảng trống giữa hai trang giấy trên bản xem trước (mm) */
+const SHEET_GAP = 7;
+
+/**
+ * CSS của khổ nhiều cột. Trên màn hình: chữ chảy qua các cột rồi xuống trang giấy kế tiếp (column-wrap), giống hệt bản in.
+ * Khi in: trình duyệt tự chia cột theo trang; lề trên / dưới lặp lại mọi trang nhờ box-decoration-break.
+ * A4 dọc một cột giữ nguyên cách cũ (khung bảng print-frame).
+ */
+function formatCss(layout: PaperLayout, target: 'preview' | 'frame'): string {
+  const g = paperGeometry(layout);
+  if (g.cols === 1) return '';
+  const pad = `${PAPER_MARGIN_Y}mm ${g.right}mm ${PAPER_MARGIN_Y}mm ${g.left}mm`;
+  const cols = `
+.paper-cols { column-count: ${g.cols}; column-gap: ${g.gap}mm; column-fill: auto; }
+.paper-rule .paper-cols { column-rule: 1px solid #000; }
+.paper-wide .paper-cols { column-count: 1; }
+.paper-cols > div { break-before: auto !important; page-break-before: auto !important; }`;
+  const print = `
+.exam-paper { width: auto !important; min-height: 0 !important; margin: 0 !important; padding: ${pad} !important; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.paper-cols { height: auto !important; column-height: auto !important; column-wrap: nowrap !important; }
+.sheet-back { display: none !important; }`;
+  const page = `@page { size: ${g.w}mm ${g.h}mm; margin: 0; }`;
+  // Khung in không có CSS nền của trang web: đặt lại cho giống để ngắt cột trùng với bản xem trước
+  const reset = `*, *::before, *::after { box-sizing: border-box; } p { margin: 0; }`;
+  if (target === 'frame') return `${reset}${page}${cols}${print}`;
+  return `${cols}
+@media screen {
+  .print-area > div { background: transparent !important; }
+  .exam-paper { position: relative; box-sizing: border-box; width: ${g.w}mm; padding: ${pad}; margin: 0 auto ${SHEET_GAP}mm; }
+  .paper-cols { position: relative; column-height: ${g.contentH}mm; column-wrap: wrap; row-gap: ${2 * PAPER_MARGIN_Y + SHEET_GAP}mm; }
+  .sheet-back { position: absolute; left: 0; width: ${g.w}mm; height: ${g.h}mm; overflow: hidden; background-color: #fff; }
+}
+/* Trình duyệt chưa có column-wrap: các trang nối nhau sang phải, kéo ngang để xem */
+@supports not (column-wrap: wrap) {
+  @media screen { .exam-paper { overflow-x: auto; } .paper-cols { height: ${g.contentH}mm; } }
+}
+@media print { ${page}${print} }`;
+}
+
+/** Tờ đề khổ nhiều cột trên bản xem trước: các trang giấy xếp dọc, số trang tính theo nội dung thật. */
+function ColumnPaper({ layout, wide, children }: { layout: PaperLayout; wide: boolean; children: ReactNode }) {
+  const g = paperGeometry(layout);
+  const ref = useRef<HTMLDivElement>(null);
+  const [pages, setPages] = useState(1);
+  const { w, left, right, contentH } = g;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      const mm = r.width / (w - left - right); // điểm ảnh trên 1 mm, đã tính mức thu phóng
+      const gap = 2 * PAPER_MARGIN_Y + SHEET_GAP;
+      if (mm > 0) setPages(Math.max(1, Math.round((r.height / mm + gap) / (contentH + gap))));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [w, left, right, contentH]);
+  return (
+    <div className={cn('exam-paper', wide && 'paper-wide', layout.columnRule && !wide && 'paper-rule')} style={{ minHeight: `${pages * g.h + (pages - 1) * SHEET_GAP}mm` }}>
+      {Array.from({ length: pages }, (_, i) => (
+        <div key={i} aria-hidden className="sheet-back shadow-paper" style={{ top: `${i * (g.h + SHEET_GAP)}mm`, ...watermarkBg(layout) }}>
+          {layout.logoId && (
+            <div className="exam-logo-preview flex h-full py-[14mm] pl-[18mm] pr-[14mm]" style={logoFlex(layout.logoPos)}>
+              <LogoImg layout={layout} />
+            </div>
+          )}
+          <span className="absolute bottom-[4mm] right-[6mm] text-[11px] text-subtle">
+            Trang {i + 1}/{pages}
+          </span>
+        </div>
+      ))}
+      <div ref={ref} className="paper-cols">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Hình thu nhỏ của một khổ giấy: tờ giấy đúng tỉ lệ, mỗi cột vài dòng chữ. */
+function FormatIcon({ f }: { f: PaperFormat }) {
+  const k = 0.105;
+  return (
+    <span aria-hidden className="flex shrink-0 gap-[3px] rounded-[2px] border border-navy-300 bg-white p-[3px]" style={{ width: f.w * k, height: f.h * k }}>
+      {Array.from({ length: f.cols }, (_, i) => (
+        <span key={i} className="h-full flex-1 opacity-45" style={{ background: 'repeating-linear-gradient(to bottom, currentColor 0 1px, transparent 1px 4px)' }} />
+      ))}
+    </span>
+  );
+}
+
 /** Trang chỉ chứa tờ đề — dùng chung cho In (khung ẩn) và Tải PDF (máy chủ dựng PDF từ đúng trang này). */
-export function frameDocument(inner: string, title: string) {
+export function frameDocument(inner: string, title: string, layout: PaperLayout) {
   const safeTitle = title.replace(/[<>&]/g, '');
-  return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>${safeTitle}</title><style>${FRAME_PRINT_CSS}</style></head><body><div class="sheet">${inner}</div></body></html>`;
+  return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>${safeTitle}</title><style>${FRAME_PRINT_CSS}${formatCss(layout, 'frame')}</style></head><body><div class="sheet">${inner}</div></body></html>`;
 }
 
 /** Máy chủ đã báo không tạo được PDF (không có Chrome) → các lần sau tạo thẳng trên trình duyệt. */
@@ -140,14 +237,15 @@ let serverPdfBroken = false;
 
 const fileName = (title: string, ext: string) => `${title.replace(/[\\/:*?"<>|]+/g, '-').trim().slice(0, 80) || 'de-kiem-tra'}.${ext}`;
 
-/** Ảnh trong suốt cỡ nguyên trang A4 (vẽ ở 2× cho nét) chứa chữ chìm + logo chìm, để đặt vào đầu trang Word. */
+/** Ảnh trong suốt cỡ nguyên trang giấy (vẽ ở 2× cho nét) chứa chữ chìm + logo chìm, để đặt vào đầu trang Word. */
 async function renderOverlay(layout: PaperLayout): Promise<Uint8Array | null> {
   const lines = watermarkLines(layout.watermark);
   if (!lines.length && !layout.logoId) return null;
   const S = 2;
   const PX_MM = 96 / 25.4;
-  const W = 794 * S;
-  const H = 1123 * S;
+  const g = paperGeometry(layout);
+  const W = Math.round(g.w * PX_MM) * S;
+  const H = Math.round(g.h * PX_MM) * S;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -158,7 +256,7 @@ async function renderOverlay(layout: PaperLayout): Promise<Uint8Array | null> {
     if (res.ok) {
       const bmp = await createImageBitmap(await res.blob());
       const pad = { t: 14 * PX_MM * S, r: 14 * PX_MM * S, b: 14 * PX_MM * S, l: 18 * PX_MM * S };
-      const w = Math.min(layout.logoSize * 2.1 * PX_MM * S, W - pad.l - pad.r);
+      const w = Math.min(logoMm(layout) * PX_MM * S, W - pad.l - pad.r, ((H - pad.t - pad.b) * bmp.width) / bmp.height);
       const h = (w * bmp.height) / bmp.width;
       const x = layout.logoPos[1] === 'l' ? pad.l : layout.logoPos[1] === 'r' ? W - pad.r - w : pad.l + (W - pad.l - pad.r - w) / 2;
       const y = layout.logoPos[0] === 't' ? pad.t : layout.logoPos[0] === 'b' ? H - pad.b - h : pad.t + (H - pad.t - pad.b - h) / 2;
@@ -293,6 +391,8 @@ export async function buildExamWord(clone: HTMLElement, layout: PaperLayout, tit
     const cell = t.querySelector(':scope > tbody > tr > td');
     t.replaceWith(...Array.from(cell?.childNodes ?? []));
   });
+  // Khổ nhiều cột: Word tự chia cột theo section, bỏ lớp chia cột của trình duyệt
+  clone.querySelectorAll<HTMLElement>('.paper-cols').forEach((c) => c.replaceWith(...Array.from(c.childNodes)));
   // Bỏ khung "tờ giấy" của bản xem trước, giữ ngắt trang giữa các mã đề
   clone.querySelectorAll<HTMLElement>('.exam-paper').forEach((p, i) => {
     p.removeAttribute('class');
@@ -318,11 +418,11 @@ export async function buildExamWord(clone: HTMLElement, layout: PaperLayout, tit
   clone.querySelectorAll('[data-word-break]').forEach((el) => el.removeAttribute('data-word-break'));
   keepLineBreaks(clone);
   const [images, overlay] = await Promise.all([collectImages(clone), renderOverlay(layout).catch(() => null)]);
-  return buildWordMht({ title, bodyHtml: clone.innerHTML, images: [...images, ...signs], overlay: overlay ? { bytes: overlay } : null });
+  return buildWordMht({ page: { ...paperGeometry(layout), rule: layout.columnRule }, title, bodyHtml: clone.innerHTML, images: [...images, ...signs], overlay: overlay ? { bytes: overlay } : null });
 }
 
 /** In trong một khung ẩn chỉ chứa tờ đề, đợi ảnh (logo, ảnh câu hỏi) tải xong rồi mới mở hộp thoại in. */
-async function printInFrame(inner: string, title: string) {
+async function printInFrame(inner: string, title: string, layout: PaperLayout) {
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.setAttribute('tabindex', '-1');
@@ -342,7 +442,7 @@ async function printInFrame(inner: string, title: string) {
     return window.print();
   }
   doc.open();
-  doc.write(frameDocument(inner, title));
+  doc.write(frameDocument(inner, title, layout));
   doc.close();
   await Promise.all(
     Array.from(doc.images).map((img) =>
@@ -381,6 +481,12 @@ function logoFlex(pos: LogoPos): CSSProperties {
   };
 }
 
+/** Bề rộng logo (mm): % cạnh ngắn của tờ giấy */
+const logoMm = (layout: PaperLayout) => {
+  const g = paperGeometry(layout);
+  return (layout.logoSize * Math.min(g.w, g.h)) / 100;
+};
+
 function LogoImg({ layout }: { layout: PaperLayout }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
@@ -388,8 +494,10 @@ function LogoImg({ layout }: { layout: PaperLayout }) {
       src={questionImageUrl(layout.logoId)}
       alt=""
       style={{
-        width: `${(layout.logoSize * 2.1).toFixed(1)}mm`,
+        width: `${logoMm(layout).toFixed(1)}mm`,
         maxWidth: '100%',
+        maxHeight: '100%',
+        objectFit: 'contain',
         height: 'auto',
         opacity: layout.logoOpacity / 100,
         display: 'block',
@@ -405,20 +513,23 @@ function watermarkLines(text: string) {
   return lines.slice(0, 5);
 }
 
-/** Chữ chìm trên bản xem trước: ảnh SVG chữ chéo, lặp lại theo từng khổ A4. */
+/** Chữ chìm trên bản xem trước: ảnh SVG chữ chéo, lặp lại theo từng trang giấy. */
 function watermarkBg(layout: PaperLayout): CSSProperties | undefined {
   const lines = watermarkLines(layout.watermark);
   if (!lines.length) return undefined;
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const px = Math.round(layout.watermarkSize * 1.333);
   const lh = px * 1.25;
+  const g = paperGeometry(layout);
+  const [W, H] = [Math.round((g.w * 96) / 25.4), Math.round((g.h * 96) / 25.4)];
+  const [cx, cy] = [Math.floor(W / 2), Math.floor(H / 2)];
   // Các dòng xếp quanh tâm trang, rồi xoay cả khối theo góc đã chọn
-  const tspans = lines.map((l, i) => `<tspan x="397" y="${(561 + (i - (lines.length - 1) / 2) * lh).toFixed(1)}">${esc(l) || ' '}</tspan>`).join('');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="794" height="1123" viewBox="0 0 794 1123"><text text-anchor="middle" dominant-baseline="middle" transform="rotate(${layout.watermarkAngle} 397 561)" font-family="Times New Roman, serif" font-weight="bold" letter-spacing="3" font-size="${px}" fill="#000" fill-opacity="${layout.watermarkOpacity / 100}">${tspans}</text></svg>`;
+  const tspans = lines.map((l, i) => `<tspan x="${cx}" y="${(cy + (i - (lines.length - 1) / 2) * lh).toFixed(1)}">${esc(l) || ' '}</tspan>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><text text-anchor="middle" dominant-baseline="middle" transform="rotate(${layout.watermarkAngle} ${cx} ${cy})" font-family="Times New Roman, serif" font-weight="bold" letter-spacing="3" font-size="${px}" fill="#000" fill-opacity="${layout.watermarkOpacity / 100}">${tspans}</text></svg>`;
   return {
     backgroundImage: `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`,
     backgroundRepeat: 'repeat-y',
-    backgroundSize: '210mm 297mm',
+    backgroundSize: `${g.w}mm ${g.h}mm`,
     backgroundPosition: 'top center',
   };
 }
@@ -636,7 +747,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
   const [layout, setLayout] = useState<PaperLayout | null>(null);
   const [dirty, setDirty] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
-  // Bản xem trước tự co cho vừa khung (tờ A4 rộng 210mm ≈ 794px), hoặc xem đúng 100%
+  // Bản xem trước tự co cho vừa khung theo bề rộng khổ giấy (A4 dọc 210mm ≈ 794px), hoặc xem đúng 100%
   const [previewEl, setPreviewEl] = useState<HTMLDivElement | null>(null);
   const [fit, setFit] = useState(1);
   const [actualSize, setActualSize] = useState(false);
@@ -655,14 +766,15 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
   // Khung công cụ đang mở (mỗi lúc một khung cho gọn); bấm lại tiêu đề để gập
   const [panel, setPanel] = useState<string | null>('template');
   const togglePanel = (p: string) => setPanel((cur) => (cur === p ? null : p));
+  const paperPx = (paperGeometry(layout ?? {}).w * 96) / 25.4;
   useEffect(() => {
     if (!previewEl) return;
-    const measure = () => setFit(Math.min(1, Math.max(0.35, (previewEl.clientWidth - 34) / 794)));
+    const measure = () => setFit(Math.min(1, Math.max(paperPx > 800 ? 0.2 : 0.35, (previewEl.clientWidth - 34) / paperPx)));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(previewEl);
     return () => ro.disconnect();
-  }, [previewEl]);
+  }, [previewEl, paperPx]);
   const zoom = actualSize ? 1 : fit;
   const putSigns = (signatures: PaperLayout['signatures']) => {
     setLayout((l) => l && { ...l, signatures });
@@ -672,6 +784,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
     enabled: !!layout?.signatures?.length,
     containerRef: sheetRef,
     signatures: layout?.signatures ?? [],
+    colW: paperGeometry(layout ?? {}).colW,
     onChange: putSigns,
     onSelect: (sid) => {
       setSignSel(sid);
@@ -710,6 +823,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   if (q.isPending || !layout) return <ListSkeleton rows={8} />;
   const a = q.data;
+  const geo = paperGeometry(layout);
   const set = <K extends keyof PaperLayout>(k: K, v: PaperLayout[K]) => {
     setLayout({ ...layout, [k]: v });
     setDirty(true);
@@ -766,7 +880,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
     const el = sheetRef.current;
     if (!el) return null;
     const clone = el.cloneNode(true) as HTMLElement;
-    clone.querySelectorAll('.exam-logo-preview').forEach((n) => n.remove());
+    clone.querySelectorAll('.exam-logo-preview, .sheet-back').forEach((n) => n.remove());
     stripSignatureUi(clone);
     // Bỏ dấu "sửa trực tiếp" của bản xem trước
     clone.querySelectorAll('[data-edit]').forEach((n) => {
@@ -781,7 +895,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
     if (dirty) await save(true);
     const clone = printableClone();
     if (!clone) return window.print();
-    await printInFrame(clone.innerHTML, a.title);
+    await printInFrame(clone.innerHTML, a.title, layout);
   };
 
   const doPdf = async () => {
@@ -789,7 +903,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
     const clone = printableClone();
     if (!clone) return;
     setBusy('pdf');
-    const html = frameDocument(clone.innerHTML, a.title);
+    const html = frameDocument(clone.innerHTML, a.title, layout);
     try {
       // 1) Máy chủ dựng PDF (chữ sắc nét, chọn/chép được) — nếu máy chủ không có Chrome thì lần sau bỏ qua luôn
       if (!serverPdfBroken) {
@@ -810,7 +924,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
       const tid = toast.loading('Đang tạo file PDF…');
       try {
         const overlay = await renderOverlay(layout).catch(() => null);
-        const blob = await buildPdfInBrowser(html, overlay, (done, total) => toast.loading(`Đang tạo file PDF… trang ${done}/${total}`, { id: tid }));
+        const blob = await buildPdfInBrowser(html, overlay, (done, total) => toast.loading(`Đang tạo file PDF… trang ${done}/${total}`, { id: tid }), geo);
         saveBlob(blob, fileName(a.title, 'pdf'));
         toast.success('Đã tải file PDF', { id: tid });
         return;
@@ -826,7 +940,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
         description: 'Máy chủ chưa tạo được PDF nên hệ thống mở hộp thoại in — file PDF giống hệt bản in.',
         duration: 9000,
       });
-      await printInFrame(clone.innerHTML, a.title);
+      await printInFrame(clone.innerHTML, a.title, layout);
     } finally {
       setBusy(null);
     }
@@ -851,6 +965,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
   return (
     <div>
       <style>{PRINT_CSS}</style>
+      <style>{formatCss(layout, 'preview')}</style>
       <style>{INLINE_EDIT_CSS}</style>
       <style>{SIGNATURE_CSS}</style>
       <SignatureDialog
@@ -936,7 +1051,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
         </p>
       )}
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]">
-        <aside className="print:hidden lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
+        <aside className="min-w-0 print:hidden lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
           {/* Mỗi nhóm công cụ là một khung riêng: bấm tên khung để mở các nút chỉnh phần đó (mỗi lúc mở một khung cho gọn) */}
           <div className="space-y-2">
             <Panel id="template" open={panel === 'template'} onToggle={togglePanel} icon={LayoutTemplate} title="Mẫu in" summary={PAPER_TEMPLATES.find((t) => t.key === layout.template)?.name ?? 'Tự chỉnh từng mục'} tone="sun">
@@ -962,6 +1077,46 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
               <p className="break-words text-[12.5px] leading-snug text-muted">
                 {PAPER_TEMPLATES.find((t) => t.key === layout.template)?.desc ?? 'Thầy cô mở từng khung bên dưới để chỉnh; xem trước bên phải đổi ngay.'}
               </p>
+            </Panel>
+
+            <Panel id="format" open={panel === 'format'} onToggle={togglePanel} icon={Columns3} title="Khổ giấy & số cột" summary={geo.name}>
+              <div role="radiogroup" aria-label="Khổ giấy và số cột" className="grid grid-cols-2 gap-2">
+                {PAPER_FORMATS.map((f) => {
+                  const on = geo.key === f.key;
+                  return (
+                    <button
+                      key={f.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      title={f.desc}
+                      onClick={() => set('pageFormat', f.key)}
+                      className={cn('flex flex-col items-center gap-1.5 rounded-sm border px-2 py-2.5 text-center text-navy-700 transition', on ? 'border-navy-700 bg-navy-100 ring-1 ring-navy-700' : 'border-ivory-300 bg-ivory-50 hover:border-navy-300 hover:bg-white')}
+                    >
+                      <span className="grid h-[34px] place-items-center">
+                        <FormatIcon f={f} />
+                      </span>
+                      <span className="text-[12.5px] font-semibold text-ink">{f.name}</span>
+                      <span className="text-[11.5px] leading-snug text-muted">{f.desc}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {geo.cols > 1 && (
+                <Chip on={layout.columnRule} onClick={() => set('columnRule', !layout.columnRule)}>
+                  Kẻ đường dọc giữa các cột
+                </Chip>
+              )}
+              {geo.colW < 115 && layout.fontSize > 12 && (
+                <p className="text-[12.5px] leading-snug text-muted">
+                  Cột hẹp, chữ {layout.fontSize} pt sẽ xuống dòng nhiều.{' '}
+                  <button type="button" onClick={() => set('fontSize', 12)} className="font-medium text-sky-700 underline-offset-2 hover:underline">
+                    Đổi sang 12 pt
+                  </button>
+                </p>
+              )}
+              {geo.size === 'A3' && <p className="text-[12.5px] leading-snug text-muted">Cần máy in khổ A3. Máy chỉ có A4: trong hộp thoại in chọn giấy A4 và “Vừa trang”, chữ sẽ nhỏ lại.</p>}
+              {geo.cols > 1 && layout.answerSheet === 'separate' && layout.sheetStyle === 'hsk' && <p className="text-[12.5px] leading-snug text-warning">Phiếu tô HSK in nguyên khổ giấy, không chia cột. Riêng bản Word không giữ được điều này, nên tải Word với khổ A4 dọc.</p>}
             </Panel>
 
             <Panel id="header" open={panel === 'header'} onToggle={togglePanel} icon={Heading} title="Tiêu đề đề kiểm tra" summary={[layout.school, layout.examName].filter(Boolean).join(' · ') || 'Chưa điền tên trường, tên đề'}>
@@ -1348,7 +1503,7 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
               </Button>
             </div>
             <p className="text-[12px] leading-snug text-subtle">
-              Nội dung câu hỏi sửa ở thẻ “Đề kiểm tra” của bài. Khi in: khổ A4, mục “Lề” chọn Mặc định (không chọn “Tuỳ chỉnh” — sẽ in thêm ngày giờ, đường dẫn trang). Đề tự có lề giấy chuẩn.
+              Nội dung câu hỏi sửa ở thẻ “Đề kiểm tra” của bài. Khi in: chọn giấy {geo.size}{geo.w > geo.h ? ', hướng ngang' : ''}, mục “Lề” chọn Mặc định (không chọn “Tuỳ chỉnh” — sẽ in thêm ngày giờ, đường dẫn trang). Đề tự có lề giấy chuẩn.
             </p>
           </div>
         </aside>
@@ -1453,7 +1608,12 @@ export function PrintExamPage({ id, onlyCode }: { id: string; onlyCode?: number 
                 layout={layout}
                 totalPoints={a.totalPoints}
                 selectedSign={signSel}
-                pageWrap={(node, key) => (
+                pageWrap={(node, key, wide) =>
+                  geo.cols > 1 ? (
+                    <ColumnPaper key={key} layout={layout} wide={!!wide}>
+                      {node}
+                    </ColumnPaper>
+                  ) : (
                   <div key={key} className={cn('exam-paper relative mx-auto mb-6 w-[210mm] min-h-[297mm] bg-white px-[16mm] py-[15mm] shadow-paper')} style={watermarkBg(layout)}>
                     {layout.logoId && (
                       // Xem trước logo ở trang đầu của mỗi tờ; khi in, logo lặp lại trên mọi trang

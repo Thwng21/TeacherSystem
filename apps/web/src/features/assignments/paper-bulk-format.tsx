@@ -7,17 +7,18 @@
  */
 import { useMemo, useState } from 'react';
 import { CheckSquare, MousePointerClick, X } from 'lucide-react';
-import { sectionRuns, type AssessmentQuestion, type EditStyle, type PaperLayout } from '@teacheros/shared';
+import { examGroups, noteFrames, putStyles, sectionRuns, styleAt, type AssessmentQuestion, type EditStyle, type PaperLayout } from '@teacheros/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/field';
 import { cn } from '@/lib/cn';
 import { FormatBar } from './paper-inline-edit';
 
-type Part = 'head' | 'opts' | 'note' | 'intro' | 'section';
+type Part = 'head' | 'opts' | 'snote' | 'note' | 'intro' | 'section';
 const PARTS: { k: Part; label: string; hint: string }[] = [
   { k: 'head', label: 'Dòng câu hỏi', hint: '“Câu 1.” và lời câu — căn lề áp cho cả dòng' },
   { k: 'opts', label: 'Phương án / ý', hint: 'Phương án A B C D, các ý a) b) c) d), đoạn điền khuyết' },
-  { k: 'note', label: 'Khung chú thích', hint: 'Khung viền trên / dưới câu' },
+  { k: 'snote', label: 'Khung theo dạng', hint: 'Khung chú thích đầu dạng / phần chứa các câu đã chọn' },
+  { k: 'note', label: 'Khung theo câu', hint: 'Khung chú thích riêng của từng câu' },
   { k: 'intro', label: 'Đoạn dẫn', hint: 'Bài đọc / lời dẫn trước câu' },
   { k: 'section', label: 'Tên phần', hint: 'Tiêu đề phần chứa các câu đã chọn' },
 ];
@@ -31,7 +32,6 @@ function keysOf(q: AssessmentQuestion, parts: Set<Part>): string[] {
     if (q.type === 'TRUE_FALSE') q.statements.forEach((_, k) => out.push(`Q:${q.id}:stmt:${k}`));
     if (q.type === 'FILL_BLANK') out.push(`Q:${q.id}:text`);
   }
-  if (parts.has('note') && q.note?.trim()) out.push(`Q:${q.id}:note`);
   if (parts.has('intro') && q.intro?.trim()) out.push(`Q:${q.id}:intro`);
   return out;
 }
@@ -39,10 +39,10 @@ function keysOf(q: AssessmentQuestion, parts: Set<Part>): string[] {
 /** Thuộc tính giống nhau ở mọi chỗ (để thanh định dạng hiện đúng trạng thái chung). */
 function common(styles: Record<string, EditStyle>, keys: string[]): EditStyle {
   if (!keys.length) return {};
-  const first = styles[keys[0]] ?? {};
+  const first = styleAt(styles, keys[0]) ?? {};
   const out: EditStyle = {};
   (Object.keys(first) as (keyof EditStyle)[]).forEach((f) => {
-    if (keys.every((k) => styles[k]?.[f] === first[f])) (out as Record<string, unknown>)[f] = first[f];
+    if (keys.every((k) => styleAt(styles, k)?.[f] === first[f])) (out as Record<string, unknown>)[f] = first[f];
   });
   return out;
 }
@@ -75,6 +75,10 @@ export function BulkFormatPanel({
   const keys = useMemo(() => {
     const out: string[] = [];
     questions.forEach((q) => selected.has(q.id) && out.push(...keysOf(q, parts)));
+    const groups = new Set(examGroups(questions).filter((g) => g.questions.some((q) => selected.has(q.id))).map((g) => g.id));
+    noteFrames(questions).forEach((f) => {
+      if (f.ofSection ? parts.has('snote') && groups.has(f.group) : parts.has('note') && selected.has(f.key.split(':')[1])) out.push(f.key);
+    });
     if (parts.has('section'))
       runs.forEach(([s, e]) => {
         if (questions[s].section && questions.slice(s, e + 1).some((q) => selected.has(q.id))) out.push(`S:${questions[s].id}`);
@@ -82,24 +86,22 @@ export function BulkFormatPanel({
     return out;
   }, [questions, selected, parts, runs]);
   const shown = common(styles, keys);
-  const anyStyled = keys.some((k) => styles[k]);
+  const anyStyled = keys.some((k) => styleAt(styles, k));
 
   const apply = (next: EditStyle | null) => {
     if (!keys.length) return;
-    const out = { ...styles };
-    if (!next) keys.forEach((k) => delete out[k]);
-    else {
-      // Chỉ những thuộc tính vừa đổi so với trạng thái chung
-      const fields = new Set([...Object.keys(next), ...Object.keys(shown)] as (keyof EditStyle)[]);
-      const changed = [...fields].filter((f) => next[f] !== shown[f]);
-      keys.forEach((k) => {
-        const cur: Record<string, unknown> = { ...(out[k] ?? {}) };
+    // Chỉ những thuộc tính vừa đổi so với trạng thái chung
+    const fields = new Set([...Object.keys(next ?? {}), ...Object.keys(shown)] as (keyof EditStyle)[]);
+    const changed = [...fields].filter((f) => next?.[f] !== shown[f]);
+    onLayout(
+      'styles',
+      putStyles(styles, keys, questions, (old) => {
+        if (!next) return null;
+        const cur: Record<string, unknown> = { ...old };
         changed.forEach((f) => (next[f] === undefined ? delete cur[f] : (cur[f] = next[f])));
-        if (Object.keys(cur).length) out[k] = cur as EditStyle;
-        else delete out[k];
-      });
-    }
-    onLayout('styles', out);
+        return cur as EditStyle;
+      }),
+    );
   };
 
   const ids = (s: number, e: number) => questions.slice(s, e + 1).map((q) => q.id);

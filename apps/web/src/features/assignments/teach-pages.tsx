@@ -8,7 +8,7 @@ import { fmtScore } from './shared-ui';
 
 /** Tờ đề để chiếu: không kèm đáp án, đúng mã đề của học sinh (nếu có). */
 export function examPage(a: AssignmentDetail, layout: PaperLayout, only?: { code: number | null; questions: AssessmentQuestion[] }): BoardPage {
-  const l: PaperLayout = { ...layout, includeKey: false, signatures: [], ...(only ? { codes: [], printCodes: [], versions: 1, showCode: only.code !== null, firstCode: only.code ?? layout.firstCode } : null) };
+  const l: PaperLayout = { ...layout, includeKey: false, signatures: [], pageFormat: 'a4p1', ...(only ? { codes: [], printCodes: [], versions: 1, showCode: only.code !== null, firstCode: only.code ?? layout.firstCode } : null) };
   return {
     key: `de:${a.id}:${only?.code ?? 'all'}`,
     label: only?.code ? `Đề mã ${only.code}` : 'Tờ đề',

@@ -21,11 +21,14 @@ import {
   EDIT_FONTS,
   EDIT_SIZES,
   noteBoxRanges,
+  noteFrames,
   noteParts,
   noteStarts,
+  putStyles,
   questionNumbers,
   remapRuns,
   replaceNoteBox,
+  styleAt,
   wordAt,
   type AssessmentQuestion,
   type EditStyle,
@@ -120,8 +123,8 @@ export function PaperInlineEditor({
   const [full, setFull] = useState<AssessmentQuestion | null>(null);
   const [saving, setSaving] = useState(false);
   // Giữ dữ liệu mới nhất cho trình nghe sự kiện gắn một lần
-  const latest = useRef({ layout, questions, onPick });
-  latest.current = { layout, questions, onPick };
+  const latest = useRef({ layout, questions, onPick, onLayout });
+  latest.current = { layout, questions, onPick, onLayout };
 
   useEffect(() => {
     const root = containerRef.current;
@@ -139,8 +142,8 @@ export function PaperInlineEditor({
         return;
       }
       const rect = el.getBoundingClientRect();
-      const open = (field: Field, label: string, value: string, multiline: boolean, note?: Editing['note']) =>
-        setEditing({ note, field, label, value, multiline, rect, el, key: el.dataset.edit ?? '', box: el.tagName === 'TD' || el.tagName === 'P' || el.tagName === 'DIV' });
+      const open = (field: Field, label: string, value: string, multiline: boolean, note?: Editing['note'], key = el.dataset.edit ?? '') =>
+        setEditing({ note, field, label, value, multiline, rect, el, key, box: el.tagName === 'TD' || el.tagName === 'P' || el.tagName === 'DIV' });
 
       if (kind === 'L') {
         const key = id as keyof PaperLayout;
@@ -162,7 +165,7 @@ export function PaperInlineEditor({
         if (!r) return;
         const value = all.slice(r.s, r.e);
         const ofSection = index < noteParts(q, noteStarts(qs).has(q.id)).section.length;
-        return open({ kind: 'q', id, part: 'note' }, ofSection ? 'Khung chú thích của phần (để trống = bỏ khung)' : 'Khung chú thích của câu (để trống = bỏ khung)', value, true, { id, index, pre: all.slice(0, r.s), post: all.slice(r.e), sel: pickedText(el, e, value) });
+        return open({ kind: 'q', id, part: 'note' }, ofSection ? 'Khung chú thích của phần (để trống = bỏ khung)' : 'Khung chú thích của câu (để trống = bỏ khung)', value, true, { id, index, pre: all.slice(0, r.s), post: all.slice(r.e), sel: pickedText(el, e, value) }, `Q:${id}:${ofSection ? 'snote' : 'note'}`);
       }
       if (part === 'intro') return open({ kind: 'q', id, part: 'intro' }, 'Đoạn dẫn / lời dẫn (dùng chung cho các câu sau)', q.intro ?? '', true);
       if (part === 'text' && q.type === 'FILL_BLANK') return open({ kind: 'q', id, part: 'text' }, 'Đoạn điền khuyết — đáp án đặt trong [ngoặc vuông]', q.text, true);
@@ -271,6 +274,41 @@ export function PaperInlineEditor({
     );
   };
 
+  /** Khung chú thích: nút áp kiểu viền của khung đang sửa cho cả loạt khung (theo dạng / theo câu) */
+  const borderScope = () => {
+    if (!editing?.note) return undefined;
+    const frames = noteFrames(questions);
+    const me = frames.find((f) => f.key === editing.key);
+    if (!me) return undefined;
+    const scopes = [
+      { label: 'Khung trong dạng này', hint: 'Khung của dạng và khung của mọi câu trong dạng chứa khung đang sửa', keys: frames.filter((f) => f.group === me.group) },
+      { label: 'Tất cả khung theo dạng', hint: 'Khung chú thích đầu mỗi dạng / phần trong cả đề', keys: frames.filter((f) => f.ofSection) },
+      { label: 'Tất cả khung theo câu', hint: 'Khung chú thích riêng của từng câu trong cả đề', keys: frames.filter((f) => !f.ofSection) },
+    ].filter((x) => x.keys.length > 0);
+    return (
+      <BorderScope
+        scopes={scopes.map((x) => ({ label: x.label, hint: x.hint, count: x.keys.length }))}
+        onApply={(i) => {
+          const before = latest.current.layout.styles ?? {};
+          const from = styleAt(before, editing.key);
+          const next = putStyles(
+            before,
+            scopes[i].keys.map((f) => f.key),
+            questions,
+            (cur) => {
+              const s: EditStyle = { ...cur, border: from?.border, borderColor: from?.borderColor };
+              if (!s.border) delete s.border;
+              if (!s.borderColor) delete s.borderColor;
+              return s;
+            },
+          );
+          onLayout('styles', next);
+          toast.success(`Đã đổi viền ${scopes[i].keys.length} khung`, { action: { label: 'Hoàn tác', onClick: () => latest.current.onLayout('styles', before) } });
+        }}
+      />
+    );
+  };
+
   // Số câu như in trên trang (mỗi phần có thể đánh số lại từ 1) + tên phần cho rõ
   const fullNo = full ? (questionNumbers(questions, layout.restartNumbering, layout.startNumber).get(full.id) ?? 0) : 0;
   const fullSec = full ? (questions.find((x) => x.id === full.id)?.section ?? '').split(':')[0].trim() : '';
@@ -285,14 +323,12 @@ export function PaperInlineEditor({
           onSave={(v, r) => void commit(v, r)}
           savedRuns={editing.note && layout.noteRuns?.[editing.note.id]}
           onRuns={(text, r) => editing.note && setRuns(editing.note.id, text, r)}
-          style={layout.styles?.[editing.key]}
+          style={styleAt(layout.styles ?? {}, editing.key)}
+          borderScope={borderScope()}
           extra={noteExtra()}
           onStyle={(s) => {
             // Định dạng áp ngay lên tờ đề (lưu cùng bố cục: "Lưu bố cục", hoặc tự lưu khi in / tải file)
-            const next = { ...(latest.current.layout.styles ?? {}) };
-            if (s && Object.keys(s).length) next[editing.key] = s;
-            else delete next[editing.key];
-            onLayout('styles', next);
+            onLayout('styles', putStyles(latest.current.layout.styles ?? {}, [editing.key], questions, () => s));
           }}
         />
       )}
@@ -357,7 +393,10 @@ function Popover({
   extra,
   savedRuns,
   onRuns,
+  borderScope,
 }: {
+  /** Nút áp viền của khung này cho cả loạt khung */
+  borderScope?: ReactNode;
   /** Định dạng từng chữ đã lưu của khung chú thích đang sửa */
   savedRuns?: NoteRuns;
   onRuns: (text: string, r: TextRun[]) => void;
@@ -539,6 +578,7 @@ function Popover({
           <FormatBar
             style={style}
             box={editing.box}
+            borderExtra={borderScope}
             clearable={hasRuns}
             onChange={(s) => {
               // "Xoá định dạng" của cả khung: bỏ luôn định dạng riêng từng chữ trong khung
@@ -568,7 +608,7 @@ const FILL_COLORS = ['#fff2cc', '#fde9d9', '#fce4ec', '#deebf7', '#ddf4f7', '#e2
 const BORDER_COLORS = ['#000000', '#1a37a8', '#c00000', '#e36c09', '#2e7d32', '#7030a0', '#7f7f7f'];
 
 /** Thanh định dạng: đổi đến đâu tờ đề đổi ngay đến đó. Ô "Mặc định" = bỏ định dạng riêng, dùng kiểu sẵn của tờ đề. */
-export function FormatBar({ style, box, words, clearable, onChange }: { style: EditStyle | undefined; box: boolean; /** đang định dạng vài chữ: không có viền */ words?: boolean; /** hiện nút xoá dù khung chưa có định dạng */ clearable?: boolean; onChange: (s: EditStyle | null) => void }) {
+export function FormatBar({ style, box, words, clearable, borderExtra, onChange }: { style: EditStyle | undefined; box: boolean; /** nút thêm dưới phần viền */ borderExtra?: ReactNode; /** đang định dạng vài chữ: không có viền */ words?: boolean; /** hiện nút xoá dù khung chưa có định dạng */ clearable?: boolean; onChange: (s: EditStyle | null) => void }) {
   const s = style ?? {};
   const put = (patch: Partial<EditStyle>) => {
     const next: EditStyle = { ...s, ...patch };
@@ -648,6 +688,23 @@ export function FormatBar({ style, box, words, clearable, onChange }: { style: E
         </div>
       </div>}
       {!words && s.border !== 'none' && <Swatches label="Màu viền" value={s.borderColor} colors={BORDER_COLORS} onPick={(c) => put({ borderColor: c })} />}
+      {!words && borderExtra}
+    </div>
+  );
+}
+
+/** "Áp viền này cho": một nút cho mỗi loạt khung. */
+function BorderScope({ scopes, onApply }: { scopes: { label: string; hint: string; count: number }[]; onApply: (i: number) => void }) {
+  return (
+    <div role="group" aria-label="Áp viền này cho">
+      <p className="mb-1 text-[11.5px] font-medium text-muted">Áp viền này cho</p>
+      <div className="flex flex-wrap gap-1">
+        {scopes.map((s, i) => (
+          <button key={s.label} type="button" title={s.hint} onClick={() => onApply(i)} className="h-7 max-w-full truncate rounded-full border border-sky-600/50 bg-white px-2.5 text-[12px] font-semibold text-sky-700 hover:bg-sky-100">
+            {s.label} ({s.count})
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
